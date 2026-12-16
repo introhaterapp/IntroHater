@@ -267,9 +267,68 @@
                             <td class="compat-partial">Plays, no skip</td>
                             <td>When TorBox converts a video for web playback, the converted file cannot be cut, so it plays as-is. Videos TorBox serves as direct files skip normally.</td>
                         </tr>
+                        <tr>
+                            <td>Jellyfin (with the IntroHater plugin)</td>
+                            <td class="compat-yes">Native Skip button</td>
+                            <td>A plugin feeds Jellyfin the same segment times, and Jellyfin shows its own Skip button. Works on your local library files — including MKV, which the Stremio add-on cannot cut. <a href="#jellyfin" class="text-link">Set it up</a></td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
+        </section>
+
+        <section class="section" id="jellyfin">
+            <div class="container">
+                <div class="section-head-left">
+                    <p class="eyebrow">Also on Jellyfin</p>
+                    <h2>Use Jellyfin? The Skip button works there too</h2>
+                    <p>
+                        If your library lives in Jellyfin, you do not need the Stremio add-on.
+                        The IntroHater plugin for Jellyfin (10.10 or newer) looks up the same
+                        community segment times and hands them to Jellyfin itself, so Jellyfin
+                        clients show their built-in Skip button. Nothing is cut or re-encoded —
+                        Jellyfin plays your files as they are, which is why this also works for
+                        MKV files the Stremio add-on cannot touch.
+                    </p>
+                </div>
+                <div class="steps-row" style="margin: 24px 0 0; justify-content: flex-start;">
+                    <div class="step-item">
+                        <span class="step-num">1</span>
+                        <span>In Jellyfin, open <strong>Dashboard → Plugins → Repositories</strong> and add this repository URL:
+                            <span class="repo-url-row">
+                                <code id="jellyfin-repo-url">https://introhater.com/jellyfin-repo.json</code>
+                                <button type="button" class="btn btn-secondary btn-sm" id="jellyfin-repo-copy">Copy</button>
+                            </span>
+                        </span>
+                    </div>
+                    <div class="step-item">
+                        <span class="step-num">2</span>
+                        <span>Open <strong>Dashboard → Plugins → Catalog</strong>, install <strong>IntroHater</strong>, and restart Jellyfin.</span>
+                    </div>
+                    <div class="step-item">
+                        <span class="step-num">3</span>
+                        <span>In <strong>Dashboard → Libraries</strong>, enable IntroHater under each library's <strong>Media Segment Providers</strong>, then run the Media Segment Scan task. Your items need IMDb IDs, which normal metadata scanning already adds.</span>
+                    </div>
+                </div>
+                <p style="margin-top: 24px;">
+                    That is the whole setup. The plugin works immediately with a built-in public
+                    key; if you want your own rate-limit budget, create a free key in the
+                    <a href="api-keys.html" class="text-link">API console</a> and paste it into the
+                    plugin's settings page. Technical details and source:
+                    <a href="https://github.com/introhaterapp/IntroHater/tree/main/jellyfin-provider" target="_blank" rel="noopener noreferrer" class="text-link">the jellyfin-provider folder on GitHub</a>.
+                </p>
+            </div>
+            <script>
+                document.getElementById('jellyfin-repo-copy').addEventListener('click', function () {
+                    const url = document.getElementById('jellyfin-repo-url').textContent.trim();
+                    navigator.clipboard.writeText(url).then(() => {
+                        const btn = document.getElementById('jellyfin-repo-copy');
+                        const original = btn.textContent;
+                        btn.textContent = 'Copied!';
+                        setTimeout(() => { btn.textContent = original; }, 2000);
+                    });
+                });
+            </script>
         </section>
 
         <section class="section status-section">
@@ -343,6 +402,7 @@
                         <li><a href="catalog.html">Catalog</a></li>
                         <li><a href="leaderboard.html">Leaderboard</a></li>
                         <li><a href="contribute.html">Contribute</a></li>
+                        <li><a href="/#jellyfin">Jellyfin Plugin</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">

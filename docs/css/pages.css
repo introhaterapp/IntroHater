@@ -545,6 +545,25 @@ table.dataTable.order-column.stripe tbody tr.even>.sorting_1 {
     .step-num-lg { font-size: 1.25rem; }
 }
 
+/* Jellyfin repository URL row (homepage setup steps) */
+.repo-url-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+}
+.repo-url-row code {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    color: var(--text-main);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 6px 10px;
+    word-break: break-all;
+}
+
 /* Compatibility table */
 .compat-table {
     width: 100%;

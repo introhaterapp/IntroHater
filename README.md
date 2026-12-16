@@ -342,6 +342,42 @@ To deploy your own instance:
 
 ---
 
+## 📺 IntroHater for Jellyfin
+
+Watching in **Jellyfin** instead of Stremio? There is a plugin for that —
+it is a Media Segments provider for Jellyfin 10.10 and newer, and it lives
+in this repository: [`jellyfin-provider/`](jellyfin-provider/).
+
+**What it does:** for each episode or movie in your Jellyfin library, the
+plugin looks up the item's IMDb-based ID in the same IntroHater community
+database and hands the segment times to Jellyfin through its Media
+Segments API. Jellyfin clients then show their **built-in Skip button** —
+no audio fingerprinting, no local analysis, and nothing about playback is
+modified.
+
+**Why it matters:** the Stremio addon works by cutting streams as they
+pass through, which cannot touch files some players refuse to splice
+(MKV files on TV apps are the known case). Jellyfin plays your local
+files itself, so the plugin's approach works there too — your own library,
+MKV included, gets real skipping.
+
+**Install (about a minute):**
+
+1. In Jellyfin: **Dashboard → Plugins → Repositories** → add a repository
+   with the URL **`https://introhater.com/jellyfin-repo.json`**
+2. **Dashboard → Plugins → Catalog** → install **IntroHater**, then
+   restart Jellyfin
+3. **Dashboard → Libraries** → enable **IntroHater** under each library's
+   **Media Segment Providers**, then run the Media Segment Scan task
+
+Your items need IMDb IDs from normal metadata scanning. The plugin works
+out of the box with a built-in public read-only key; for your own
+rate-limit budget you can paste a personal API key (from the
+[API console](https://introhater.com/api-keys.html)) into the plugin's
+settings. Full details: [`jellyfin-provider/README.md`](jellyfin-provider/README.md).
+
+---
+
 ## 📡 API Reference
 
 IntroHater exposes a RESTful API for integration and data access.
