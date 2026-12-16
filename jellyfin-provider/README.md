@@ -86,7 +86,33 @@ delete the two cache files to force a fresh full export.
 
 ## Install
 
-### From a build
+### From the IntroHater plugin repository (recommended)
+
+The plugin is published through a standard Jellyfin plugin repository, so
+it installs and updates from the Dashboard like any other plugin:
+
+1. **Add the repository.** Dashboard → Plugins → **Repositories** → add:
+   - Name: `IntroHater`
+   - Repository URL: `https://introhater.com/jellyfin-repo.json`
+2. **Install from the Catalog.** Dashboard → Plugins → **Catalog** → find
+   **IntroHater** → Install, then **restart Jellyfin**.
+3. **Turn it on for your libraries.** Dashboard → Libraries → (each
+   library) → **Media Segment Providers** → enable **IntroHater**
+   (providers are opt-in per library). Then run the **Media Segment Scan**
+   scheduled task (or wait for the next library refresh), and play an
+   episode in a client that supports media segments.
+
+The plugin works out of the box with a built-in public read-only API key.
+For your own rate-limit budget, create a personal key in the
+[API console](https://introhater.com/api-keys.html) and paste it into
+Dashboard → Plugins → **IntroHater** (see *Configuration* below).
+
+Releases are versioned on the main repository's
+[Releases page](https://github.com/introhaterapp/IntroHater/releases)
+(tag `jellyfin-provider-v<version>`); the repository manifest above always
+points at the latest published build.
+
+### From a build (manual)
 
 ```bash
 dotnet build -c Release
@@ -95,20 +121,8 @@ dotnet build -c Release
 
 Copy `Jellyfin.Plugin.IntroHater.dll` into a folder under your Jellyfin
 **plugins** directory (e.g. `<config>/plugins/IntroHater_1.0.0.0/`),
-restart Jellyfin, then:
-
-1. Dashboard → Plugins → **IntroHater** → set the API key (see below) and
-   save.
-2. Dashboard → Libraries → (each library) → **Media Segment Providers** →
-   enable **IntroHater** (providers are opt-in per library).
-3. Run the **Media segment scan** library task (or wait for the next
-   refresh), then play an episode in a client that supports media segments.
-
-### From a plugin repository (future)
-
-`build.yaml` in this folder carries the metadata needed to publish the DLL
-through a standard Jellyfin plugin repository manifest; once hosted, the
-plugin can be installed from Dashboard → Plugins → Catalog like any other.
+restart Jellyfin, then steps 1 and 3 above (set the API key if you want
+your own, and enable the provider per library).
 
 ## Configuration
 
@@ -203,8 +217,29 @@ tests/Jellyfin.Plugin.IntroHater.Tests/   xUnit tests for Core + Api
   scheduled task registered its daily 03:00 trigger — so plugin
   discovery, service registration, and the scheduled task are verified
   end-to-end.
-- ❌ **Not yet verified with real media** — per-library provider
-  enablement, the config page rendering in Dashboard, an actual segment
-  lookup against a scanned library item, and a client Skip button still
-  need an end-to-end pass with a real library before this is called
-  fully done.
+- ✅ **Verified end-to-end with a real library item** (2026-12-15): a
+  full local stack — Jellyfin 10.10.7 with the plugin, plus a local
+  IntroHater server backed by its own MongoDB, seeded with a test API
+  key (`read:segments`) and one real segment (Breaking Bad S1E1, Intro
+  228–246 s). A synthetic 300-second MKV identified by NFO as that
+  episode (series IMDb `tt0903747`) was scanned; the Media Segment Scan
+  task called the provider, the provider looked the segment up against
+  the local IntroHater instance (the call is in that server's API-usage
+  log), and Jellyfin's Media Segments API for the item returned exactly
+  one segment — Type `Intro`, StartTicks 2,280,000,000, EndTicks
+  2,460,000,000 — the seeded times to the tick. The sync task was then
+  run once and completed a full export against the local instance,
+  persisting the segment cache and watermark.
+- ✅ **Verified as users install it** (2026-12-15): in a fresh Jellyfin
+  10.10.7 container, adding only the repository URL
+  (`https://introhater.com/jellyfin-repo.json`) made IntroHater 1.0.0.0
+  appear in the plugin Catalog; installing from the Catalog and
+  restarting left the plugin **Active**, and the same library/segment
+  pass above returned the same segment through the catalog-installed
+  copy.
+- ❌ **Not visually verified** — the Dashboard config page rendering and
+  the on-screen Skip button in a client app. Configuration in the tests
+  above was set through the same plugin-configuration API the config
+  page saves to, and segment presence was verified at the Media
+  Segments API — the exact data Jellyfin clients render the Skip button
+  from — but nobody has watched the button appear on a screen yet.

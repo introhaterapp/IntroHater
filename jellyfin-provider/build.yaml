@@ -2,7 +2,6 @@
 # and `jprm`). The GUID must stay in sync with Plugin.Id and the
 # configuration page's pluginUniqueId.
 name: "IntroHater"
-image: ""
 guid: "7282a021-47b7-4d7e-a32e-93b6efcf85cc"
 version: "1.0.0.0"
 targetAbi: "10.10.7.0"

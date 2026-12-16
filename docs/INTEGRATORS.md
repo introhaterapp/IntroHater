@@ -35,6 +35,14 @@ export + changes.
 repository — see the [`jellyfin-provider/`](../jellyfin-provider/) folder
 (IMDb-id lookup against the endpoints above, optional local sync via
 export + changes, native client Skip button on Jellyfin ≥ 10.10).
+Released as v1.0.0.0 (GitHub Release tag `jellyfin-provider-v1.0.0.0`);
+end users install it from the Jellyfin plugin Catalog via the IntroHater
+plugin repository manifest served at
+`https://introhater.com/jellyfin-repo.json` (the manifest source is
+[`docs/jellyfin-repo.json`](jellyfin-repo.json) in this repo, and its
+`sourceUrl` points at the release zip with an MD5 `checksum`). Verified
+end-to-end on Jellyfin 10.10.7: library scan → provider lookup → Media
+Segments API, the sync task, and a fresh-container Catalog install.
 
 ## SponsorBlock endpoint
 
