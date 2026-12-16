@@ -77,12 +77,27 @@ router.post('/generate-token', async (req, res) => {
 
 router.post('/track/skip', async (req, res) => {
     const { userId, token, duration } = req.body;
+    let { timestamp, nonce } = req.body;
 
     if (!userId || !token || !duration) {
         return res.status(400).json({ error: "Missing required fields" });
     }
 
-    const isValid = await verifyUserToken(userId, token);
+    // verifyUserToken needs the timestamp/nonce the token was generated
+    // with. Clients only hold the token itself, so fall back to the record
+    // stored by /generate-token. Previously this called
+    // verifyUserToken(userId, token) with those arguments missing, which
+    // always returned false and made this endpoint permanently 401.
+    if (!timestamp || !nonce) {
+        const stored = await userService.getUserToken(userId);
+        if (!stored || stored.token !== token) {
+            return res.status(401).json({ error: "Invalid or expired token" });
+        }
+        timestamp = stored.timestamp;
+        nonce = stored.nonce;
+    }
+
+    const isValid = verifyUserToken(userId, token, timestamp, nonce);
     if (!isValid) {
         return res.status(401).json({ error: "Invalid or expired token" });
     }

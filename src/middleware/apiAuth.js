@@ -40,18 +40,9 @@ const apiKeyAuth = async (req, res, next) => {
             return res.status(401).json({ error: 'Invalid or expired API key' });
         }
 
-        
-        if (req.requiredPermissions && req.requiredPermissions.length > 0) {
-            const hasPermission = req.requiredPermissions.every(permission =>
-                keyDetails.permissions.includes(permission)
-            );
+        // Permission enforcement lives in requirePermission (per-route),
+        // which runs after this middleware — see below.
 
-            if (!hasPermission) {
-                return res.status(403).json({ error: 'Insufficient permissions for this API' });
-            }
-        }
-
-        
         req.apiKey = keyDetails;
 
         
@@ -107,8 +98,27 @@ const requirePermission = (permissions) => {
         permissions = [permissions];
     }
 
+    // Enforcement happens here, per-route, because apiKeyAuth runs earlier
+    // (router.use) — before any route declares its required permissions.
+    // The previous design only stashed req.requiredPermissions for
+    // apiKeyAuth to check, but apiKeyAuth had already run by then, so the
+    // check never fired and any valid key could call any route.
     return (req, res, next) => {
         req.requiredPermissions = permissions;
+
+        if (!req.apiKey) {
+            return res.status(401).json({ error: 'API key is required' });
+        }
+
+        const granted = req.apiKey.permissions || [];
+        const hasPermission = permissions.every(permission =>
+            granted.includes(permission)
+        );
+
+        if (!hasPermission) {
+            return res.status(403).json({ error: 'Insufficient permissions for this API' });
+        }
+
         next();
     };
 };
