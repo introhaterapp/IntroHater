@@ -367,6 +367,105 @@ router.post('/admin/indexer/reset', async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/admin/indexer/theintrodb/status:
+ *   post:
+ *     summary: Get TheIntroDB indexer status
+ *     tags: [Admin]
+ *     security:
+ *       - AdminSession: []
+ *     responses:
+ *       200:
+ *         description: Operation result
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               additionalProperties: true
+ *       401:
+ *         description: No valid admin session
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.post('/admin/indexer/theintrodb/status', async (req, res) => {
+    try {
+        const state = await indexerService.getTheIntroDBState();
+        res.json(state);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+
+/**
+ * @swagger
+ * /api/admin/indexer/theintrodb/trigger:
+ *   post:
+ *     summary: Trigger a TheIntroDB indexer run
+ *     tags: [Admin]
+ *     security:
+ *       - AdminSession: []
+ *     responses:
+ *       200:
+ *         description: Operation result
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               additionalProperties: true
+ *       401:
+ *         description: No valid admin session
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.post('/admin/indexer/theintrodb/trigger', async (req, res) => {
+    try {
+        const result = await indexerService.triggerTheIntroDBIndex();
+        res.json(result);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+
+/**
+ * @swagger
+ * /api/admin/indexer/theintrodb/reset:
+ *   post:
+ *     summary: Reset TheIntroDB indexer state
+ *     tags: [Admin]
+ *     security:
+ *       - AdminSession: []
+ *     responses:
+ *       200:
+ *         description: Operation result
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               additionalProperties: true
+ *       401:
+ *         description: No valid admin session
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.post('/admin/indexer/theintrodb/reset', async (req, res) => {
+    try {
+        const result = await indexerService.resetTheIntroDBState();
+        res.json(result);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+
 const bannerRepository = require('../repositories/banner.repository');
 
 /**

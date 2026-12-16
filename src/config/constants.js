@@ -108,6 +108,7 @@ const OPTIONAL_ENV_VARS = [
     'OMDB_API_KEY',
     'TMDB_API_KEY',
     'ANIME_SKIP_CLIENT_ID',
+    'THEINTRODB_API_KEY',
     'AUTH0_CLIENT_ID',
     'AUTH0_ISSUER_BASE_URL',
 ];
@@ -198,7 +199,13 @@ const INTRO_DB = {
 };
 
 const THE_INTRO_DB = {
-    BASE_URL: 'https://api.introdb.app'
+    // TheIntroDB (theintrodb.org) is a different service from IntroDB
+    // (introdb.app) above. This used to point at the IntroDB host, so
+    // every TheIntroDB lookup silently hit the wrong service.
+    BASE_URL: 'https://api.theintrodb.org/v4',
+    // Optional. Env only, never committed. Without a key the API allows
+    // 5,000 lookups/day per IP; with one it allows 100,000/day.
+    API_KEY: process.env.THEINTRODB_API_KEY || null
 };
 
 const SERVER = {

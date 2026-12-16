@@ -206,9 +206,26 @@ async function getAllSegments() {
     return map;
 }
 
+// Provenance values that are safe to publish. A stored segment's
+// `source` holds one of these names for externally sourced segments,
+// but for community submissions it holds the contributor's user ID
+// (see addSkipSegment callers in routes/submissions.js and
+// routes/v1.js). Only the names below may reach the public export;
+// anything else is reported as 'community' so no contributor user ID
+// ever leaks through the export or delta sync.
+const PROVENANCE_SOURCES = ['theintrodb', 'introdb', 'aniskip', 'anime-skip', 'auto-import', 'chapter-bot'];
+
+function provenanceOf(seg) {
+    return PROVENANCE_SOURCES.includes(seg.source) ? seg.source : 'community';
+}
+
 // B-8: flattened, sync-friendly view of the whole segment store for the
-// bulk export / delta sync endpoints. Contributor identities (source,
-// contributors) are deliberately NOT included — this feeds a public API.
+// bulk export / delta sync endpoints. The segment provenance (source)
+// IS included, reduced to the external source name or 'community' by
+// provenanceOf(), so recipients can tell externally sourced segments
+// apart from native community ones and filter them. Individual
+// contributor identities (user IDs, contributors list) are deliberately
+// NOT included — this feeds a public API.
 // Sorted by (videoId, start) so cursor pagination is deterministic.
 function flattenSegments(map) {
     const flat = [];
@@ -222,6 +239,7 @@ function flattenSegments(map) {
                 votes: seg.votes || 0,
                 verified: !!seg.verified,
                 seriesSkip: !!seg.seriesSkip,
+                source: provenanceOf(seg),
                 createdAt: seg.createdAt || null
             });
         }
@@ -469,36 +487,76 @@ function parseTheIntroDbEntry(entry, label) {
     return { start, end, label, source: 'theintrodb' };
 }
 
-async function fetchTheIntroDB(imdbId, season, episode) {
+// Detailed TheIntroDB v4 lookup. Returns
+// { segments, skippedNullEnd, mismatch } so bulk callers (the indexer)
+// can keep honest stats. fetchTheIntroDB() below is the segments-only
+// wrapper the on-demand path has always used.
+//
+// TheIntroDB v4 keys episode order by TVDB, which can differ from the
+// IMDb season/episode numbers IntroHater keys by. When the response
+// names a different season or episode than the one requested, the
+// segments are dropped (never saved under the wrong key) and the
+// mismatch is reported to the caller.
+async function fetchTheIntroDBDetailed(imdbId, season, episode) {
     const cacheKey = `theintrodb:${imdbId}:${season}:${episode}`;
     const cached = await cacheRepository.getCache(cacheKey);
-    if (cached !== null && cached !== undefined) return cached;
+    if (cached !== null && cached !== undefined) {
+        return { segments: cached, skippedNullEnd: 0, mismatch: false };
+    }
+
+    const miss = { segments: null, skippedNullEnd: 0, mismatch: false };
 
     try {
-        const url = `${THE_INTRO_DB.BASE_URL}/segments?imdb_id=${imdbId}&season=${season}&episode=${episode}`;
+        const url = `${THE_INTRO_DB.BASE_URL}/media?imdb_id=${encodeURIComponent(imdbId)}&season=${season}&episode=${episode}`;
         log.debug({ url }, 'Fetching from TheIntroDB');
-        const res = await axios.get(url, { timeout: 8000 });
+        const config = { timeout: 8000 };
+        if (THE_INTRO_DB.API_KEY) config.headers = { Authorization: `Bearer ${THE_INTRO_DB.API_KEY}` };
+        const res = await axios.get(url, config);
         const data = res.data;
         if (!data) {
             await cacheRepository.setCache(cacheKey, null);
-            return null;
+            return miss;
+        }
+
+        // TVDB-canonical ordering check. Only enforced when the API
+        // actually returns season/episode numbers to compare against.
+        const returnedSeason = data.season != null ? parseInt(data.season, 10) : null;
+        const returnedEpisode = data.episode != null ? parseInt(data.episode, 10) : null;
+        if ((returnedSeason != null && returnedSeason !== parseInt(season, 10)) ||
+            (returnedEpisode != null && returnedEpisode !== parseInt(episode, 10))) {
+            log.warn({ imdbId, season, episode, returnedSeason, returnedEpisode }, 'TheIntroDB season/episode mismatch, dropping segments');
+            await cacheRepository.setCache(cacheKey, null);
+            return { segments: null, skippedNullEnd: 0, mismatch: true };
         }
 
         const segments = [];
+        let skippedNullEnd = 0;
 
         for (const [type, label] of Object.entries(THE_INTRO_DB_LABELS)) {
             const entries = data[type];
             if (!Array.isArray(entries)) continue;
             for (const entry of entries) {
+                // end_ms null means "through the end of the file". Our
+                // segment model needs a real end time, so these are
+                // skipped and counted, never given an invented end.
+                const rawEnd = entry.end_ms ?? entry.endMs ?? entry.end_sec ?? entry.endSec;
+                if (rawEnd == null) skippedNullEnd++;
                 const parsed = parseTheIntroDbEntry(entry, label);
                 if (parsed) segments.push(parsed);
             }
         }
 
         if (segments.length > 0) {
-            log.info({ imdbId, season, episode, count: segments.length }, 'TheIntroDB hit');
+            log.info({ imdbId, season, episode, count: segments.length, skippedNullEnd }, 'TheIntroDB hit');
             await cacheRepository.setCache(cacheKey, segments);
-            return segments;
+            return { segments, skippedNullEnd, mismatch: false };
+        }
+
+        if (skippedNullEnd > 0) {
+            // A hit we cannot store. Report it instead of caching it as
+            // a plain miss so the counts stay honest.
+            await cacheRepository.setCache(cacheKey, null);
+            return { segments: null, skippedNullEnd, mismatch: false };
         }
     } catch (e) {
         if (e.response?.status !== 404) {
@@ -507,7 +565,12 @@ async function fetchTheIntroDB(imdbId, season, episode) {
     }
 
     await cacheRepository.setCache(cacheKey, null);
-    return null;
+    return miss;
+}
+
+async function fetchTheIntroDB(imdbId, season, episode) {
+    const { segments } = await fetchTheIntroDBDetailed(imdbId, season, episode);
+    return segments;
 }
 
 async function fetchIntroDB(imdbId, season, episode) {
@@ -806,6 +869,8 @@ async function cleanupDuplicates() {
 module.exports = {
     getSkipSegment,
     getSegments,
+    fetchTheIntroDB,
+    fetchTheIntroDBDetailed,
     getAllSegments,
     getAllSegmentsFlat,
     getSegmentsSince,
