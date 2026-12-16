@@ -73,7 +73,10 @@ const metadataCache = new LRUCache(2000, 3600000);
 const loggedHistory = new LRUCache(5000, 3600000);
 
 
-const manifestCache = new LRUCache(1000, null);
+// Manifests embed debrid direct URLs, which expire within hours — a
+// TTL-less cache could serve a playlist whose link is already dead
+// (HLS review §3.4). 1 hour stays safely inside link lifetimes.
+const manifestCache = new LRUCache(1000, 60 * 60 * 1000);
 
 
 const probeCache = new LRUCache(1000, 30 * 60 * 1000);
