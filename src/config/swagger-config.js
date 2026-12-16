@@ -8,7 +8,7 @@ const options = {
         info: {
             title: 'IntroHater API',
             version: '2.1.0',
-            description: 'API for managing intro skip segments for videos. IntroHater automatically skips intros, outros, and recaps in Stremio.',
+            description: 'API for managing intro skip segments for videos. IntroHater automatically skips intros, outros, and recaps in Stremio. The Stremio addon/playback protocol surface (manifest, stream, HLS, subtitle endpoints) is documented separately in docs/STREMIO_PROTOCOL.md.',
             contact: {
                 name: 'IntroHater',
                 url: 'https://github.com/introhaterapp/IntroHater'
