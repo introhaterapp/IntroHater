@@ -2,6 +2,12 @@ const express = require('express');
 const request = require('supertest');
 const axios = require('axios');
 
+// This suite exercises validate-config BEHAVIOR across many cases on
+// one shared app; the route's rate limiter (arch item 5, covered
+// directly in server-security.test.js) is raised out of the way here
+// via its env override so case N is not throttled by cases 1..N-1.
+process.env.VALIDATE_CONFIG_RATE_LIMIT_MAX = '1000';
+
 jest.mock('axios');
 
 jest.mock('../../src/middleware/debridAuth', () => ({

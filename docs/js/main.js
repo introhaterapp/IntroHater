@@ -306,7 +306,19 @@ function getDebridConfig() {
     let debridKey = localStorage.getItem('introhater_debridkey');
     let externalScraper = localStorage.getItem('introhater_external_scraper');
     let proxyUrl = localStorage.getItem('introhater_proxy_url');
-    let proxyPassword = localStorage.getItem('introhater_proxy_password');
+    // The proxy password is a live credential, so unlike the rest of
+    // the config it is kept in sessionStorage only (gone when the
+    // browser closes), not localStorage. One-time migration: older
+    // versions persisted it in localStorage — move and erase any
+    // stored copy on first read.
+    let proxyPassword = sessionStorage.getItem('introhater_proxy_password');
+    if (!proxyPassword) {
+        proxyPassword = localStorage.getItem('introhater_proxy_password');
+        if (proxyPassword) {
+            sessionStorage.setItem('introhater_proxy_password', proxyPassword);
+            localStorage.removeItem('introhater_proxy_password');
+        }
+    }
 
     // Secondary providers: stored as JSON array [{provider, key}, ...]
     let secondaryProviders = [];
@@ -346,10 +358,11 @@ function setDebridConfig(provider, debridKey, options = {}) {
     }
 
     if (options.proxyPassword) {
-        localStorage.setItem('introhater_proxy_password', options.proxyPassword);
+        sessionStorage.setItem('introhater_proxy_password', options.proxyPassword);
     } else {
-        localStorage.removeItem('introhater_proxy_password');
+        sessionStorage.removeItem('introhater_proxy_password');
     }
+    localStorage.removeItem('introhater_proxy_password');
 
     // Secondary providers: array of {provider, key}
     if (options.secondaryProviders && options.secondaryProviders.length > 0) {
@@ -365,6 +378,7 @@ function clearDebridConfig() {
     localStorage.removeItem('introhater_external_scraper');
     localStorage.removeItem('introhater_proxy_url');
     localStorage.removeItem('introhater_proxy_password');
+    sessionStorage.removeItem('introhater_proxy_password');
     localStorage.removeItem('introhater_secondary_providers');
     localStorage.removeItem('introhater_rdkey'); // Clear legacy key too
 }

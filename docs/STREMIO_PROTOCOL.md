@@ -1,7 +1,7 @@
 # IntroHater — Stremio Protocol Surface
 
 The REST API (`/api`, `/api/v1`, `/api/keys`) is documented by the OpenAPI
-spec served at `/api/swagger.json` (UI at `api.html`). This document covers
+spec served at `/api/swagger.json` (UI at `/api-docs`). This document covers
 the **other** HTTP surface: the Stremio addon protocol and the playback
 endpoints the addon itself generates URLs for. These are not part of the
 OpenAPI spec because they speak the Stremio addon protocol, not JSON REST.

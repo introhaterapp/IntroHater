@@ -118,6 +118,7 @@
                                 Reported: <span id="reported-count" style="color: #ef4444; font-weight: 600;">0</span>
                             </div>
                             <button id="refreshBtn" class="btn btn-secondary">Refresh</button>
+                            <button id="logoutBtn" class="btn btn-secondary">Logout</button>
                         </div>
                     </div>
 
@@ -274,7 +275,12 @@
     </main>
 
     <script>
-        let adminPass = "";
+        // Session auth: the password is sent ONCE to /api/admin/login,
+        // which sets a signed httpOnly session cookie. The password is
+        // never stored in JS or sent again; every other admin call
+        // below relies on the cookie (same-origin fetch sends it
+        // automatically). On 401 anywhere, the session is gone or
+        // expired — fall back to the login panel.
         let pendingItemsRef = []; // Keep track of rendered items to map checkboxes back to data
         let rawPending = [];
         let rawReported = [];
@@ -282,11 +288,67 @@
         let currentSort = 'newest';
         let currentSearch = '';
 
+        function showLogin() {
+            document.getElementById('mod-panel').classList.add('d-none');
+            document.getElementById('mod-panel').style.display = 'none';
+            document.getElementById('login-panel').style.display = 'block';
+        }
+
+        function showPanel() {
+            document.getElementById('login-panel').style.display = 'none';
+            document.getElementById('mod-panel').classList.remove('d-none');
+            document.getElementById('mod-panel').style.display = 'block';
+        }
+
         document.getElementById('loginBtn').addEventListener('click', async function () {
-            adminPass = document.getElementById('adminPass').value.trim();
-            if (!adminPass) return;
-            loadQueue();
+            const input = document.getElementById('adminPass');
+            const password = input.value.trim();
+            if (!password) return;
+            try {
+                const res = await fetch('/api/admin/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password })
+                });
+                if (res.ok) {
+                    input.value = ''; // password leaves the DOM immediately
+                    showPanel();
+                    loadQueue();
+                } else if (res.status === 429) {
+                    alert('Too many login attempts. Wait a few minutes and try again.');
+                } else {
+                    alert('Wrong password!');
+                }
+            } catch (e) {
+                console.error(e);
+                alert('Login failed — network error.');
+            }
         });
+
+        document.getElementById('logoutBtn').addEventListener('click', async function () {
+            try {
+                await fetch('/api/admin/logout', { method: 'POST' });
+            } catch (e) {
+                console.error(e);
+            }
+            showLogin();
+        });
+
+        // Returning admins with a live session skip the login form.
+        (async function restoreSession() {
+            try {
+                const res = await fetch('/api/admin/session');
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.authenticated) {
+                        showPanel();
+                        loadQueue();
+                    }
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        })();
 
         // Bulk Actions Event Listeners
         document.getElementById('selectAllBtn').addEventListener('click', () => toggleSelectAll('pending-list'));
@@ -324,17 +386,11 @@
             btn.textContent = '...';
 
             try {
-                const res = await fetch('/api/admin/pending', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password: adminPass })
-                });
+                const res = await fetch('/api/admin/pending', { method: 'POST' });
 
                 if (res.ok) {
                     const data = await res.json();
-                    document.getElementById('login-panel').style.display = 'none';
-                    document.getElementById('mod-panel').classList.remove('d-none');
-                    document.getElementById('mod-panel').style.display = 'block';
+                    showPanel();
 
                     rawPending = data.pending;
                     rawReported = data.reported;
@@ -343,8 +399,8 @@
                     document.getElementById('reported-count').textContent = rawReported.length;
 
                     applyFilters();
-                } else {
-                    alert("Wrong password!");
+                } else if (res.status === 401) {
+                    showLogin();
                 }
             } catch (e) {
                 console.error(e);
@@ -389,8 +445,10 @@
         // Moderation items carry contributor-controlled fields (fullId,
         // source, contributors) and third-party metadata (displayTitle).
         // Interpolating them into innerHTML unescaped was a stored-XSS
-        // path into the admin's browser, where the admin password lives
-        // in page memory. Escape every interpolated value.
+        // path into the admin's browser. (The session cookie is httpOnly
+        // and cannot be read from JS, but a hijacked page could still
+        // issue same-origin admin calls — so escaping stays mandatory.)
+        // Escape every interpolated value.
         function esc(value) {
             return String(value ?? '').replace(/[&<>"']/g, (c) => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -455,7 +513,7 @@
                 const res = await fetch('/api/admin/resolve', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password: adminPass, fullId, index, action })
+                    body: JSON.stringify({ fullId, index, action })
                 });
 
                 if (res.ok) {
@@ -491,7 +549,7 @@
                 const res = await fetch('/api/admin/resolve-bulk', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password: adminPass, items, action })
+                    body: JSON.stringify({ items, action })
                 });
 
                 if (res.ok) {
@@ -518,11 +576,7 @@
             btn.textContent = '...';
 
             try {
-                const res = await fetch('/api/admin/indexer/status', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password: adminPass })
-                });
+                const res = await fetch('/api/admin/indexer/status', { method: 'POST' });
 
                 if (res.ok) {
                     const data = await res.json();
@@ -579,11 +633,7 @@
             btn.disabled = true;
 
             try {
-                const res = await fetch('/api/admin/indexer/trigger', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password: adminPass })
-                });
+                const res = await fetch('/api/admin/indexer/trigger', { method: 'POST' });
 
                 if (res.ok) {
                     const data = await res.json();
@@ -606,11 +656,7 @@
             if (!confirm('Reset indexer progress? This will clear all checked shows and start over from scratch.')) return;
 
             try {
-                const res = await fetch('/api/admin/indexer/reset', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password: adminPass })
-                });
+                const res = await fetch('/api/admin/indexer/reset', { method: 'POST' });
 
                 if (res.ok) {
                     const data = await res.json();
@@ -665,7 +711,6 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        password: adminPass,
                         message: document.getElementById('bannerMessage').value,
                         level: document.getElementById('bannerLevel').value,
                         enabled: document.getElementById('bannerEnabled').checked

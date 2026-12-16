@@ -17,6 +17,21 @@ const statsRoutes = require('./stats');
 const moderationRoutes = require('./moderation');
 const submissionsRoutes = require('./submissions');
 
+const rateLimit = require('express-rate-limit');
+const { SECURITY } = require('../config/constants');
+
+// Arch plan item 5: /validate-config fans out to live upstream checks
+// (debrid account lookup, scraper health) on every call and previously
+// sat only under the global 5000/hr limit. It is a human-driven
+// configure-wizard step, so the SUBMIT-sized limit fits it.
+const validateConfigLimiter = rateLimit({
+    windowMs: SECURITY.RATE_LIMITS.SUBMIT.WINDOW_MS,
+    max: parseInt(process.env.VALIDATE_CONFIG_RATE_LIMIT_MAX, 10) || SECURITY.RATE_LIMITS.SUBMIT.MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many requests, please try again later.' }
+});
+
 
 
 
@@ -107,7 +122,7 @@ router.use('/', submissionsRoutes);
  *                         ok: { type: boolean }
  *                         message: { type: string }
  */
-router.post('/validate-config', async (req, res) => {
+router.post('/validate-config', validateConfigLimiter, async (req, res) => {
     const { provider = 'realdebrid', debridKey, scraperUrl } = req.body || {};
 
     const providerConfig = getProvider(provider);

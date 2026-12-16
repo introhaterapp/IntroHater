@@ -1,33 +1,39 @@
 const express = require('express');
 const router = express.Router();
 const axios = require('axios');
+const rateLimit = require('express-rate-limit');
 
 const skipService = require('../services/skip-service');
 const cacheService = require('../services/cache-service');
+const { SECURITY } = require('../config/constants');
+const {
+    isAdminPasswordValid,
+    isAdminRequest,
+    requireAdminSession,
+    setAdminSessionCookie,
+    clearAdminSessionCookie,
+} = require('../middleware/adminAuth');
 
-const ADMIN_PASS = process.env.ADMIN_PASSWORD;
-
-const { timingSafeEqual } = require('crypto');
-
-// Fail closed: when ADMIN_PASSWORD is not configured, every admin check
-// must reject. The previous inline checks (`password !== ADMIN_PASS`)
-// passed when both were undefined — i.e. omitting `password` from the
-// request body authenticated successfully on any deployment where the
-// env var was missing. Comparison is constant-time to avoid leaking the
-// password through response timing.
-function isAdminPasswordValid(password) {
-    if (!ADMIN_PASS || typeof password !== 'string' || password.length === 0) return false;
-    const candidate = Buffer.from(password);
-    const expected = Buffer.from(ADMIN_PASS);
-    return candidate.length === expected.length && timingSafeEqual(candidate, expected);
-}
-
+// Arch plan item 5: admin auth is session-based. The password is
+// exchanged ONCE at POST /api/admin/login for a signed httpOnly
+// session cookie (see src/middleware/adminAuth.js); no other admin
+// route reads a password from the request body anymore, and requests
+// that still send one are rejected like any other unauthenticated
+// call. Login attempts get a dedicated strict limiter — before this
+// pass the admin surface sat only under the global 5000/hr limit.
+const adminLoginLimiter = rateLimit({
+    windowMs: parseInt(process.env.ADMIN_LOGIN_WINDOW_MS, 10) || SECURITY.RATE_LIMITS.ADMIN_LOGIN.WINDOW_MS,
+    max: parseInt(process.env.ADMIN_LOGIN_MAX, 10) || SECURITY.RATE_LIMITS.ADMIN_LOGIN.MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many login attempts, please try again later.' }
+});
 
 /**
  * @swagger
- * /api/admin/pending:
+ * /api/admin/login:
  *   post:
- *     summary: List segments pending moderation
+ *     summary: Exchange the admin password for a session cookie
  *     tags: [Admin]
  *     requestBody:
  *       required: true
@@ -39,7 +45,74 @@ function isAdminPasswordValid(password) {
  *             properties:
  *               password:
  *                 type: string
- *                 description: The server ADMIN_PASSWORD.
+ *                 description: The server ADMIN_PASSWORD. Sent only to this endpoint; the response sets a signed httpOnly session cookie used by all other admin routes.
+ *     responses:
+ *       200:
+ *         description: Session cookie set (ih_admin_session, httpOnly, SameSite=Lax, 8h)
+ *       401:
+ *         description: Wrong admin password
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       429:
+ *         description: Too many login attempts
+ */
+router.post('/admin/login', adminLoginLimiter, (req, res) => {
+    const { password } = req.body || {};
+    if (!isAdminPasswordValid(password)) return res.status(401).json({ error: "Unauthorized" });
+    setAdminSessionCookie(req, res);
+    res.json({ success: true });
+});
+
+/**
+ * @swagger
+ * /api/admin/logout:
+ *   post:
+ *     summary: Clear the admin session cookie
+ *     tags: [Admin]
+ *     responses:
+ *       200:
+ *         description: Session cookie cleared
+ */
+router.post('/admin/logout', (req, res) => {
+    clearAdminSessionCookie(req, res);
+    res.json({ success: true });
+});
+
+/**
+ * @swagger
+ * /api/admin/session:
+ *   get:
+ *     summary: Check whether the caller holds a valid admin session
+ *     tags: [Admin]
+ *     responses:
+ *       200:
+ *         description: Always 200; the body carries the boolean
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 authenticated: { type: boolean }
+ */
+router.get('/admin/session', (req, res) => {
+    res.json({ authenticated: isAdminRequest(req) });
+});
+
+// Everything under /admin beyond this point requires the session
+// cookie (or the OIDC ADMIN_EMAILS path — see adminAuth.js).
+router.use('/admin', requireAdminSession);
+
+
+/**
+ * @swagger
+ * /api/admin/pending:
+ *   post:
+ *     summary: List segments pending moderation
+ *     tags: [Admin]
+ *     security:
+ *       - AdminSession: []
  *     responses:
  *       200:
  *         description: Pending moderation queue, enriched with titles
@@ -49,16 +122,13 @@ function isAdminPasswordValid(password) {
  *               type: object
  *               additionalProperties: true
  *       401:
- *         description: Wrong admin password
+ *         description: No valid admin session
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/admin/pending', async (req, res) => {
-    const { password } = req.body;
-    if (!isAdminPasswordValid(password)) return res.status(401).json({ error: "Unauthorized" });
-
     const data = await skipService.getPendingModeration();
 
     const enrich = async (list) => {
@@ -114,15 +184,16 @@ router.post('/admin/pending', async (req, res) => {
  *   post:
  *     summary: Resolve one pending moderation item
  *     tags: [Admin]
+ *     security:
+ *       - AdminSession: []
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required: [password, fullId, index, action]
+ *             required: [fullId, index, action]
  *             properties:
- *               password: { type: string }
  *               fullId: { type: string, example: 'tt0903747:1:1' }
  *               index: { type: integer }
  *               action: { type: string, example: approve }
@@ -135,16 +206,14 @@ router.post('/admin/pending', async (req, res) => {
  *               type: object
  *               additionalProperties: true
  *       401:
- *         description: Wrong admin password
+ *         description: No valid admin session
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/admin/resolve', async (req, res) => {
-    const { password, fullId, index, action } = req.body;
-    if (!isAdminPasswordValid(password)) return res.status(401).json({ error: "Unauthorized" });
-
+    const { fullId, index, action } = req.body;
     const success = await skipService.resolveModeration(fullId, index, action);
     res.json({ success });
 });
@@ -156,15 +225,16 @@ router.post('/admin/resolve', async (req, res) => {
  *   post:
  *     summary: Resolve multiple pending moderation items
  *     tags: [Admin]
+ *     security:
+ *       - AdminSession: []
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required: [password, items, action]
+ *             required: [items, action]
  *             properties:
- *               password: { type: string }
  *               items:
  *                 type: array
  *                 items:
@@ -180,15 +250,14 @@ router.post('/admin/resolve', async (req, res) => {
  *               type: object
  *               additionalProperties: true
  *       401:
- *         description: Wrong admin password
+ *         description: No valid admin session
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/admin/resolve-bulk', async (req, res) => {
-    const { password, items, action } = req.body;
-    if (!isAdminPasswordValid(password)) return res.status(401).json({ error: "Unauthorized" });
+    const { items, action } = req.body;
     if (!items || !Array.isArray(items)) return res.status(400).json({ error: "Invalid items" });
 
     const count = await skipService.resolveModerationBulk(items, action);
@@ -205,15 +274,8 @@ const indexerService = require('../services/indexer');
  *   post:
  *     summary: Get external-source indexer status
  *     tags: [Admin]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [password]
- *             properties:
- *               password: { type: string }
+ *     security:
+ *       - AdminSession: []
  *     responses:
  *       200:
  *         description: Operation result
@@ -223,16 +285,13 @@ const indexerService = require('../services/indexer');
  *               type: object
  *               additionalProperties: true
  *       401:
- *         description: Wrong admin password
+ *         description: No valid admin session
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/admin/indexer/status', async (req, res) => {
-    const { password } = req.body;
-    if (!isAdminPasswordValid(password)) return res.status(401).json({ error: "Unauthorized" });
-
     try {
         const state = await indexerService.getIntroDBState();
         res.json(state);
@@ -248,15 +307,8 @@ router.post('/admin/indexer/status', async (req, res) => {
  *   post:
  *     summary: Trigger an indexer run
  *     tags: [Admin]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [password]
- *             properties:
- *               password: { type: string }
+ *     security:
+ *       - AdminSession: []
  *     responses:
  *       200:
  *         description: Operation result
@@ -266,16 +318,13 @@ router.post('/admin/indexer/status', async (req, res) => {
  *               type: object
  *               additionalProperties: true
  *       401:
- *         description: Wrong admin password
+ *         description: No valid admin session
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/admin/indexer/trigger', async (req, res) => {
-    const { password } = req.body;
-    if (!isAdminPasswordValid(password)) return res.status(401).json({ error: "Unauthorized" });
-
     try {
         const result = await indexerService.triggerIntroDBIndex();
         res.json(result);
@@ -291,15 +340,8 @@ router.post('/admin/indexer/trigger', async (req, res) => {
  *   post:
  *     summary: Reset indexer state
  *     tags: [Admin]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [password]
- *             properties:
- *               password: { type: string }
+ *     security:
+ *       - AdminSession: []
  *     responses:
  *       200:
  *         description: Operation result
@@ -309,16 +351,13 @@ router.post('/admin/indexer/trigger', async (req, res) => {
  *               type: object
  *               additionalProperties: true
  *       401:
- *         description: Wrong admin password
+ *         description: No valid admin session
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/admin/indexer/reset', async (req, res) => {
-    const { password } = req.body;
-    if (!isAdminPasswordValid(password)) return res.status(401).json({ error: "Unauthorized" });
-
     try {
         const result = await indexerService.resetIntroDBState();
         res.json(result);
@@ -359,15 +398,15 @@ router.get('/banner', async (req, res) => {
  *   post:
  *     summary: Update the site banner
  *     tags: [Admin]
+ *     security:
+ *       - AdminSession: []
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required: [password]
  *             properties:
- *               password: { type: string }
  *               message: { type: string }
  *               level: { type: string, example: info }
  *               enabled: { type: boolean }
@@ -380,16 +419,14 @@ router.get('/banner', async (req, res) => {
  *               type: object
  *               additionalProperties: true
  *       401:
- *         description: Wrong admin password
+ *         description: No valid admin session
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/admin/banner/update', async (req, res) => {
-    const { password, message, level, enabled } = req.body;
-    if (!isAdminPasswordValid(password)) return res.status(401).json({ error: "Unauthorized" });
-
+    const { message, level, enabled } = req.body;
     try {
         const config = await bannerRepository.updateBannerConfig(message, level, enabled);
         res.json({ success: true, config });
