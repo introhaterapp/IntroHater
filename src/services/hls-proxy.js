@@ -317,6 +317,56 @@ ${videoUrl}
 }
 
 /**
+ * EXPERIMENT (arch plan item 4, flag-gated at the route): an HLS
+ * Interstitials variant of the wrapper playlist. The primary playlist
+ * contains the FULL file (nothing excised — a single byte-range segment);
+ * each skip range is expressed as an EXT-X-DATERANGE interstitial whose
+ * X-RESUME-OFFSET tells a supporting player to resume the primary at the
+ * skip end. Players without interstitial support ignore the tag and play
+ * the intro — graceful degradation, unlike the splice.
+ *
+ * Timing is anchored with EXT-X-PROGRAM-DATE-TIME on the media segment;
+ * each DATERANGE START-DATE is anchor + skip start. No X-RESTRICT is set,
+ * so seeking back into the intro stays possible.
+ *
+ * @param {string} videoUrl
+ * @param {number} duration - seconds (may be null → TARGETDURATION falls back)
+ * @param {number} totalLength - bytes (may be null → range omits length cap)
+ * @param {Array<{start:number,end:number}>} skips
+ * @param {string} assetPlaylistUrl - absolute URL of the interstitial asset playlist
+ * @param {Date} [anchorDate] - PROGRAM-DATE-TIME anchor (defaults to now)
+ */
+function generateInterstitialManifest(videoUrl, duration, totalLength, skips, assetPlaylistUrl, anchorDate) {
+    const anchor = anchorDate ? new Date(anchorDate) : new Date();
+    const anchorIso = anchor.toISOString();
+    const realDuration = duration || 7200;
+
+    let m3u8 = `#EXTM3U
+#EXT-X-VERSION:6
+#EXT-X-TARGETDURATION:${Math.ceil(realDuration)}
+#EXT-X-MEDIA-SEQUENCE:0
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXT-X-ALLOW-CACHE:YES
+#EXT-X-INDEPENDENT-SEGMENTS
+`;
+
+    (skips || []).forEach((skip, i) => {
+        const startDate = new Date(anchor.getTime() + Math.round(skip.start * 1000)).toISOString();
+        const resumeOffset = (skip.end - skip.start).toFixed(3);
+        m3u8 += `#EXT-X-DATERANGE:ID="introhater-skip-${i}",CLASS="com.apple.hls.interstitial",START-DATE="${startDate}",X-ASSET-URI="${assetPlaylistUrl}",X-RESUME-OFFSET=${resumeOffset},X-CONTENT-MAY-VARY="NO",X-TIMELINE-OCCUPIES="POINT",X-TIMELINE-STYLE="HIGHLIGHT"\n`;
+    });
+
+    m3u8 += `#EXT-X-PROGRAM-DATE-TIME:${anchorIso}
+#EXTINF:${realDuration.toFixed(3)},
+#EXT-X-BYTERANGE:${totalLength || 99999999999}@0
+${videoUrl}
+
+#EXT-X-ENDLIST`;
+
+    return m3u8;
+}
+
+/**
  * Probes two timestamps (Intro Start & Intro End) in one go.
  * Returns precise byte offsets for both.
  */
@@ -693,5 +743,6 @@ module.exports = {
     smartManifestCoversIntro,
     parseMp4BoxOrder,
     detectFaststart,
+    generateInterstitialManifest,
     SMART_HEADER_SIZE
 };

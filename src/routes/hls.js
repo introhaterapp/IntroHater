@@ -7,7 +7,8 @@ const express = require('express');
 const router = express.Router();
 const axios = require('axios');
 
-const { getByteOffset, getStreamDetails, getRefinedOffsets, getChapters, generateFragmentedManifest, generateSmartManifest, smartManifestCoversIntro } = require('../services/hls-proxy');
+const { getByteOffset, getStreamDetails, getRefinedOffsets, getChapters, generateFragmentedManifest, generateSmartManifest, smartManifestCoversIntro, generateInterstitialManifest } = require('../services/hls-proxy');
+const { getInterstitialAssetSegment, buildInterstitialAssetPlaylist } = require('../services/interstitial-asset');
 const skipService = require('../services/skip-service');
 const userService = require('../services/user-service');
 const cacheService = require('../services/cache-service');
@@ -123,6 +124,22 @@ router.get('/play', async (req, res) => {
         res.set('Access-Control-Allow-Origin', '*');
         return res.redirect(302, streamUrl);
     }
+});
+
+// Interstitial asset (experiment, arch plan item 4): the tiny black/silent
+// playlist + segment an EXT-X-DATERANGE interstitial points at. Static
+// content; harmless whether or not any player ever requests it.
+router.get('/hls/interstitial/asset.m3u8', (req, res) => {
+    const segmentUrl = `${req.protocol}://${req.get('host')}/hls/interstitial/segment.ts`;
+    res.set('Content-Type', 'application/vnd.apple.mpegurl');
+    res.set('Access-Control-Allow-Origin', '*');
+    res.send(buildInterstitialAssetPlaylist(segmentUrl));
+});
+
+router.get('/hls/interstitial/segment.ts', (req, res) => {
+    res.set('Content-Type', 'video/mp2t');
+    res.set('Access-Control-Allow-Origin', '*');
+    res.send(getInterstitialAssetSegment());
 });
 
 // HLS Media Playlist Endpoint
@@ -304,8 +321,12 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
         // Cache Key — includes the play-time detected client as well as the
         // browse-time hint: the two can disagree (HLS review §3.4/§3.6) and
         // variants must not collide across clients.
+        // The interstitials experiment bypasses this cache in both
+        // directions: flag requests must not receive the cached splice, and
+        // the variant must never be cached under the splice's key.
+        const wantInterstitials = req.query.interstitials === '1';
         const cacheKey = `${streamUrl}_${introStart}_${introEnd}_${client || 'desktop'}_${clientInfo.client}`;
-        if (cacheService.hasManifest(cacheKey)) {
+        if (!wantInterstitials && cacheService.hasManifest(cacheKey)) {
             console.log(`${logPrefix} 💾 Cache hit`);
             res.set('Content-Type', 'application/vnd.apple.mpegurl');
             return res.send(cacheService.getManifest(cacheKey));
@@ -339,6 +360,23 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
             console.log(`${logPrefix} 🛡️ ${why} on ${clientInfo.client} — direct redirect`);
             res.set('Access-Control-Allow-Origin', '*');
             return res.redirect(302, streamUrl);
+        }
+
+        // EXPERIMENT (arch plan item 4): HLS Interstitials variant. Only
+        // reachable with the explicit ?interstitials=1 flag and a known
+        // skip range on an HLS-playable primary (MKV excluded — its
+        // players can't consume the wrapper at all). The primary keeps
+        // the intro; a supporting player performs the skip itself via
+        // X-RESUME-OFFSET, and everyone else just plays the intro.
+        // Without the flag, or without a skip range, this branch is a
+        // no-op and the splice path below runs exactly as before.
+        if (wantInterstitials && introEnd > introStart && resolvedContainer !== 'mkv') {
+            const assetUrl = `${req.protocol}://${req.get('host')}/hls/interstitial/asset.m3u8`;
+            const variant = generateInterstitialManifest(streamUrl, duration, totalLength, [{ start: introStart, end: introEnd }], assetUrl);
+            console.log(`${logPrefix} 🧪 Interstitials variant served (skip ${introStart}s-${introEnd}s)`);
+            res.set('Content-Type', 'application/vnd.apple.mpegurl');
+            res.set('Access-Control-Allow-Origin', '*');
+            return res.send(variant);
         }
 
         let manifest = "";

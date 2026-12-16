@@ -118,3 +118,35 @@ provider:key[+provider:key...]
 The debrid key doubles as the user's identity anchor across the addon
 surface (contribution identity is tracked separately in the REST API —
 see backlog item B-10 in the project progress log).
+
+## Experiment: HLS Interstitials variant (`?interstitials=1`)
+
+Status: **experimental, flag-gated, not used by default traffic.**
+
+Adding `interstitials=1` to the HLS manifest URL (`/hls/manifest.m3u8?...&interstitials=1`)
+with a known skip range on a non-MKV primary returns a variant playlist
+instead of the byte-range splice:
+
+- The primary playlist contains the **full file** as a single byte-range
+  segment — nothing is excised.
+- Each skip range becomes an `#EXT-X-DATERANGE` tag with
+  `CLASS="com.apple.hls.interstitial"`, an `X-ASSET-URI` pointing at
+  `/hls/interstitial/asset.m3u8` (a 0.32s black/silent asset), and
+  `X-RESUME-OFFSET` equal to the skip duration. Timing is anchored by
+  `#EXT-X-PROGRAM-DATE-TIME` on the media segment. No `X-RESTRICT` is
+  set, so seeking back into the intro remains possible.
+- A player with interstitial support (AVPlayer iOS/tvOS 16.4+,
+  Media3 ≥1.6 when the host app wires `HlsInterstitialsAdsLoader`,
+  hls.js ≥1.6, Shaka) performs the skip itself with correct timeline
+  math. A player without support ignores the tag and simply plays the
+  intro — the failure mode is "no skip", never broken playback.
+
+Without the flag, or without a skip range, the endpoint behaves exactly
+as documented above (splice path). The flag is intended for player
+compatibility testing; per-player honored/not-honored results are
+recorded in the project progress log as they are measured. Recommendation
+(arch plan item 4): **keep behind the flag** — the playlist is spec-valid
+(structurally validated in unit tests), it cannot leak into default
+traffic (separate code path, cache bypassed in both directions), and it
+is the cheapest possible probe for whether Stremio's players honor
+interstitials.
