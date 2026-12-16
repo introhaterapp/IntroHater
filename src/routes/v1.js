@@ -172,9 +172,13 @@ router.get('/segments/changes', apiKeyAuth, syncLimiter, requirePermission('read
  * /api/v1/segments/{videoId}:
  *   get:
  *     summary: Get skip segments for a video
+ *     description: >
+ *       Public read — no API key required. Anonymous requests are
+ *       rate-limited per IP; sending a key with the read:segments
+ *       permission is optional and gives the request its own
+ *       rate-limit budget.
  *     tags: [Segments]
- *     security:
- *       - ApiKeyAuth: []
+ *     security: []
  *     parameters:
  *       - in: path
  *         name: videoId
@@ -230,12 +234,12 @@ router.get('/segments/:videoId', publicReadAuth, publicReadLimiter, requirePermi
  *       SponsorBlock categories (Intro/OP to `intro`, Outro/Credits/ED to
  *       `outro`, Recap/Preview to `preview`; unmapped labels are omitted).
  *       Unlike upstream SponsorBlock, `videoID` is an IntroHater IMDb
- *       episode ID (e.g. `tt0903747:1:1`), not a YouTube video ID, and an
- *       IntroHater API key is required. Returns 404 when no segments
+ *       episode ID (e.g. `tt0903747:1:1`), not a YouTube video ID. No
+ *       API key is required — this is a public read, like
+ *       `GET /api/v1/segments/{videoId}`. Returns 404 when no segments
  *       match, matching SponsorBlock semantics.
  *     tags: [Segments]
- *     security:
- *       - ApiKeyAuth: []
+ *     security: []
  *     parameters:
  *       - in: query
  *         name: videoID
