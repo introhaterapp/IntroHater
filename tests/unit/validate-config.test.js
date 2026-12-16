@@ -40,7 +40,7 @@ describe('POST /api/validate-config', () => {
         jest.clearAllMocks();
     });
 
-    it('returns invalid when debrid key and scraper URL are missing', async () => {
+    it('returns invalid when the debrid key is missing, even with no scraper URL', async () => {
         const res = await request(app)
             .post('/api/validate-config')
             .send({});
@@ -48,6 +48,55 @@ describe('POST /api/validate-config', () => {
         expect(res.statusCode).toBe(200);
         expect(res.body.valid).toBe(false);
         expect(res.body.checks.debrid.ok).toBe(false);
+        // No scraper URL is not a failure — it selects the built-in sources.
+        expect(res.body.checks.scraper.ok).toBe(true);
+    });
+
+    it('returns valid with a good debrid key and no scraper URL (built-in sources)', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({ provider: 'realdebrid', debridKey: 'test-key' });
+
+        expect(res.statusCode).toBe(200);
+        expect(res.body.valid).toBe(true);
+        expect(res.body.checks.debrid.ok).toBe(true);
+        expect(res.body.checks.scraper.ok).toBe(true);
+        expect(res.body.checks.scraper.message).toBe(
+            'Using built-in stream sources (Torrentio, Comet, MediaFusion)'
+        );
+        expect(axios.get).not.toHaveBeenCalled();
+    });
+
+    it('treats an empty-string scraper URL the same as no scraper URL', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({ provider: 'realdebrid', debridKey: 'test-key', scraperUrl: '   ' });
+
+        expect(res.body.valid).toBe(true);
+        expect(res.body.checks.scraper.ok).toBe(true);
+        expect(res.body.checks.scraper.message).toBe(
+            'Using built-in stream sources (Torrentio, Comet, MediaFusion)'
+        );
+        expect(axios.get).not.toHaveBeenCalled();
+    });
+
+    it('still fails when a provided scraper URL is invalid', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'realdebrid',
+                debridKey: 'test-key',
+                scraperUrl: 'not a url at all'
+            });
+
+        expect(res.body.valid).toBe(false);
+        expect(res.body.checks.debrid.ok).toBe(true);
         expect(res.body.checks.scraper.ok).toBe(false);
     });
 
@@ -124,7 +173,7 @@ describe('POST /api/validate-config', () => {
             'No API key entered — paste the key from your Real-Debrid account.'
         );
         expect(res.body.checks.scraper.message).toBe(
-            'No AIOstreams link entered — copy the manifest link from AIOstreams and paste it here.'
+            'Using built-in stream sources (Torrentio, Comet, MediaFusion)'
         );
         expect(res.body.warnings).toEqual([]);
     });

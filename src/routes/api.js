@@ -180,9 +180,17 @@ router.post('/validate-config', validateConfigLimiter, async (req, res) => {
     const providerConfig = getProvider(provider);
     const providerName = providerConfig?.name || 'Debrid';
 
+    // An empty scraper is a valid choice, not a failure: with no custom
+    // scraper configured the addon falls back to its built-in stream
+    // sources (Torrentio, Comet, MediaFusion). Only a scraper URL that
+    // was actually entered gets live-checked below.
+    const hasScraper = !!(scraperUrl && String(scraperUrl).trim());
+
     const checks = {
         debrid: { ok: false, message: `No API key entered — paste the key from your ${providerName} account.` },
-        scraper: { ok: false, message: 'No AIOstreams link entered — copy the manifest link from AIOstreams and paste it here.' }
+        scraper: hasScraper
+            ? { ok: false, message: 'No AIOstreams link entered — copy the manifest link from AIOstreams and paste it here.' }
+            : { ok: true, message: 'Using built-in stream sources (Torrentio, Comet, MediaFusion)' }
     };
 
     const warnings = [];
@@ -205,9 +213,9 @@ router.post('/validate-config', validateConfigLimiter, async (req, res) => {
             : { ok: false, message: `That key didn't work. Make sure you picked the right service, then copy the key again from your ${providerName} account page and paste it here.` };
     }
 
-    if (scraperUrl) {
+    if (hasScraper) {
         try {
-            let url = scraperUrl.trim();
+            let url = String(scraperUrl).trim();
             // Users often paste the Stremio install link instead of the
             // manifest URL — it is the same address with a different scheme.
             if (url.startsWith('stremio://')) {

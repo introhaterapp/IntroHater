@@ -133,11 +133,12 @@
                 <div class="step-block">
                     <div class="step-num-lg">3</div>
                     <div class="step-body">
-                        <h3>Fill in two boxes — we check them for you</h3>
+                        <h3>Fill in your details — we check them for you</h3>
                         <p>
-                            Paste your key and your AIOstreams link. When you press the button we test
-                            both, and tell you in plain words if something is wrong and how to fix it.
-                            Nothing is installed until both check out.
+                            Paste your key. If you already use AIOstreams, paste your link too —
+                            otherwise leave that box blank and we use built-in stream sources.
+                            When you press the button we test what you entered, and tell you in
+                            plain words if something is wrong and how to fix it.
                         </p>
                         <div class="glass-panel p-40 mt-16">
                             <form id="config-form">
@@ -170,13 +171,14 @@
                                     broken; it's a limit of the converted files.
                                 </div>
                                 <div class="form-group mb-16 mt-24">
-                                    <label class="form-label" for="externalScraper">Step 3b — Your AIOstreams link</label>
+                                    <label class="form-label" for="externalScraper">Step 3b (optional) — Your AIOstreams link</label>
                                     <input type="text" id="externalScraper" class="form-input"
-                                        placeholder="https://aiostreams.../manifest.json" required>
+                                        placeholder="https://aiostreams.../manifest.json">
                                     <p id="scraper-error" class="field-error d-none"></p>
                                     <p class="hint-line">
-                                        The link from step 1 — it ends with <strong>/manifest.json</strong>.
-                                        Pasted the stremio:// install link instead? That works too; we'll sort it out.
+                                        Already use AIOStreams? Paste your manifest URL — otherwise leave blank and we use built-in sources.
+                                        If you do paste it, the link ends with <strong>/manifest.json</strong>
+                                        (the stremio:// install link works too; we'll sort it out).
                                     </p>
                                 </div>
                                 <details class="form-section mb-16">
@@ -450,7 +452,7 @@
                     const checks = data.checks || {};
                     const items = [
                         { key: 'debrid', label: 'Debrid API key' },
-                        { key: 'scraper', label: 'Stream source (AIOstreams)' }
+                        { key: 'scraper', label: 'Stream source' }
                     ];
                     let html = items.map(({ key, label }) => {
                         const check = checks[key] || { ok: false, message: 'Not checked' };
@@ -526,9 +528,11 @@
                     // Inline errors first — say exactly which box and what to do,
                     // instead of one vague toast after a server round-trip.
                     showFieldError('key-error', key ? '' : 'Paste your API key here — the Get Key button above opens the page where it is shown.');
-                    showFieldError('scraper-error', scraper ? '' : 'Paste your AIOstreams link here — it is the link from step 1, ending in /manifest.json.');
-                    if (!key || !scraper) {
-                        (key ? scraperInput : keyInput).focus();
+                    // The AIOstreams link is optional — an empty box means
+                    // "use the built-in stream sources", not an error.
+                    showFieldError('scraper-error', '');
+                    if (!key) {
+                        keyInput.focus();
                         return;
                     }
                     resultSection.classList.add('d-none');
