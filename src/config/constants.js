@@ -158,7 +158,9 @@ const TMDB = {
 };
 
 const ANIME_SKIP = {
-    CLIENT_ID: process.env.ANIME_SKIP_CLIENT_ID || 'th2oogUKrgOf1J8wMSIUPV0IpBMsLOJi',
+    // B-3: env only — the client ID must never be committed to source.
+    // When unset, Anime-Skip features degrade gracefully (callers check).
+    CLIENT_ID: process.env.ANIME_SKIP_CLIENT_ID || null,
     BASE_URL: 'https://api.anime-skip.com/graphql'
 };
 

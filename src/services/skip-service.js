@@ -296,6 +296,8 @@ async function fetchAniskip(malId, episode) {
 
 
 async function fetchAnimeSkip(malId, episode, imdbId) {
+    // B-3: Anime-Skip requires a client ID from env; degrade gracefully.
+    if (!ANIME_SKIP.CLIENT_ID) return null;
     const cacheKey = `as:${malId || imdbId}:${episode}`;
     const cached = await cacheRepository.getCache(cacheKey);
     if (cached !== null && cached !== undefined) return cached;

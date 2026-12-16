@@ -8,7 +8,7 @@ const catalogService = require('../services/catalog');
 const userService = require('../services/user-service');
 const cacheService = require('../services/cache-service');
 const { requireDebridAuth: requireRdAuth } = require('../middleware/debridAuth');
-const { STATS } = require('../config/constants');
+const { STATS, ANIME_SKIP } = require('../config/constants');
 
 
 
@@ -34,12 +34,16 @@ async function refreshGlobalStats() {
         const [userStats, localSegmentCount, animeSkipRes, catalogStats] = await Promise.all([
             userService.getStats().catch(e => { console.warn("[Stats] User stats failed:", e.message); return {}; }),
             skipService.getSegmentCount().catch(e => { console.warn("[Stats] Segment count failed:", e.message); return 0; }),
-            axios.post('https://api.anime-skip.com/graphql',
-                { query: `query { counts { timestamps shows episodes } }` },
-                {
-                    headers: { 'X-Client-ID': 'th2oogUKrgOf1J8wMSIUPV0IpBMsLOJi' },
-                    timeout: 5000
-                }
+            // B-3: client ID comes from env only; skip the call when unset.
+            (ANIME_SKIP.CLIENT_ID
+                ? axios.post(ANIME_SKIP.BASE_URL,
+                    { query: `query { counts { timestamps shows episodes } }` },
+                    {
+                        headers: { 'X-Client-ID': ANIME_SKIP.CLIENT_ID },
+                        timeout: 5000
+                    }
+                )
+                : Promise.resolve({ data: { data: { counts: { timestamps: 0, shows: 0, episodes: 0 } } } })
             ).catch(e => { console.warn("[Stats] Anime-Skip failed:", e.message); return { data: { data: { counts: { timestamps: 0, shows: 0, episodes: 0 } } } }; }),
             catalogService.getCatalogStats().catch(e => { console.warn("[Stats] Catalog stats failed:", e.message); return { showCount: 0, episodeCount: 0 }; })
         ]);

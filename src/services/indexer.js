@@ -1,5 +1,6 @@
 const catalogService = require('./catalog');
 const skipService = require('./skip-service');
+const { ANIME_SKIP } = require('../config/constants');
 const cacheRepository = require('../repositories/cache.repository');
 const axios = require('axios');
 const log = require('../utils/logger').indexer;
@@ -57,7 +58,12 @@ class IndexerService {
     }
 
     async indexAnimeSkipCatalog(initialState) {
-        const ANIME_SKIP_CLIENT_ID = 'th2oogUKrgOf1J8wMSIUPV0IpBMsLOJi';
+        // B-3: env only; skip this source gracefully when not configured.
+        const ANIME_SKIP_CLIENT_ID = ANIME_SKIP.CLIENT_ID;
+        if (!ANIME_SKIP_CLIENT_ID) {
+            log.warn('ANIME_SKIP_CLIENT_ID not set — skipping Anime-Skip catalog indexing');
+            return;
+        }
         const BATCH_SIZE = 50;
         const MAX_PAGES = 100;
 
