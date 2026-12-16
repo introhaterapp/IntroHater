@@ -4,15 +4,9 @@ const skipService = require('../services/skip-service');
 const { apiKeyAuth, createRateLimiter, requirePermission } = require('../middleware/apiAuth');
 const log = require('../utils/logger').api;
 
-/**
- * @swagger
- * components:
- *   securitySchemes:
- *     ApiKeyAuth:
- *       type: apiKey
- *       in: header
- *       name: x-api-key
- */
+// OpenAPI components (security schemes, schemas) live in
+// src/config/swagger-config.js — the single source. This file only
+// carries per-route @swagger annotations.
 
 // Rate limiting for public API
 const apiLimiter = createRateLimiter({
@@ -43,8 +37,23 @@ router.use(apiLimiter);
  *     responses:
  *       200:
  *         description: A list of skip segments
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Segment'
+ *             example:
+ *               - videoId: tt0903747:1:1
+ *                 start: 0
+ *                 end: 92.5
+ *                 label: Intro
+ *                 votes: 3
+ *                 verified: false
  *       401:
  *         description: Unauthorized
+ *       403:
+ *         description: API key lacks the read:segments permission
  */
 router.get('/segments/:videoId', requirePermission('read:segments'), async (req, res) => {
     try {

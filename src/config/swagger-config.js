@@ -7,7 +7,7 @@ const options = {
         openapi: '3.0.0',
         info: {
             title: 'IntroHater API',
-            version: '2.0.0',
+            version: '2.1.0',
             description: 'API for managing intro skip segments for videos. IntroHater automatically skips intros, outros, and recaps in Stremio.',
             contact: {
                 name: 'IntroHater',
@@ -33,13 +33,14 @@ const options = {
                 ApiKeyAuth: {
                     type: 'apiKey',
                     in: 'header',
-                    name: 'X-API-Key'
+                    name: 'X-API-Key',
+                    description: 'API key for the versioned /api/v1 endpoints. Keys carry permissions (read:segments, write:segments, read:stats). Create one in the API console (session login required).'
                 },
-                RdKeyAuth: {
+                SessionAuth: {
                     type: 'apiKey',
-                    in: 'body',
-                    name: 'rdKey',
-                    description: 'Real-Debrid API Key for authentication'
+                    in: 'cookie',
+                    name: 'appSession',
+                    description: 'Auth0 session cookie set by the web login. Used by the /api/keys console endpoints. Debrid-key authentication is NOT a header scheme: the unversioned /api endpoints take the debrid key as an `rdKey` field in the JSON request body (documented per-endpoint).'
                 }
             },
             schemas: {
@@ -54,20 +55,17 @@ const options = {
                 },
                 Segment: {
                     type: 'object',
+                    description: 'A skip segment as stored and returned by the segment endpoints. Segments merged from external sources (AniSkip, TheIntroDB) may carry a subset of these fields.',
                     properties: {
-                        id: { type: 'string', example: 'abc123def456' },
-                        videoId: { type: 'string', example: 'tt3107288:1:1' },
-                        start: { type: 'number', example: 120.5 },
-                        end: { type: 'number', example: 180.2 },
-                        label: { type: 'string', example: 'Intro' },
-                        votes: {
-                            type: 'object',
-                            properties: {
-                                up: { type: 'number', example: 42 },
-                                down: { type: 'number', example: 3 }
-                            }
-                        },
-                        submittedBy: { type: 'string', example: 'a1b2c3d4' },
+                        videoId: { type: 'string', example: 'tt3107288:1:1', description: 'IMDb episode ID (tt<id>:<season>:<episode>), added at read time.' },
+                        start: { type: 'number', example: 120.5, description: 'Segment start, seconds into the episode.' },
+                        end: { type: 'number', example: 180.2, description: 'Segment end, seconds into the episode.' },
+                        label: { type: 'string', example: 'Intro', description: 'Intro, Outro, Recap, Preview, etc.' },
+                        votes: { type: 'integer', example: 3, description: 'Net community vote count.' },
+                        verified: { type: 'boolean', example: false },
+                        source: { type: 'string', example: 'community', description: 'Contributor user ID for community segments, or the external source name (aniskip, anime-skip, theintrodb, introdb).' },
+                        seriesSkip: { type: 'boolean', example: false, description: 'True when the segment applies to every episode of the series.' },
+                        contributors: { type: 'array', items: { type: 'string' } },
                         createdAt: { type: 'string', format: 'date-time' }
                     }
                 },
@@ -108,14 +106,65 @@ const options = {
                         label: { type: 'string', example: 'Intro' },
                         timestamp: { type: 'string', format: 'date-time' }
                     }
+                },
+                SearchResult: {
+                    type: 'object',
+                    properties: {
+                        Title: { type: 'string', example: 'Breaking Bad' },
+                        Year: { type: 'string', example: '2008' },
+                        Type: { type: 'string', example: 'series', enum: ['series', 'movie', 'episode'] },
+                        Poster: { type: 'string', example: 'https://image.tmdb.org/t/p/w500/poster.jpg', nullable: true },
+                        imdbID: { type: 'string', example: 'tt0903747', nullable: true, description: 'Null when the provider could not resolve an IMDb ID for this hit.' },
+                        inCatalog: { type: 'boolean', example: true, description: 'Present and true when this hit came from the IntroHater catalog itself.' }
+                    }
+                },
+                CatalogEntry: {
+                    type: 'object',
+                    properties: {
+                        imdbId: { type: 'string', example: 'tt0903747' },
+                        title: { type: 'string', example: 'Breaking Bad' },
+                        year: { type: 'string', example: '2008–2013' },
+                        type: { type: 'string', example: 'show' },
+                        poster: { type: 'string', nullable: true },
+                        totalSegments: { type: 'integer', example: 62 },
+                        addedAt: { type: 'string', format: 'date-time' },
+                        lastUpdated: { type: 'string', format: 'date-time' }
+                    }
+                },
+                DebridKeyField: {
+                    type: 'object',
+                    properties: {
+                        rdKey: { type: 'string', description: 'Debrid provider API key (Real-Debrid by default). Also accepted as `debridKey`.' },
+                        provider: { type: 'string', example: 'realdebrid', description: 'Debrid provider id: realdebrid, torbox, premiumize, alldebrid.' }
+                    }
+                },
+                ApiKeyObject: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string' },
+                        name: { type: 'string', example: 'My Jellyfin plugin' },
+                        key: { type: 'string', description: 'Only returned once, at creation time.' },
+                        permissions: { type: 'array', items: { type: 'string' }, example: ['read:segments'] },
+                        createdAt: { type: 'string', format: 'date-time' }
+                    }
+                },
+                Banner: {
+                    type: 'object',
+                    properties: {
+                        message: { type: 'string' },
+                        level: { type: 'string', example: 'info' },
+                        enabled: { type: 'boolean' }
+                    }
                 }
             }
         },
         tags: [
             { name: 'Public', description: 'Public endpoints (no auth required)' },
-            { name: 'Segments', description: 'Skip segment management' },
-            { name: 'User', description: 'User-related operations (RD Key required)' },
-            { name: 'Admin', description: 'Admin-only operations' }
+            { name: 'Segments', description: 'Skip segment lookup and submission' },
+            { name: 'Catalog', description: 'Browsing and searching the title catalog' },
+            { name: 'User', description: 'User operations (debrid key in request body)' },
+            { name: 'API Keys', description: 'API key console (session login required)' },
+            { name: 'Admin', description: 'Admin operations (admin password in request body)' }
         ]
     },
     apis: [

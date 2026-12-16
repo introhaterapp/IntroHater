@@ -77,6 +77,28 @@ setInterval(refreshGlobalStats, STATS.REFRESH_INTERVAL_MS);
 
 
 
+/**
+ * @swagger
+ * /api/leaderboard:
+ *   get:
+ *     summary: Top 100 contributors
+ *     tags: [Public]
+ *     responses:
+ *       200:
+ *         description: Ranked contributor list (user IDs truncated for privacy)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 users:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/LeaderboardUser'
+ *                 lastUpdated:
+ *                   type: string
+ *                   format: date-time
+ */
 router.get('/leaderboard', async (req, res) => {
     const board = await userService.getLeaderboard(100);
     res.json({
@@ -92,6 +114,23 @@ router.get('/leaderboard', async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/activity:
+ *   get:
+ *     summary: Recent segment contributions
+ *     description: The 20 most recent contributions, enriched with show titles. Useful as a lightweight change feed for integrators.
+ *     tags: [Public]
+ *     responses:
+ *       200:
+ *         description: Recent activity items, newest first
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/ActivityItem'
+ */
 router.get('/activity', async (req, res) => {
     try {
         const recent = await skipService.getRecentSegments(50);
@@ -145,11 +184,75 @@ router.get('/activity', async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/stats:
+ *   get:
+ *     summary: Global statistics (integrator endpoint)
+ *     description: Totals for the whole service — registered users, skips served, seconds of viewing time saved, segment counts, catalog size, and per-source segment counts.
+ *     tags: [Public]
+ *     responses:
+ *       200:
+ *         description: Global stats object
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/Stats'
+ *                 - type: object
+ *                   properties:
+ *                     segments: { type: 'integer', example: 160800 }
+ *                     votes: { type: 'integer', example: 7893 }
+ *                     lastUpdated: { type: 'string', format: date-time }
+ *             example:
+ *               users: 2254
+ *               skips: 351408
+ *               savedTime: 937657
+ *               votes: 7893
+ *               segments: 160800
+ *               showCount: 4249
+ *               episodeCount: 51227
+ *               sources: { local: 160800, aniskip: 145000, animeSkip: 45608 }
+ */
 router.get('/stats', (req, res) => {
     res.json(globalStats);
 });
 
 
+/**
+ * @swagger
+ * /api/stats/personal:
+ *   post:
+ *     summary: Personal stats for a contributor
+ *     description: The caller's identity is derived from their debrid key — the key itself is the account. Returns contribution counts, leaderboard rank, and recent watch history.
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/DebridKeyField'
+ *     responses:
+ *       200:
+ *         description: Personal stats, including rank and watch history
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               additionalProperties: true
+ *       400:
+ *         description: Missing debrid key
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Invalid debrid key
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.post('/stats/personal', requireRdAuth, async (req, res) => {
     try {
         const userId = req.userId;

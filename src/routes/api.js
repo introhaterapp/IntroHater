@@ -23,6 +23,21 @@ router.get('/swagger.json', (req, res) => {
     res.json(swaggerSpec);
 });
 
+/**
+ * @swagger
+ * /api/status:
+ *   get:
+ *     summary: Dependency health status
+ *     tags: [Public]
+ *     responses:
+ *       200:
+ *         description: Health of upstream scrapers and the database
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               additionalProperties: true
+ */
 router.get('/status', (req, res) => {
     console.log(`[API] Health status request from ${req.ip}`);
     res.json(scraperHealth.getStatus());
@@ -37,6 +52,53 @@ router.use('/', submissionsRoutes);
 
 
 
+/**
+ * @swagger
+ * /api/validate-config:
+ *   post:
+ *     summary: Validate a debrid key and scraper manifest URL
+ *     description: Used by the configure page before installing the addon. Each check is reported separately so the caller can show which part failed.
+ *     tags: [Public]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               provider:
+ *                 type: string
+ *                 example: realdebrid
+ *                 default: realdebrid
+ *               debridKey:
+ *                 type: string
+ *               scraperUrl:
+ *                 type: string
+ *                 example: https://aiostreams.example.com/manifest.json
+ *     responses:
+ *       200:
+ *         description: Per-check validation result (HTTP 200 even when a check fails)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 valid:
+ *                   type: boolean
+ *                 checks:
+ *                   type: object
+ *                   properties:
+ *                     debrid:
+ *                       type: object
+ *                       properties:
+ *                         ok: { type: boolean }
+ *                         message: { type: string }
+ *                     scraper:
+ *                       type: object
+ *                       properties:
+ *                         ok: { type: boolean }
+ *                         message: { type: string }
+ */
 router.post('/validate-config', async (req, res) => {
     const { provider = 'realdebrid', debridKey, scraperUrl } = req.body || {};
 
@@ -103,6 +165,49 @@ function catalogEntryToSearchItem(entry) {
     };
 }
 
+/**
+ * @swagger
+ * /api/search:
+ *   get:
+ *     summary: Search titles (IntroHater catalog + external provider)
+ *     description: |
+ *       Searches IntroHater's own catalog first, then the configured metadata provider (OMDB or TMDB), and merges the results.
+ *       A raw IMDb ID (`tt` followed by digits) is resolved directly.
+ *       If the external provider is unconfigured or unreachable, catalog matches are still returned and the response carries a
+ *       `providerError` field (`SEARCH_NOT_CONFIGURED` or `SEARCH_PROVIDER_ERROR`) — an empty `Search` array with no
+ *       `providerError` means the title genuinely has no matches.
+ *     tags: [Catalog]
+ *     parameters:
+ *       - in: query
+ *         name: q
+ *         required: true
+ *         schema:
+ *           type: string
+ *         example: Breaking Bad
+ *     responses:
+ *       200:
+ *         description: Merged search results
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 Search:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/SearchResult'
+ *                 providerError:
+ *                   type: string
+ *                   example: SEARCH_PROVIDER_ERROR
+ *             example:
+ *               Search:
+ *                 - Title: Breaking Bad
+ *                   Year: '2008'
+ *                   Type: series
+ *                   Poster: https://image.tmdb.org/t/p/w500/poster.jpg
+ *                   imdbID: tt0903747
+ *                   inCatalog: true
+ */
 router.get('/search', async (req, res) => {
     const { q } = req.query;
     if (!q || !q.trim()) return res.json({ Search: [] });
@@ -156,6 +261,54 @@ router.get('/search', async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/catalog:
+ *   get:
+ *     summary: Browse the title catalog
+ *     description: |
+ *       Returns the catalog of titles that have skip segments. Default mode returns an object with a `media` map
+ *       keyed by IMDb ID plus a `lastUpdated` timestamp. When DataTables parameters (`draw`, `start`, `length`)
+ *       are supplied, the response follows the DataTables server-side protocol instead.
+ *     tags: [Catalog]
+ *     parameters:
+ *       - in: query
+ *         name: search[value]
+ *         schema:
+ *           type: string
+ *         description: Optional title filter (DataTables protocol)
+ *       - in: query
+ *         name: start
+ *         schema:
+ *           type: integer
+ *           default: 0
+ *       - in: query
+ *         name: length
+ *         schema:
+ *           type: integer
+ *           default: 1000
+ *     responses:
+ *       200:
+ *         description: Catalog payload
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 lastUpdated:
+ *                   type: string
+ *                   format: date-time
+ *                 media:
+ *                   type: object
+ *                   additionalProperties:
+ *                     $ref: '#/components/schemas/CatalogEntry'
+ *       500:
+ *         description: Catalog failed to load
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.get('/catalog', async (req, res) => {
     try {
         log.info({ query: req.query }, "Catalog Request Query");
@@ -210,6 +363,41 @@ router.get('/catalog', async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/segments/{videoId}:
+ *   get:
+ *     summary: Get all skip segments for a video (integrator endpoint)
+ *     description: |
+ *       The primary integrator lookup. `videoId` is an IMDb episode ID in the form `tt<id>:<season>:<episode>`
+ *       (e.g. `tt0903747:1:1`); a bare series/movie ID returns series-level segments. IDs are plain IMDb IDs,
+ *       portable across players. No authentication required.
+ *     tags: [Segments]
+ *     parameters:
+ *       - in: path
+ *         name: videoId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         example: tt0903747:1:1
+ *     responses:
+ *       200:
+ *         description: Array of segments (empty when none are known)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Segment'
+ *             example:
+ *               - videoId: tt0903747:1:1
+ *                 start: 0
+ *                 end: 92.5
+ *                 label: Intro
+ *                 votes: 3
+ *                 verified: false
+ *                 source: community
+ */
 router.get('/segments/:videoId', async (req, res) => {
     const list = await skipService.getSegments(req.params.videoId);
     res.json(list);

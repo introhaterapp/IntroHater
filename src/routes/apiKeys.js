@@ -32,6 +32,33 @@ const requireAdmin = (req, res, next) => {
 router.use(requireAuth);
 
 
+/**
+ * @swagger
+ * /api/keys:
+ *   get:
+ *     summary: List your API keys
+ *     tags: [API Keys]
+ *     security:
+ *       - SessionAuth: []
+ *     responses:
+ *       200:
+ *         description: Your keys (key values are not returned)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 keys:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/ApiKeyObject'
+ *       401:
+ *         description: Not logged in
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.get('/', async (req, res) => {
     try {
         const userId = req.oidc.user.sub;
@@ -55,6 +82,41 @@ router.get('/', async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/keys/usage:
+ *   get:
+ *     summary: Your API key usage statistics
+ *     tags: [API Keys]
+ *     security:
+ *       - SessionAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema: { type: string, format: date }
+ *       - in: query
+ *         name: endDate
+ *         schema: { type: string, format: date }
+ *     responses:
+ *       200:
+ *         description: Usage records for your keys
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 usage:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     additionalProperties: true
+ *       401:
+ *         description: Not logged in
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.get('/usage', async (req, res) => {
     try {
         const userId = req.oidc.user.sub;
@@ -82,6 +144,52 @@ router.get('/usage', async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/keys:
+ *   post:
+ *     summary: Create an API key
+ *     tags: [API Keys]
+ *     security:
+ *       - SessionAuth: []
+ *     description: One active key per user. The full key value is returned only in this response.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [name]
+ *             properties:
+ *               name: { type: string, example: My Jellyfin plugin }
+ *               permissions:
+ *                 type: array
+ *                 items: { type: string }
+ *                 default: ['read:segments']
+ *     responses:
+ *       201:
+ *         description: Key created
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message: { type: string }
+ *                 apiKey:
+ *                   $ref: '#/components/schemas/ApiKeyObject'
+ *       400:
+ *         description: Missing key name
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Not logged in
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.post('/', async (req, res) => {
     try {
         const { name, permissions } = req.body;
@@ -113,6 +221,41 @@ router.post('/', async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/keys/{id}:
+ *   delete:
+ *     summary: Revoke one of your API keys
+ *     tags: [API Keys]
+ *     security:
+ *       - SessionAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Key revoked
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message: { type: string }
+ *       403:
+ *         description: Key belongs to another user
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: Key not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.delete('/:id', async (req, res) => {
     try {
         const userId = req.oidc.user.sub;
@@ -141,6 +284,29 @@ router.delete('/:id', async (req, res) => {
 
 
 
+/**
+ * @swagger
+ * /api/keys/admin/all:
+ *   get:
+ *     summary: "Admin: list all API keys"
+ *     tags: [API Keys]
+ *     security:
+ *       - SessionAuth: []
+ *     responses:
+ *       200:
+ *         description: All keys across users
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               additionalProperties: true
+ *       403:
+ *         description: Admin access required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.get('/admin/all', requireAdmin, async (req, res) => {
     try {
         const keys = await apiKeyService.getKeysWithUserInfo();
@@ -160,6 +326,32 @@ router.get('/admin/all', requireAdmin, async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/keys/admin/usage:
+ *   get:
+ *     summary: "Admin: usage statistics for all keys"
+ *     tags: [API Keys]
+ *     security:
+ *       - SessionAuth: []
+ *     responses:
+ *       200:
+ *         description: Aggregated usage stats
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 stats:
+ *                   type: object
+ *                   additionalProperties: true
+ *       403:
+ *         description: Admin access required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.get('/admin/usage', requireAdmin, async (req, res) => {
     try {
         const { startDate, endDate } = req.query;
@@ -172,6 +364,41 @@ router.get('/admin/usage', requireAdmin, async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/keys/admin/{id}:
+ *   delete:
+ *     summary: "Admin: revoke any API key"
+ *     tags: [API Keys]
+ *     security:
+ *       - SessionAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Key revoked
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message: { type: string }
+ *       403:
+ *         description: Admin access required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: Key not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.delete('/admin/:id', requireAdmin, async (req, res) => {
     try {
         const keyId = req.params.id;
