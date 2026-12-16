@@ -274,6 +274,11 @@
             loadUsage();
         }
 
+        // Key names are user-chosen at creation; escape before innerHTML.
+        const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+
         async function loadKeys() {
             try {
                 const res = await fetch('/api/keys');
@@ -290,11 +295,11 @@
                     el.className = 'api-key-item';
                     el.innerHTML = `
                         <div class="key-info">
-                            <span class="key-name">${key.name}</span>
+                            <span class="key-name">${esc(key.name)}</span>
                             <span class="text-xs text-dim">Created: ${new Date(key.createdAt).toLocaleDateString()}</span>
-                            <span class="key-string">${key.partialKey}</span>
+                            <span class="key-string">${esc(key.partialKey)}</span>
                         </div>
-                        <button class="btn btn-danger-outline btn-revoke" data-id="${key.id}">Revoke</button>
+                        <button class="btn btn-danger-outline btn-revoke" data-id="${esc(key.id)}">Revoke</button>
                     `;
                     UI.keysList.appendChild(el);
                 });
@@ -323,7 +328,7 @@
                     const el = document.createElement('div');
                     el.innerHTML = `
                         <div class="flex justify-between items-center text-sm mb-4">
-                            <span>${item.keyName}</span>
+                            <span>${esc(item.keyName)}</span>
                             <span class="text-dim">${totalCalls} calls</span>
                         </div>
                         <div class="usage-bar-container">
