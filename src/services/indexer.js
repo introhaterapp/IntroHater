@@ -443,7 +443,7 @@ class IndexerService {
         log.info('Starting TheIntroDB external catalog scrape...');
 
         const THEINTRODB_STATE_KEY = 'indexer:theintrodb_state';
-        const MAX_SHOWS_PER_RUN = 300;
+        const MAX_SHOWS_PER_RUN = 1000;
         const ANONYMOUS_DAILY_BUDGET = 4500;
 
         const freshStats = () => ({
@@ -568,59 +568,71 @@ class IndexerService {
                     let consecutiveMisses = 0;
                     let episodesCheckedForShow = 0;
 
-                    for (const ep of episodesToCheck) {
-                        if (!hasApiKey && lookupsThisRun >= ANONYMOUS_DAILY_BUDGET) {
-                            budgetExhausted = true;
-                            log.warn({ lookupsThisRun }, 'TheIntroDB anonymous daily budget reached, stopping run');
-                            break;
-                        }
-                        try {
-                            const sNum = parseInt(ep.s) || 1;
-                            const epNum = parseInt(ep.e) || 0;
-                            const fullId = `${imdbId}:${sNum}:${epNum}`;
-
-                            const existing = await skipService.getSegments(fullId);
-                            episodesCheckedForShow++;
-                            if (existing && existing.some(s => s.source === 'theintrodb')) {
-                                consecutiveMisses = 0;
-                                continue;
+                    // Blitz mode: 5 parallel episode workers per show, with a
+                    // shared rate gate keeping fetch starts at about 11/s,
+                    // just under the API key limit of 120 requests per 10s.
+                    let epIndex = 0;
+                    let rateGateNext = 0;
+                    const waitForRateSlot = async () => {
+                        const now = Date.now();
+                        const slot = Math.max(now, rateGateNext);
+                        rateGateNext = slot + 90;
+                        const wait = slot - now;
+                        if (wait > 0) await new Promise(r => setTimeout(r, wait));
+                    };
+                    const episodeWorker = async () => {
+                        while (epIndex < episodesToCheck.length) {
+                            if (budgetExhausted) return;
+                            if (consecutiveMisses >= 5) return;
+                            const ep = episodesToCheck[epIndex++];
+                            if (!hasApiKey && lookupsThisRun >= ANONYMOUS_DAILY_BUDGET) {
+                                budgetExhausted = true;
+                                log.warn({ lookupsThisRun }, "TheIntroDB anonymous daily budget reached, stopping run");
+                                return;
                             }
+                            try {
+                                const sNum = parseInt(ep.s) || 1;
+                                const epNum = parseInt(ep.e) || 0;
+                                const fullId = imdbId + ":" + sNum + ":" + epNum;
 
-                            lookupsThisRun++;
-                            state.stats.totalLookups++;
-                            const result = await skipService.fetchTheIntroDBDetailed(imdbId, sNum, epNum);
-                            state.stats.skippedNullEnd += result.skippedNullEnd || 0;
-                            if (result.mismatch) state.stats.mismatches++;
-
-                            if (result.segments && result.segments.length > 0) {
-                                let importedForEpisode = 0;
-                                for (const seg of result.segments) {
-                                    const saved = await skipService.addSkipSegment(fullId, seg.start, seg.end, seg.label, 'theintrodb', false);
-                                    if (saved) importedForEpisode++;
-                                }
-                                if (importedForEpisode > 0) {
-                                    foundForShow += importedForEpisode;
-                                    totalFound += importedForEpisode;
-                                    state.stats.totalSegmentsImported += importedForEpisode;
-                                    state.stats.lastCycleSegments += importedForEpisode;
+                                const existing = await skipService.getSegments(fullId);
+                                episodesCheckedForShow++;
+                                if (existing && existing.some(s => s.source === "theintrodb")) {
                                     consecutiveMisses = 0;
+                                    continue;
+                                }
+
+                                await waitForRateSlot();
+                                lookupsThisRun++;
+                                state.stats.totalLookups++;
+                                const result = await skipService.fetchTheIntroDBDetailed(imdbId, sNum, epNum);
+                                state.stats.skippedNullEnd += result.skippedNullEnd || 0;
+                                if (result.mismatch) state.stats.mismatches++;
+
+                                if (result.segments && result.segments.length > 0) {
+                                    let importedForEpisode = 0;
+                                    for (const seg of result.segments) {
+                                        const saved = await skipService.addSkipSegment(fullId, seg.start, seg.end, seg.label, "theintrodb", false);
+                                        if (saved) importedForEpisode++;
+                                    }
+                                    if (importedForEpisode > 0) {
+                                        foundForShow += importedForEpisode;
+                                        totalFound += importedForEpisode;
+                                        state.stats.totalSegmentsImported += importedForEpisode;
+                                        state.stats.lastCycleSegments += importedForEpisode;
+                                        consecutiveMisses = 0;
+                                    } else {
+                                        consecutiveMisses++;
+                                    }
                                 } else {
                                     consecutiveMisses++;
                                 }
-                            } else {
-                                consecutiveMisses++;
+                            } catch (epErr) {
+                                log.error({ imdbId, season: ep.s, episode: ep.e, err: epErr.message }, "TheIntroDB episode check failed");
                             }
-
-                            if (consecutiveMisses >= 5) {
-                                break;
-                            }
-
-                            // About 6-7 lookups per second at most (key limit is 12/s).
-                            await new Promise(r => setTimeout(r, 150));
-                        } catch (epErr) {
-                            log.error({ imdbId, season: ep.s, episode: ep.e, err: epErr.message }, 'TheIntroDB episode check failed');
                         }
-                    }
+                    };
+                    await Promise.all(Array.from({ length: 5 }, () => episodeWorker()));
 
                     state.stats.totalEpisodesChecked += episodesCheckedForShow;
 
