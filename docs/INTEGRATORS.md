@@ -6,11 +6,18 @@ playback surface is documented separately in
 [STREMIO_PROTOCOL.md](STREMIO_PROTOCOL.md); the full REST reference is the
 OpenAPI spec at `/api/swagger.json`.)
 
-All endpoints below are under `/api/v1` and share the same auth:
+All endpoints below are under `/api/v1`. Auth depends on the surface:
 
-- **Auth:** API key in the `X-API-Key` header, with the `read:segments`
-  permission. (One public read key exists for the mpv client; plugin
-  authors should get their own key from the API console.)
+- **Reads are public — no key required.** The per-item lookup and the
+  SponsorBlock endpoint (`GET /api/v1/segments/{videoId}` and
+  `GET /api/v1/skipSegments`) work with no credentials; anonymous
+  requests are rate-limited per IP. Sending an API key
+  (`X-API-Key` header, `read:segments` permission) on a read is
+  optional and gives your client its own rate-limit budget.
+- **Writes, stats, and the bulk surfaces stay keyed.** Submitting
+  segments, `GET /api/v1/stats`, and the export/changes feeds below
+  require an API key with the matching permission; get one from the
+  API console.
 - **IDs:** segments are keyed by IMDb-style video IDs — `tt0903747:1:1`
   is series `tt0903747`, season 1, episode 1. Movies/series roots are the
   bare IMDb ID (`tt0903747`). Kitsu IDs (`kitsu:<id>:<episode>`) also work
@@ -22,7 +29,7 @@ All endpoints below are under `/api/v1` and share the same auth:
 
 | Your client | Use | Why |
 |---|---|---|
-| Already speaks **SponsorBlock** (plugin, fork, script) | `GET /api/v1/skipSegments` | Drop-in wire format; only the base URL, the API key, and the ID scheme differ from upstream SponsorBlock. |
+| Already speaks **SponsorBlock** (plugin, fork, script) | `GET /api/v1/skipSegments` | Drop-in wire format; only the base URL and the ID scheme differ from upstream SponsorBlock. No key needed, same as upstream. |
 | Player/plugin doing **live per-episode lookup** in IntroHater's native shape (Jellyfin, Kodi, mpv, Emby, alternative Stremio clients) | `GET /api/v1/segments/{videoId}` | Full native segment data (label, votes, verified, seriesSkip), ETag/Last-Modified so polling is cheap (304s). |
 | Service **mirroring the whole database** locally | `GET /api/v1/segments/export` once, then `GET /api/v1/segments/changes` to stay current | No per-episode request storm; cursor pagination; see the sync notes below. |
 | One-off / no key | `GET /api/segments/{videoId}` (unversioned) | Unauthenticated native lookup. Fine for scripts; versioned endpoints are the stable contract for real integrations. |
@@ -48,19 +55,21 @@ Segments API, the sync task, and a fresh-container Catalog install.
 
 ```
 GET /api/v1/skipSegments?videoID=tt0903747:1:1&categories=["intro","outro"]
-X-API-Key: <key with read:segments>
 ```
 
 This is the [SponsorBlock API](https://wiki.sponsor.ajay.app/w/API_Docs)
-shape, mounted under `/api/v1` so it inherits the v1 router's API-key
-auth, permission check, and rate limiting — the unversioned `/api`
-namespace uses debrid-key auth and is the wrong surface for it. Two
-deliberate differences from upstream SponsorBlock:
+shape, mounted under `/api/v1` so it inherits the v1 router's
+permission check and rate limiting — the unversioned `/api`
+namespace uses debrid-key auth and is the wrong surface for it. One
+deliberate difference from upstream SponsorBlock:
 
 1. **`videoID` is an IMDb episode ID, not a YouTube ID.** SponsorBlock
    clients must translate their item's IMDb ID (most media centers have
    it) into `tt…:season:episode` form.
-2. **An API key is required** (upstream SponsorBlock is unauthenticated).
+
+Like upstream, this endpoint is unauthenticated. Anonymous requests
+are rate-limited per IP; an API key is optional and only gives the
+request its own rate-limit budget.
 
 ### Parameters
 
@@ -112,16 +121,24 @@ IntroHater stores a `label`; the endpoint translates it:
 
 ## Bulk export + delta sync
 
+Unlike the per-item reads, these two endpoints **require an API key**
+(`read:segments` permission) — they hand over the whole database, so
+they are not part of the public read surface.
+
 ```
 GET /api/v1/segments/export?limit=1000&cursor=0
 GET /api/v1/segments/changes?since=2026-12-01T00:00:00.000Z&limit=1000&cursor=0
+X-API-Key: <key with read:segments>
 ```
 
 Both return the native flat shape in an envelope
 `{ generatedAt, total, count, nextCursor, segments: [...] }`, sorted by
 `(videoId, start)`; page by feeding `nextCursor` back as `cursor` until
 it comes back `null`. Each segment is
-`{ videoId, start, end, label, votes, verified, seriesSkip, createdAt }`.
+`{ videoId, start, end, label, votes, verified, seriesSkip, source, createdAt }`,
+where `source` names the upstream the segment came from (`theintrodb`,
+`introdb`, `aniskip`, `anime-skip`) or `community` for native
+submissions.
 
 Sync notes:
 
@@ -143,3 +160,36 @@ Returns the merged native segments for one episode as a bare JSON array
 (`[]` when none — unlike the SponsorBlock endpoint, this one does not
 404). Series-root IDs return every episode's segments. Supports
 ETag/Last-Modified conditional requests.
+
+## JavaScript client
+
+```bash
+npm install introhater
+```
+
+```js
+import { createIntroHaterClient } from 'introhater';
+const client = createIntroHaterClient(); // no key needed for reads
+const segments = await client.getSegments('tt0903747:1:1');
+```
+
+The client wraps the per-item lookup, the SponsorBlock endpoint, and
+stats, with types included. Pass `{ apiKey }` only if you want your
+own rate-limit budget on reads or need the keyed surfaces.
+
+## Data license
+
+The segment data served by this API — per-item reads, the
+SponsorBlock endpoint, and the export/changes feeds — is available
+under the **Open Database License (ODbL) v1.0**
+(<https://opendatacommons.org/licenses/odbl/1-0/>). You may use,
+share, and adapt the data, including commercially, provided you
+attribute IntroHater and the upstream source recorded on each
+segment (`theintrodb`, `introdb`, `aniskip`, `anime-skip`, or the
+community contributors) and keep derived databases open under the
+same license, as the ODbL requires.
+
+The ODbL covers the **data only**. The IntroHater code in this
+repository is under its own license (see the repository's LICENSE
+file); using the API does not license the code, and the code license
+does not restrict the data.
