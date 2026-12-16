@@ -1,14 +1,14 @@
 
 const express = require('express');
 const request = require('supertest');
-const router = require('./src/routes/stats');
+const router = require('../../src/routes/stats');
 
 
-const userService = require('./src/services/user-service');
+const userService = require('../../src/services/user-service');
 
-jest.mock('./src/services/user-service');
-jest.mock('./src/services/skip-service');
-jest.mock('./src/services/catalog');
+jest.mock('../../src/services/user-service');
+jest.mock('../../src/services/skip-service');
+jest.mock('../../src/services/catalog');
 
 const app = express();
 app.use(express.json());

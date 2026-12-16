@@ -7,9 +7,14 @@ function detectClient(userAgent = '', origin = '') {
     const orig = (origin || '').toLowerCase();
 
     const isWebStremio = ua.includes('stremio/web') || orig.includes('strem.io') || orig.includes('stremio.com');
-    const isFireTv = ua.includes('aftm') || ua.includes('aftb') || ua.includes('aftt') || ua.includes('fire tv') || ua.includes('silk/');
+    // Fire TV model tokens all start with "aft" (AFTM, AFTB, AFTT, AFTS,
+    // AFTR, AFTKM, AFTSS, ...) — enumerating three of them missed the rest
+    // of the family, and an unmatched Fire Stick fell through to "desktop"
+    // and got no TV stream variants (issue #20).
+    const isFireTv = /\baft[a-z0-9]+\b/.test(ua) || ua.includes('fire tv') || ua.includes('firetv') || ua.includes('silk/');
     const isTizen = ua.includes('tizen');
     const isWebOs = ua.includes('webos') || ua.includes('web0s');
+    const isSmartTv = ua.includes('hbbtv') || ua.includes('netcast') || ua.includes('smarttv') || ua.includes('smart-tv') || ua.includes('viera');
     const isAndroid = ua.includes('android') || ua.includes('exoplayer') || ua.includes('shield') || ua.includes('google tv') || ua.includes('bravia');
     const isAndroidTv = isAndroid && (ua.includes('android tv') || ua.includes('aft') || ua.includes('google tv') || ua.includes('bravia') || ua.includes('shield'));
     const isIos = ua.includes('iphone') || ua.includes('ipad') || (ua.includes('ios') && !ua.includes('stremio'));
@@ -19,11 +24,12 @@ function detectClient(userAgent = '', origin = '') {
     else if (isFireTv) client = 'fire-tv';
     else if (isTizen) client = 'tizen';
     else if (isWebOs) client = 'webos';
+    else if (isSmartTv) client = 'smart-tv';
     else if (isAndroidTv) client = 'android-tv';
     else if (isAndroid) client = 'android';
     else if (isIos) client = 'ios';
 
-    const needsConstrainedPlayer = isWebStremio || isAndroid || isFireTv || isTizen || isWebOs;
+    const needsConstrainedPlayer = isWebStremio || isAndroid || isFireTv || isTizen || isWebOs || isSmartTv;
     const canUseByteRangeHls = !needsConstrainedPlayer || isIos;
     const isDesktop = client === 'desktop';
     const isTvMobile = needsConstrainedPlayer;
@@ -36,7 +42,9 @@ function detectClient(userAgent = '', origin = '') {
         isTvMobile,
         isWebStremio,
         isAndroid,
-        isIos
+        isIos,
+        isFireTv,
+        isSmartTv
     };
 }
 

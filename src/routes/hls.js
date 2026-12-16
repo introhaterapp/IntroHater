@@ -301,8 +301,10 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
             return res.redirect(302, streamUrl);
         }
 
-        // Cache Key
-        const cacheKey = `${streamUrl}_${introStart}_${introEnd}_${client || 'desktop'}`;
+        // Cache Key — includes the play-time detected client as well as the
+        // browse-time hint: the two can disagree (HLS review §3.4/§3.6) and
+        // variants must not collide across clients.
+        const cacheKey = `${streamUrl}_${introStart}_${introEnd}_${client || 'desktop'}_${clientInfo.client}`;
         if (cacheService.hasManifest(cacheKey)) {
             console.log(`${logPrefix} 💾 Cache hit`);
             res.set('Content-Type', 'application/vnd.apple.mpegurl');
@@ -339,9 +341,15 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
         let manifest = "";
         let isSuccess = false;
 
-        // Optimized strategy for Android/Google TV: Use Spliced (Smart) Manifest
-        // Desktop is generally robust enough for fragmented
-        const useSmartManifest = client === 'android' || client === 'google-tv';
+        // Optimized strategy for Android/Android TV: Use Spliced (Smart) Manifest
+        // Desktop is generally robust enough for fragmented.
+        // HLS fix: detectClient() returns 'android-tv', never 'google-tv' —
+        // the old check (`client === 'google-tv'`) could never match, so
+        // Android TV silently always got the fragmented manifest. Accept the
+        // legacy 'google-tv' hint for old links, and fall back to the
+        // play-time detected client when no browse-time hint was baked in.
+        const effectiveClient = client || clientInfo.client;
+        const useSmartManifest = effectiveClient === 'android' || effectiveClient === 'android-tv' || effectiveClient === 'google-tv';
 
         // Try Chapter Discovery if no skip segments provided
         if ((!introStart || introStart === 0) && (!introEnd || introEnd === 0)) {

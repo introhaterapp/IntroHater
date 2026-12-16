@@ -6,6 +6,8 @@ services:
     buildCommand: "npm install && npm test"
     dockerFilePath: ./Dockerfile
     envVars:
+      # Render assigns the port via env; the app's built-in default is 7005
+      # (src/config/constants.js) but the PORT env var always wins.
       - key: PORT
         value: 10000
       - key: RPDB_KEY

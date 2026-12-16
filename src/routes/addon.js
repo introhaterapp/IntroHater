@@ -88,14 +88,30 @@ function buildStreamOutputs(s, skipSeg, clientInfo, finalBaseUrl, id, effectiveK
                     behaviorHints: { ...(s.behaviorHints || {}), notWebReady: clientInfo.needsConstrainedPlayer }
                 });
             }
+        }
 
-            if (clientInfo.needsConstrainedPlayer) {
+        // Direct (no-skip) fallback for constrained players (TVs, web).
+        // This used to live only inside the bare-URL branch above, so any
+        // stream that arrived with an infoHash — the usual Comet/TorBox
+        // shape — never got a Direct variant, and Fire Stick users saw no
+        // playable fallback at all (issue #20).
+        if (clientInfo.needsConstrainedPlayer) {
+            const directTitle = description
+                ? `${baseTitle} 📺 Direct (TV playback, no skip)\n${description}`
+                : `${baseTitle} 📺 Direct (TV playback, no skip)`;
+            if (streamUrl) {
                 outputs.push({
                     name: streamName,
-                    title: description
-                        ? `${baseTitle} 📺 Direct (TV playback, no skip)\n${description}`
-                        : `${baseTitle} 📺 Direct (TV playback, no skip)`,
+                    title: directTitle,
                     url: streamUrl,
+                    behaviorHints: s.behaviorHints || {}
+                });
+            } else if (infoHash) {
+                outputs.push({
+                    name: streamName,
+                    title: directTitle,
+                    infoHash,
+                    ...(s.fileIdx != null ? { fileIdx: s.fileIdx } : {}),
                     behaviorHints: s.behaviorHints || {}
                 });
             }
@@ -292,3 +308,5 @@ router.get(['/:config/stream/:type/:id.json', '/stream/:type/:id.json'], async (
 });
 
 module.exports = router;
+// Exported for unit tests; not used by the router itself.
+module.exports.buildStreamOutputs = buildStreamOutputs;

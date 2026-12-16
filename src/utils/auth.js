@@ -12,13 +12,25 @@ setInterval(() => {
       usedNonces.delete(nonce);
     }
   }
-}, 60 * 60 * 1000);
+}, 60 * 60 * 1000).unref();
+
+// B-7: never fall back to a hard-coded or per-call random secret. When
+// TOKEN_SECRET is unset, generate ONE ephemeral secret per boot and warn:
+// tokens stay verifiable for the life of the process but do not survive a
+// restart. (validateEnv() refuses a real server boot without TOKEN_SECRET;
+// this path exists for tests and tooling that import the module directly.)
+let ephemeralSecret = null;
+function getTokenSecret() {
+  if (process.env.TOKEN_SECRET) return process.env.TOKEN_SECRET;
+  if (!ephemeralSecret) {
+    ephemeralSecret = randomBytes(32).toString('hex');
+    console.warn('⚠️  TOKEN_SECRET not set - using an ephemeral per-boot secret; tokens/sessions will not survive a restart');
+  }
+  return ephemeralSecret;
+}
 
 function generateUserToken(userId) {
-  if (!process.env.TOKEN_SECRET) {
-    console.warn('TOKEN_SECRET not set - using less secure random secret');
-  }
-  const secret = process.env.TOKEN_SECRET || randomBytes(32).toString('hex');
+  const secret = getTokenSecret();
   const timestamp = Date.now();
   const nonce = randomBytes(16).toString('hex');
   const data = `${userId}-${timestamp}-${nonce}`;
@@ -36,7 +48,7 @@ function verifyUserToken(userId, token, timestamp, nonce) {
     return false;
   }
 
-  const secret = process.env.TOKEN_SECRET || randomBytes(SECURITY.TOKEN.MIN_LENGTH).toString('hex');
+  const secret = getTokenSecret();
   const data = `${userId}-${timestamp}-${nonce}`;
   const expectedToken = createHash('sha256')
     .update(data + secret)
@@ -69,5 +81,6 @@ function hashIP(ip) {
 module.exports = {
   generateUserToken,
   verifyUserToken,
+  getTokenSecret,
   hashIP
 };

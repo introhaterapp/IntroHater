@@ -10,6 +10,47 @@ const { requireDebridAuth: requireRdAuth } = require('../middleware/debridAuth')
 const { generateUserToken, verifyUserToken } = require('../utils/auth');
 
 
+/**
+ * @swagger
+ * /api/report:
+ *   post:
+ *     summary: Report a bad segment
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             allOf:
+ *               - $ref: '#/components/schemas/DebridKeyField'
+ *               - type: object
+ *                 required: [videoId]
+ *                 properties:
+ *                   videoId:
+ *                     type: string
+ *                     example: tt0903747:1:1
+ *                   segmentIndex:
+ *                     type: integer
+ *                     default: 0
+ *                   reason:
+ *                     type: string
+ *     responses:
+ *       200:
+ *         description: Report recorded
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string }
+ *       400:
+ *         description: Missing videoId or debrid key
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.post('/report', requireRdAuth, async (req, res) => {
     const { videoId, reason, segmentIndex } = req.body;
     if (!videoId) return res.status(400).json({ success: false, error: "Video ID required" });
@@ -24,6 +65,82 @@ router.post('/report', requireRdAuth, async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/submit:
+ *   post:
+ *     summary: Submit a skip segment (integrator endpoint)
+ *     description: |
+ *       Contributes a segment to the community database. The contributor identity is derived from the debrid key.
+ *       Duplicate segments (within 1s of an existing one for the same video) are rejected by the service and
+ *       return `segment: null`.
+ *     tags: [Segments]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             allOf:
+ *               - $ref: '#/components/schemas/DebridKeyField'
+ *               - type: object
+ *                 required: [imdbID, start, end]
+ *                 properties:
+ *                   imdbID:
+ *                     type: string
+ *                     example: tt0903747
+ *                     description: IMDb ID of the series or movie. Combine with season/episode for an episode segment.
+ *                   season:
+ *                     type: integer
+ *                     example: 1
+ *                   episode:
+ *                     type: integer
+ *                     example: 1
+ *                   start:
+ *                     type: number
+ *                     example: 0
+ *                   end:
+ *                     type: number
+ *                     example: 92.5
+ *                   label:
+ *                     type: string
+ *                     default: Intro
+ *                     example: Intro
+ *                   applyToSeries:
+ *                     type: boolean
+ *                     default: false
+ *                     description: Apply this segment to every episode of the series.
+ *           example:
+ *             rdKey: YOUR_DEBRID_KEY
+ *             imdbID: tt0903747
+ *             season: 1
+ *             episode: 1
+ *             start: 0
+ *             end: 92.5
+ *             label: Intro
+ *     responses:
+ *       200:
+ *         description: Segment stored (or null when rejected as a duplicate)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 segment:
+ *                   $ref: '#/components/schemas/Segment'
+ *       400:
+ *         description: Missing required fields or debrid key
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Invalid debrid key
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.post('/submit', requireRdAuth, async (req, res) => {
     const { imdbID, season, episode, start, end, label, applyToSeries } = req.body;
     if (!imdbID || start === undefined || end === undefined) {
@@ -50,6 +167,47 @@ router.post('/submit', requireRdAuth, async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/generate-token:
+ *   post:
+ *     summary: Issue a user token for skip tracking
+ *     description: |
+ *       Returns a one-time token bound to `userId`. Present it once to `POST /api/track/skip`;
+ *       the token's nonce is consumed on first successful use, so generate a fresh token per tracking call.
+ *       Authenticate with either the server `API_KEY` (x-api-key header) or a valid debrid key in the body.
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [userId]
+ *             properties:
+ *               userId:
+ *                 type: string
+ *               rdKey:
+ *                 type: string
+ *                 description: Debrid key (alternative to the x-api-key header).
+ *     responses:
+ *       200:
+ *         description: The issued token material
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 token: { type: string }
+ *                 timestamp: { type: integer, format: int64 }
+ *                 nonce: { type: string }
+ *       401:
+ *         description: No valid credential supplied
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.post('/generate-token', async (req, res) => {
     const { userId, rdKey } = req.body;
     const apiKey = req.headers['x-api-key'];
@@ -75,14 +233,77 @@ router.post('/generate-token', async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/track/skip:
+ *   post:
+ *     summary: Record time saved by a skip
+ *     description: |
+ *       Adds `duration` seconds to the user's (and the global) saved-time totals.
+ *       Authenticate with a token from `POST /api/generate-token` — send just `userId` + `token`;
+ *       the server verifies against the stored token record. Each token works once.
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [userId, token, duration]
+ *             properties:
+ *               userId:
+ *                 type: string
+ *               token:
+ *                 type: string
+ *               duration:
+ *                 type: number
+ *                 example: 92.5
+ *                 description: Seconds skipped.
+ *     responses:
+ *       200:
+ *         description: Recorded
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *       400:
+ *         description: Missing required fields
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Invalid, expired, or already-used token
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.post('/track/skip', async (req, res) => {
     const { userId, token, duration } = req.body;
+    let { timestamp, nonce } = req.body;
 
     if (!userId || !token || !duration) {
         return res.status(400).json({ error: "Missing required fields" });
     }
 
-    const isValid = await verifyUserToken(userId, token);
+    // verifyUserToken needs the timestamp/nonce the token was generated
+    // with. Clients only hold the token itself, so fall back to the record
+    // stored by /generate-token. Previously this called
+    // verifyUserToken(userId, token) with those arguments missing, which
+    // always returned false and made this endpoint permanently 401.
+    if (!timestamp || !nonce) {
+        const stored = await userService.getUserToken(userId);
+        if (!stored || stored.token !== token) {
+            return res.status(401).json({ error: "Invalid or expired token" });
+        }
+        timestamp = stored.timestamp;
+        nonce = stored.nonce;
+    }
+
+    const isValid = verifyUserToken(userId, token, timestamp, nonce);
     if (!isValid) {
         return res.status(401).json({ error: "Invalid or expired token" });
     }

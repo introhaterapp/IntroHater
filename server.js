@@ -15,6 +15,7 @@ const log = require('./src/utils/logger').server;
 
 
 const { SECURITY, SERVER, validateEnv } = require('./src/config/constants');
+const { getTokenSecret } = require('./src/utils/auth');
 
 
 const ffmpeg = require('fluent-ffmpeg');
@@ -51,7 +52,10 @@ const PUBLIC_URL = SERVER.PUBLIC_URL || `http://127.0.0.1:${PORT}`;
 const config = {
     authRequired: false,
     auth0Logout: true,
-    secret: process.env.TOKEN_SECRET || 'a_very_long_random_string_for_session_encryption',
+    // B-7: no hard-coded fallback secret. getTokenSecret() returns
+    // TOKEN_SECRET when set, otherwise an ephemeral per-boot secret with a
+    // warning; validateEnv() refuses a real boot without TOKEN_SECRET.
+    secret: getTokenSecret(),
     baseURL: PUBLIC_URL,
     clientID: process.env.AUTH0_CLIENT_ID,
     issuerBaseURL: process.env.AUTH0_ISSUER_BASE_URL,

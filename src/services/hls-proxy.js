@@ -402,7 +402,21 @@ ${videoUrl}
     let currentByte = headerSize;
     const skipStart = skipPoints ? skipPoints.startTime : -1;
     const skipEnd = skipPoints ? skipPoints.endTime : -1;
+    const skipStartByte = skipPoints ? skipPoints.startOffset : -1;
     const skipEndByte = skipPoints ? skipPoints.endOffset : -1;
+
+    // VBR mitigation (HLS review §3.2): a single whole-file average bitrate
+    // makes synthetic segment boundaries drift from real byte positions on
+    // variable-bitrate files. The probed skip offsets are exact, so anchor
+    // on them: derive a LOCAL bitrate for the pre-skip region from
+    // (startOffset / startTime) and for the post-skip tail from
+    // (remaining bytes / remaining time). Drift is then bounded within each
+    // region instead of accumulating across the whole file, and both skip
+    // boundaries land exactly on the probed offsets.
+    let activeBitrate = avgBitrate;
+    if (skipPoints && skipStartByte > 0 && skipStart > 0) {
+        activeBitrate = skipStartByte / skipStart;
+    }
 
     let segmentsAdded = 0;
 
@@ -412,15 +426,36 @@ ${videoUrl}
             // We are inside the skip zone. Jump to the end of the skip.
             currentTime = skipEnd;
             currentByte = skipEndByte !== -1 ? skipEndByte : (skipEnd * avgBitrate);
+            if (totalLength && skipEndByte > 0 && realDuration > skipEnd) {
+                activeBitrate = (totalLength - skipEndByte) / (realDuration - skipEnd);
+            }
             m3u8 += `\n#EXT-X-DISCONTINUITY\n`;
             continue;
         }
 
         let segDur = Math.min(SEGMENT_DURATION, realDuration - currentTime);
-        let segLen = Math.floor(segDur * avgBitrate);
+        let segLen = Math.floor(segDur * activeBitrate);
+
+        // Never overshoot the probed skip-start offset: the last pre-skip
+        // segment ends exactly where the intro actually begins.
+        if (skipPoints && skipStartByte > 0 && currentTime < skipStart) {
+            segLen = Math.min(segLen, skipStartByte - currentByte);
+            if (segLen <= 0) {
+                // Header alone already covers the skip start (very short
+                // intro); jump straight into the skip branch.
+                currentTime = skipStart;
+                continue;
+            }
+        }
 
         // Ensure we don't go past totalLength
         if (totalLength && (currentByte + segLen) > totalLength) {
+            segLen = totalLength - currentByte;
+        }
+
+        // The final segment absorbs any floor() remainder so the playlist
+        // ends exactly at EOF instead of a few bytes short.
+        if (totalLength && currentTime + segDur >= realDuration) {
             segLen = totalLength - currentByte;
         }
 

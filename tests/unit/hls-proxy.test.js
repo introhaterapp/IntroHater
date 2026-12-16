@@ -25,6 +25,45 @@ describe('HLS Proxy', () => {
         });
     });
 
+    describe('generateFragmentedManifest (VBR anchoring)', () => {
+        function byteRanges(m3u8) {
+            return [...m3u8.matchAll(/#EXT-X-BYTERANGE:(\d+)@(\d+)/g)]
+                .map(m => ({ len: Number(m[1]), off: Number(m[2]) }));
+        }
+
+        it('lands both skip boundaries exactly on the probed offsets', () => {
+            // 1-hour file, 100 MB; intro probed at bytes 8,000,000–20,000,000
+            // for a 60s–150s skip. Whole-file average bitrate would put the
+            // 60s boundary at ~1.67 MB/s * 60 = ~100 MB — nowhere near the
+            // probed offset — so exact anchoring proves the local-bitrate fix.
+            const m3u8 = hlsProxy.generateFragmentedManifest('http://video.mp4', 3600, 100_000_000, {
+                startTime: 60,
+                endTime: 150,
+                startOffset: 8_000_000,
+                endOffset: 20_000_000
+            });
+            const ranges = byteRanges(m3u8);
+
+            expect(m3u8).toContain('#EXT-X-DISCONTINUITY');
+            // A pre-skip segment ends exactly at the probed start offset.
+            expect(ranges.some(r => r.off + r.len === 8_000_000)).toBe(true);
+            // The first post-skip segment starts exactly at the probed end offset.
+            expect(ranges.some(r => r.off === 20_000_000)).toBe(true);
+            // No segment covers bytes inside the skip region.
+            expect(ranges.every(r => r.off + r.len <= 8_000_000 || r.off >= 20_000_000)).toBe(true);
+            // The tail still ends at EOF.
+            const last = ranges[ranges.length - 1];
+            expect(last.off + last.len).toBe(100_000_000);
+        });
+
+        it('still produces a plain manifest without skip points', () => {
+            const m3u8 = hlsProxy.generateFragmentedManifest('http://video.mp4', 600, 10_000_000, null);
+            expect(m3u8).toContain('#EXTM3U');
+            expect(m3u8).toContain('#EXT-X-ENDLIST');
+            expect(m3u8).not.toContain('#EXT-X-DISCONTINUITY');
+        });
+    });
+
     describe('getStreamDetails (Mocked Axios)', () => {
         it('should return final URL and content length on success', async () => {
             axios.head.mockResolvedValue({

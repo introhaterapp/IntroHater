@@ -50,7 +50,8 @@ function init(server) {
             ws.isAlive = false;
             ws.ping();
         });
-    }, 30000); 
+    }, 30000);
+    heartbeatInterval.unref();
 
     wss.on('close', () => {
         clearInterval(heartbeatInterval);

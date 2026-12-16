@@ -387,6 +387,17 @@
             renderList('report-list', filteredReported, false);
         }
 
+        // Moderation items carry contributor-controlled fields (fullId,
+        // source, contributors) and third-party metadata (displayTitle).
+        // Interpolating them into innerHTML unescaped was a stored-XSS
+        // path into the admin's browser, where the admin password lives
+        // in page memory. Escape every interpolated value.
+        function esc(value) {
+            return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
         function renderList(targetId, items, isPending) {
             const cont = document.getElementById(targetId);
             cont.innerHTML = '';
@@ -411,19 +422,19 @@
                     ${checkboxHtml}
                     <div style="flex: 1;">
                         <div style="margin-bottom: 10px;">
-                            <strong style="color:var(--primary); font-size: 1.1rem;">${item.displayTitle || item.fullId}</strong>
-                             <div style="font-size: 0.75rem; color: #888; margin-top: 4px;">ID: ${item.fullId}</div>
+                            <strong style="color:var(--primary); font-size: 1.1rem;">${esc(item.displayTitle || item.fullId)}</strong>
+                             <div style="font-size: 0.75rem; color: #888; margin-top: 4px;">ID: ${esc(item.fullId)}</div>
                             ${item.seriesSkip ? '<span style="background:#f59e0b; color:black; font-size:0.65rem; padding:2px 6px; border-radius:4px; font-weight:700; margin-left:8px; vertical-align:middle;">GLOBAL SERIES SKIP</span>' : ''}
-                            <div style="font-size: 0.9rem; margin-top: 8px;">${item.start}s - ${item.end}s <span style="opacity:0.7">(${item.label})</span></div>
+                            <div style="font-size: 0.9rem; margin-top: 8px;">${esc(item.start)}s - ${esc(item.end)}s <span style="opacity:0.7">(${esc(item.label)})</span></div>
                              <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
-                                 Source: <span style="color: #ccc;">${item.source || 'User'}</span> 
-                                 ${item.contributors ? `| Contributors: ${item.contributors.join(', ')}` : ''}
+                                 Source: <span style="color: #ccc;">${esc(item.source || 'User')}</span> 
+                                 ${item.contributors ? `| Contributors: ${esc(item.contributors.join(', '))}` : ''}
                             </div>
-                            ${!isPending ? `<div style="color:#ef4444; font-size:0.75rem;">Reports: ${item.reportCount}</div>` : ''}
+                            ${!isPending ? `<div style="color:#ef4444; font-size:0.75rem;">Reports: ${esc(item.reportCount)}</div>` : ''}
                         </div>
                         <div class="mod-item-actions" style="display: flex; gap: 10px;">
-                            <button class="btn btn-primary mod-approve" style="flex:1; font-size:0.75rem;" data-fullid="${item.fullId}" data-index="${item.index}">${isPending ? 'Approve' : 'Dismiss Reports'}</button>
-                            <button class="btn btn-secondary mod-delete" style="flex:1; font-size:0.75rem; background:#ef4444; border-color:#ef4444;" data-fullid="${item.fullId}" data-index="${item.index}">${isPending ? 'Delete' : 'Remove Skip'}</button>
+                            <button class="btn btn-primary mod-approve" style="flex:1; font-size:0.75rem;" data-fullid="${esc(item.fullId)}" data-index="${esc(item.index)}">${isPending ? 'Approve' : 'Dismiss Reports'}</button>
+                            <button class="btn btn-secondary mod-delete" style="flex:1; font-size:0.75rem; background:#ef4444; border-color:#ef4444;" data-fullid="${esc(item.fullId)}" data-index="${esc(item.index)}">${isPending ? 'Delete' : 'Remove Skip'}</button>
                         </div>
                     </div>
                 `;
@@ -438,7 +449,8 @@
         }
 
         async function resolve(fullId, index, action) {
-            // if (!confirm(`Are you sure you want to ${action} this?`)) return; // Remove confirm for speed
+            // P-3: delete is irreversible — always confirm it (approve stays one-click).
+            if (action === 'delete' && !confirm(`Delete this segment (${fullId})? This cannot be undone.`)) return;
 
             try {
                 const res = await fetch('/api/admin/resolve', {

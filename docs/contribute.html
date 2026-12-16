@@ -172,8 +172,21 @@
                     const data = await res.json();
                     const cont = document.getElementById('search-results');
                     cont.innerHTML = '';
-                    if (data.Search) {
-                        data.Search.forEach(item => {
+                    // An empty array is truthy, so the old `if (data.Search)`
+                    // check never showed the "No results" branch — the area
+                    // just went blank (issue #23). Check length explicitly,
+                    // and keep "search unavailable" distinct from "no hits".
+                    const results = Array.isArray(data.Search) ? data.Search : [];
+                    if (data.providerError && results.length === 0) {
+                        cont.innerHTML = '<p class="text-center text-danger">Search is temporarily unavailable. Please try again in a moment.</p>';
+                    } else if (results.length > 0) {
+                        if (data.providerError) {
+                            const note = document.createElement('p');
+                            note.className = 'text-center text-muted';
+                            note.textContent = 'External search is unavailable right now — showing matches from the IntroHater catalog only.';
+                            cont.appendChild(note);
+                        }
+                        results.forEach(item => {
                             const row = document.createElement('div');
                             row.className = 'glass-panel search-result-row';
                             const imgEl = document.createElement('img');
@@ -182,20 +195,26 @@
                             const infoEl = document.createElement('div');
                             infoEl.className = 'search-result-info';
                             infoEl.innerHTML = `
-                            <div class="search-result-title">${item.Title}</div>
-                            <div class="search-result-meta">${item.Year} • ${item.Type}</div>
+                            <div class="search-result-title">${esc(item.Title)}</div>
+                            <div class="search-result-meta">${esc(item.Year)} • ${esc(item.Type)}</div>
                         `;
                             const contributeBtn = document.createElement('button');
                             contributeBtn.className = 'btn btn-primary text-sm';
-                            contributeBtn.textContent = 'Contribute';
-                            contributeBtn.onclick = (e) => { e.stopPropagation(); openSubmit(item); };
+                            if (item.imdbID) {
+                                contributeBtn.textContent = 'Contribute';
+                                contributeBtn.onclick = (e) => { e.stopPropagation(); openSubmit(item); };
+                            } else {
+                                contributeBtn.textContent = 'No IMDb ID';
+                                contributeBtn.disabled = true;
+                                contributeBtn.title = 'This result has no IMDb ID, so segments cannot be attached to it yet.';
+                            }
                             row.appendChild(imgEl);
                             row.appendChild(infoEl);
                             row.appendChild(contributeBtn);
                             cont.appendChild(row);
                         });
                     } else {
-                        cont.innerHTML = '<p class="text-center text-muted">No results found.</p>';
+                        cont.innerHTML = '<p class="text-center text-muted">No results found. Check the spelling, try the exact title, or search by IMDb ID (e.g. tt0944947).</p>';
                     }
                 } catch (e) {
                     console.error(e);

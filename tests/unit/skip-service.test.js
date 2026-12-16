@@ -16,6 +16,12 @@ jest.mock('../../src/repositories/cache.repository', () => ({
     setCache: jest.fn().mockResolvedValue(),
     getCacheSync: jest.fn().mockReturnValue(null)
 }));
+jest.mock('../../src/services/ws-ticker', () => ({
+    broadcast: jest.fn(),
+    init: jest.fn(),
+    getConnectionCount: jest.fn().mockReturnValue(0),
+    close: jest.fn()
+}));
 jest.mock('../../src/services/catalog', () => ({
     registerShow: jest.fn().mockResolvedValue(),
     bakeShowSegments: jest.fn().mockResolvedValue(),
@@ -202,6 +208,21 @@ describe('Skip Service', () => {
             skipService = await loadService();
             const result = await skipService.addSkipSegment('tt12345:1:1', -5, 20);
             expect(result).toBeNull();
+        });
+
+        it('should broadcast the new segment to the live ticker (B-5)', async () => {
+            skipService = await loadService();
+            const wsTicker = require('../../src/services/ws-ticker');
+            wsTicker.broadcast.mockClear();
+            skipRepository.findOne.mockResolvedValue(null);
+            skipRepository.addSegment.mockResolvedValue({ start: 10, end: 20, label: 'Intro' });
+
+            await skipService.addSkipSegment('tt12345:1:1', 10, 20, 'Intro', 'user123');
+
+            expect(wsTicker.broadcast).toHaveBeenCalledTimes(1);
+            expect(wsTicker.broadcast).toHaveBeenCalledWith(
+                expect.objectContaining({ videoId: 'tt12345:1:1', label: 'Intro', episode: 'S1E1' })
+            );
         });
     });
 

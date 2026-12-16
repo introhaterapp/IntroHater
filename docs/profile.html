@@ -451,7 +451,7 @@
 
                             const textDiv = document.createElement('div');
                             textDiv.innerHTML = `
-                            <div class="history-title">${item.title || item.videoId}</div>
+                            <div class="history-title">${esc(item.title || item.videoId || '')}</div>
                             <div class="history-meta">${new Date(item.timestamp).toLocaleString()}</div>
                         `;
                             infoDiv.appendChild(textDiv);

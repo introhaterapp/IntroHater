@@ -75,6 +75,13 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 const API_BASE_URL = (window.location.protocol === 'file:' || window.location.hostname === 'localhost') ? 'http://localhost:7005' : '';
+
+// B-9: escape values before interpolating them into innerHTML.
+function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+}
 console.log("[IntroHater] API_BASE_URL:", API_BASE_URL || "/");
 
 async function fetchStats() {
@@ -407,17 +414,17 @@ async function initServiceStatus() {
                 };
                 const statusLabel = statusLabels[service.status] || service.status;
                 const detailText = service.detail && service.status !== 'online'
-                    ? `<span class="status-detail">${service.detail}</span>`
+                    ? `<span class="status-detail">${esc(service.detail)}</span>`
                     : '';
 
                 card.innerHTML = `
                     <div class="status-header">
-                        <span class="status-name">${service.name}</span>
+                        <span class="status-name">${esc(service.name)}</span>
                         <span class="status-indicator"></span>
                     </div>
                     <div class="status-details">
-                        <span class="status-label">${statusLabel}</span>
-                        ${service.latency ? `<span class="status-latency">${service.latency}ms</span>` : ''}
+                        <span class="status-label">${esc(statusLabel)}</span>
+                        ${service.latency ? `<span class="status-latency">${Number(service.latency) || 0}ms</span>` : ''}
                     </div>
                     ${detailText}
                 `;

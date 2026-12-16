@@ -3,6 +3,7 @@ const cacheRepository = require('../repositories/cache.repository');
 const axios = require('axios');
 const catalogService = require('./catalog');
 const { ANIME_SKIP, INTRO_DB, THE_INTRO_DB } = require('../config/constants');
+const wsTicker = require('./ws-ticker');
 const log = require('../utils/logger').skip;
 
 
@@ -181,6 +182,42 @@ async function getAllSegments() {
     return map;
 }
 
+// B-8: flattened, sync-friendly view of the whole segment store for the
+// bulk export / delta sync endpoints. Contributor identities (source,
+// contributors) are deliberately NOT included — this feeds a public API.
+// Sorted by (videoId, start) so cursor pagination is deterministic.
+function flattenSegments(map) {
+    const flat = [];
+    for (const [videoId, segments] of Object.entries(map)) {
+        for (const seg of segments || []) {
+            flat.push({
+                videoId,
+                start: seg.start,
+                end: seg.end,
+                label: seg.label || 'Intro',
+                votes: seg.votes || 0,
+                verified: !!seg.verified,
+                seriesSkip: !!seg.seriesSkip,
+                createdAt: seg.createdAt || null
+            });
+        }
+    }
+    flat.sort((a, b) => a.videoId === b.videoId ? a.start - b.start : (a.videoId < b.videoId ? -1 : 1));
+    return flat;
+}
+
+async function getAllSegmentsFlat() {
+    return flattenSegments(await getAllSegments());
+}
+
+// Delta sync: segments CREATED at or after `since` (a Date). Note segments
+// carry no per-segment updatedAt, so vote/moderation edits to older
+// segments are not visible here — clients reconcile via the full export.
+async function getSegmentsSince(since) {
+    const all = await getAllSegmentsFlat();
+    return all.filter(s => s.createdAt && new Date(s.createdAt) >= since);
+}
+
 
 async function getRecentSegments(limit = 20) {
     await ensureInit();
@@ -295,6 +332,8 @@ async function fetchAniskip(malId, episode) {
 
 
 async function fetchAnimeSkip(malId, episode, imdbId) {
+    // B-3: Anime-Skip requires a client ID from env; degrade gracefully.
+    if (!ANIME_SKIP.CLIENT_ID) return null;
     const cacheKey = `as:${malId || imdbId}:${episode}`;
     const cached = await cacheRepository.getCache(cacheKey);
     if (cached !== null && cached !== undefined) return cached;
@@ -611,6 +650,14 @@ async function addSkipSegment(fullId, start, end, label = "Intro", userId = "ano
 
     await skipRepository.addSegment(cleanFullId, newSegment, seriesId);
 
+    // B-5: notify live-ticker clients (/ws/ticker) about the new segment.
+    // Fire-and-forget: a broadcast failure must never fail a submission.
+    try {
+        const episode = parts.length >= 3 ? `S${parts[1]}E${parts[2]}` : null;
+        wsTicker.broadcast({ videoId: cleanFullId, label: cleanLabel, episode });
+    } catch (e) {
+        log.warn({ err: e.message }, 'wsTicker broadcast failed');
+    }
 
     const finalSegments = await getSegments(cleanFullId);
     catalogService.registerShow(cleanFullId, finalSegments.length, finalSegments).catch(() => { });
@@ -736,6 +783,8 @@ module.exports = {
     getSkipSegment,
     getSegments,
     getAllSegments,
+    getAllSegmentsFlat,
+    getSegmentsSince,
     getRecentSegments,
     getSegmentCount,
     addSkipSegment,

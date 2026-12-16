@@ -274,6 +274,11 @@
             loadUsage();
         }
 
+        // Key names are user-chosen at creation; escape before innerHTML.
+        const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+
         async function loadKeys() {
             try {
                 const res = await fetch('/api/keys');
@@ -290,11 +295,11 @@
                     el.className = 'api-key-item';
                     el.innerHTML = `
                         <div class="key-info">
-                            <span class="key-name">${key.name}</span>
+                            <span class="key-name">${esc(key.name)}</span>
                             <span class="text-xs text-dim">Created: ${new Date(key.createdAt).toLocaleDateString()}</span>
-                            <span class="key-string">${key.partialKey}</span>
+                            <span class="key-string">${esc(key.partialKey)}</span>
                         </div>
-                        <button class="btn btn-danger-outline btn-revoke" data-id="${key.id}">Revoke</button>
+                        <button class="btn btn-danger-outline btn-revoke" data-id="${esc(key.id)}">Revoke</button>
                     `;
                     UI.keysList.appendChild(el);
                 });
@@ -318,17 +323,21 @@
                     return;
                 }
 
-                data.usage.forEach(item => {
-                    const totalCalls = item.stats.reduce((sum, s) => sum + s.count, 0);
+                // P-4: there is no fixed per-key quota in the backend, so the
+                // bar is relative to the busiest key instead of a fake "/ 5,000".
+                const totals = data.usage.map(item => item.stats.reduce((sum, s) => sum + s.count, 0));
+                const maxCalls = Math.max(1, ...totals);
+                data.usage.forEach((item, i) => {
+                    const totalCalls = totals[i];
                     const el = document.createElement('div');
                     el.innerHTML = `
                         <div class="flex justify-between items-center text-sm mb-4">
-                            <span>${item.keyName}</span>
+                            <span>${esc(item.keyName)}</span>
                             <span class="text-dim">${totalCalls} calls</span>
                         </div>
                         <div class="usage-bar-container">
-                            <div class="usage-bar-fill" style="width: ${Math.min(100, Math.max(5, (totalCalls / 500) * 100))}%"></div>
-                            <span class="usage-label">${totalCalls} / 5,000</span>
+                            <div class="usage-bar-fill" style="width: ${Math.min(100, Math.max(5, (totalCalls / maxCalls) * 100))}%"></div>
+                            <span class="usage-label">${totalCalls} calls</span>
                         </div>
                     `;
                     UI.usageContainer.appendChild(el);

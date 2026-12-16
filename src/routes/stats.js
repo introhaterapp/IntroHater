@@ -8,7 +8,7 @@ const catalogService = require('../services/catalog');
 const userService = require('../services/user-service');
 const cacheService = require('../services/cache-service');
 const { requireDebridAuth: requireRdAuth } = require('../middleware/debridAuth');
-const { STATS } = require('../config/constants');
+const { STATS, ANIME_SKIP } = require('../config/constants');
 
 
 
@@ -34,12 +34,16 @@ async function refreshGlobalStats() {
         const [userStats, localSegmentCount, animeSkipRes, catalogStats] = await Promise.all([
             userService.getStats().catch(e => { console.warn("[Stats] User stats failed:", e.message); return {}; }),
             skipService.getSegmentCount().catch(e => { console.warn("[Stats] Segment count failed:", e.message); return 0; }),
-            axios.post('https://api.anime-skip.com/graphql',
-                { query: `query { counts { timestamps shows episodes } }` },
-                {
-                    headers: { 'X-Client-ID': 'th2oogUKrgOf1J8wMSIUPV0IpBMsLOJi' },
-                    timeout: 5000
-                }
+            // B-3: client ID comes from env only; skip the call when unset.
+            (ANIME_SKIP.CLIENT_ID
+                ? axios.post(ANIME_SKIP.BASE_URL,
+                    { query: `query { counts { timestamps shows episodes } }` },
+                    {
+                        headers: { 'X-Client-ID': ANIME_SKIP.CLIENT_ID },
+                        timeout: 5000
+                    }
+                )
+                : Promise.resolve({ data: { data: { counts: { timestamps: 0, shows: 0, episodes: 0 } } } })
             ).catch(e => { console.warn("[Stats] Anime-Skip failed:", e.message); return { data: { data: { counts: { timestamps: 0, shows: 0, episodes: 0 } } } }; }),
             catalogService.getCatalogStats().catch(e => { console.warn("[Stats] Catalog stats failed:", e.message); return { showCount: 0, episodeCount: 0 }; })
         ]);
@@ -72,11 +76,33 @@ async function refreshGlobalStats() {
 
 
 refreshGlobalStats();
-setInterval(refreshGlobalStats, STATS.REFRESH_INTERVAL_MS);
+setInterval(refreshGlobalStats, STATS.REFRESH_INTERVAL_MS).unref();
 
 
 
 
+/**
+ * @swagger
+ * /api/leaderboard:
+ *   get:
+ *     summary: Top 100 contributors
+ *     tags: [Public]
+ *     responses:
+ *       200:
+ *         description: Ranked contributor list (user IDs truncated for privacy)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 users:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/LeaderboardUser'
+ *                 lastUpdated:
+ *                   type: string
+ *                   format: date-time
+ */
 router.get('/leaderboard', async (req, res) => {
     const board = await userService.getLeaderboard(100);
     res.json({
@@ -92,6 +118,23 @@ router.get('/leaderboard', async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/activity:
+ *   get:
+ *     summary: Recent segment contributions
+ *     description: The 20 most recent contributions, enriched with show titles. Useful as a lightweight change feed for integrators.
+ *     tags: [Public]
+ *     responses:
+ *       200:
+ *         description: Recent activity items, newest first
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/ActivityItem'
+ */
 router.get('/activity', async (req, res) => {
     try {
         const recent = await skipService.getRecentSegments(50);
@@ -145,11 +188,75 @@ router.get('/activity', async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/stats:
+ *   get:
+ *     summary: Global statistics (integrator endpoint)
+ *     description: Totals for the whole service — registered users, skips served, seconds of viewing time saved, segment counts, catalog size, and per-source segment counts.
+ *     tags: [Public]
+ *     responses:
+ *       200:
+ *         description: Global stats object
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/Stats'
+ *                 - type: object
+ *                   properties:
+ *                     segments: { type: 'integer', example: 160800 }
+ *                     votes: { type: 'integer', example: 7893 }
+ *                     lastUpdated: { type: 'string', format: date-time }
+ *             example:
+ *               users: 2254
+ *               skips: 351408
+ *               savedTime: 937657
+ *               votes: 7893
+ *               segments: 160800
+ *               showCount: 4249
+ *               episodeCount: 51227
+ *               sources: { local: 160800, aniskip: 145000, animeSkip: 45608 }
+ */
 router.get('/stats', (req, res) => {
     res.json(globalStats);
 });
 
 
+/**
+ * @swagger
+ * /api/stats/personal:
+ *   post:
+ *     summary: Personal stats for a contributor
+ *     description: The caller's identity is derived from their debrid key — the key itself is the account. Returns contribution counts, leaderboard rank, and recent watch history.
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/DebridKeyField'
+ *     responses:
+ *       200:
+ *         description: Personal stats, including rank and watch history
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               additionalProperties: true
+ *       400:
+ *         description: Missing debrid key
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Invalid debrid key
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
 router.post('/stats/personal', requireRdAuth, async (req, res) => {
     try {
         const userId = req.userId;

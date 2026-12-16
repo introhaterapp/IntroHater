@@ -130,10 +130,13 @@ describe('data-provider', () => {
             }]);
         });
 
-        it('returns empty search when provider key is missing', async () => {
+        it('throws SEARCH_NOT_CONFIGURED when provider key is missing', async () => {
+            // Changed in the issue #23 fix: a missing key used to silently
+            // return { Search: [] }, indistinguishable from "no results".
             process.env.DATA_PROVIDER = 'TMDB';
-            const result = await dataProvider.searchWithProvider('test');
-            expect(result).toEqual({ Search: [] });
+            await expect(dataProvider.searchWithProvider('test')).rejects.toMatchObject({
+                code: 'SEARCH_NOT_CONFIGURED'
+            });
         });
     });
 
