@@ -225,7 +225,10 @@
                     <p class="platform-body">
                         A plugin for Stremio Enhanced is in development. It will overlay skips on
                         any stream you play — no debrid key, no config. Until it lands, the regular
-                        Stremio add-on on the Stremio tab works today.
+                        Stremio add-on on the Stremio tab works today. Technical users can try the
+                        plugin file today:
+                        <a href="https://github.com/introhaterapp/IntroHater/releases/download/introhater-enhanced-v1.0.0/introhater.plugin.js" class="text-link">introhater.plugin.js</a>
+                        from the GitHub release.
                     </p>
                 </div>
 
@@ -263,35 +266,82 @@
 
                 <div class="platform-panel" id="panel-emby" role="tabpanel">
                     <p class="platform-lede">
-                        <span class="soon-badge">In the works</span>
+                        Three steps — add the repository, install, done.
                     </p>
-                    <p class="platform-body">
-                        An Emby plugin is in the works, built on the same Media Segments shape as
-                        the Jellyfin one. There is nothing to install yet — when it ships, this tab
-                        will carry the steps.
-                    </p>
+                    <div class="steps-grid">
+                        <div class="step-card">
+                            <div class="step-number">1</div>
+                            <h3>Add the repository</h3>
+                            <p>In Emby: Dashboard, then Plugins, then Repositories. Add
+                            <code>https://introhater.com/emby-repo.json</code>.</p>
+                        </div>
+                        <div class="step-card">
+                            <div class="step-number">2</div>
+                            <h3>Install IntroHater</h3>
+                            <p>Find IntroHater in the plugin catalog and install it, then restart
+                            Emby if it asks.</p>
+                        </div>
+                        <div class="step-card">
+                            <div class="step-number">3</div>
+                            <h3>Watch</h3>
+                            <p>A daily scan writes skip markers for your library automatically.
+                            No account, no API key.</p>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="platform-panel" id="panel-kodi" role="tabpanel">
                     <p class="platform-lede">
-                        <span class="soon-badge">In the works</span>
+                        Install from zip — no repository signup, no key.
                     </p>
-                    <p class="platform-body">
-                        A Kodi add-on is in the works: on playback it will look the episode up by
-                        IMDb or TMDB ID and offer the skip. There is nothing to install yet.
-                    </p>
+                    <div class="steps-grid">
+                        <div class="step-card">
+                            <div class="step-number">1</div>
+                            <h3>Download the add-on</h3>
+                            <p><a href="https://github.com/introhaterapp/IntroHater/releases/download/kodi-addon-v1.0.0/plugin.video.introhater-1.0.0.zip" class="text-link">plugin.video.introhater-1.0.0.zip</a>
+                            from the GitHub release.</p>
+                        </div>
+                        <div class="step-card">
+                            <div class="step-number">2</div>
+                            <h3>Install from zip</h3>
+                            <p>In Kodi: Settings, then Add-ons, then Install from zip file. Pick the
+                            file you downloaded.</p>
+                        </div>
+                        <div class="step-card">
+                            <div class="step-number">3</div>
+                            <h3>Watch</h3>
+                            <p>On playback the add-on looks the episode up by its IMDb ID and offers
+                            the skip. Items without an IMDb ID are left alone.</p>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="platform-panel" id="panel-mpv" role="tabpanel">
                     <p class="platform-lede">
-                        <span class="soon-badge">In the works</span>
+                        One file, dropped in. No config, no key.
                     </p>
-                    <p class="platform-body">
-                        A drop-in mpv script is in the works — one file, no config. IINA is built
-                        on mpv, so it gets the same script. The lookup the script will use is
-                        already live and keyless; if you want to wire it up yourself today, see
-                        the Developers tab.
-                    </p>
+                    <div class="steps-grid">
+                        <div class="step-card">
+                            <div class="step-number">1</div>
+                            <h3>Download the script</h3>
+                            <p><a href="https://github.com/introhaterapp/IntroHater/releases/download/mpv-script-v1.0.0/introhater.lua" class="text-link">introhater.lua</a>
+                            from the GitHub release.</p>
+                        </div>
+                        <div class="step-card">
+                            <div class="step-number">2</div>
+                            <h3>Drop it in</h3>
+                            <p>Put the file in mpv's <code>scripts</code> folder
+                            (<code>~/.config/mpv/scripts/</code> on Linux/macOS,
+                            <code>%APPDATA%/mpv/scripts/</code> on Windows). IINA users: the same
+                            file works through IINA's mpv scripting.</p>
+                        </div>
+                        <div class="step-card">
+                            <div class="step-number">3</div>
+                            <h3>Watch</h3>
+                            <p>The script identifies the episode from the file name or path and
+                            offers the skip when an intro, recap, or credits start.</p>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="platform-panel" id="panel-developers" role="tabpanel">
