@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const skipService = require('../services/skip-service');
-const { apiKeyAuth, createRateLimiter, requirePermission } = require('../middleware/apiAuth');
+const { apiKeyAuth, publicReadAuth, createRateLimiter, requirePermission } = require('../middleware/apiAuth');
 const { sendJsonWithETag } = require('../utils/http-cache');
 const { toSponsorBlockResponse } = require('../utils/sponsorblock');
 const log = require('../utils/logger').api;
@@ -26,8 +26,21 @@ const syncLimiter = createRateLimiter({
     message: { error: "Too many sync requests, please try again later." }
 });
 
-// Apply API key authentication to all v1 routes
-router.use(apiKeyAuth);
+// Phase 0 — the two read routes (GET /segments/:videoId, GET
+// /skipSegments) carry a larger per-IP budget for anonymous public
+// reads. The anonymous identity's _id is null, so this limiter keys it
+// per IP; keyed requests on those routes are keyed by key id as usual.
+// Default 300/15min, tunable via PUBLIC_READ_RATE_LIMIT.
+const publicReadLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: parseInt(process.env.PUBLIC_READ_RATE_LIMIT) || 300,
+    message: { error: "Too many requests, please try again later." }
+});
+
+// Authentication is per-route (Phase 0): the two read routes use
+// publicReadAuth (keyless when PUBLIC_READ_ENABLED=true, apiKeyAuth
+// otherwise); every other route keeps apiKeyAuth in its chain, so
+// writes, bulk sync, and stats still require a key exactly as before.
 
 /**
  * @swagger
@@ -72,7 +85,7 @@ router.use(apiKeyAuth);
  *       403:
  *         description: API key lacks the read:segments permission
  */
-router.get('/segments/export', syncLimiter, requirePermission('read:segments'), async (req, res) => {
+router.get('/segments/export', apiKeyAuth, syncLimiter, requirePermission('read:segments'), async (req, res) => {
     try {
         const limit = Math.min(Math.max(parseInt(req.query.limit) || 1000, 1), 5000);
         const cursor = Math.max(parseInt(req.query.cursor) || 0, 0);
@@ -128,7 +141,7 @@ router.get('/segments/export', syncLimiter, requirePermission('read:segments'), 
  *       403:
  *         description: API key lacks the read:segments permission
  */
-router.get('/segments/changes', syncLimiter, requirePermission('read:segments'), async (req, res) => {
+router.get('/segments/changes', apiKeyAuth, syncLimiter, requirePermission('read:segments'), async (req, res) => {
     try {
         const since = req.query.since ? new Date(req.query.since) : null;
         if (!since || isNaN(since)) {
@@ -190,7 +203,7 @@ router.get('/segments/changes', syncLimiter, requirePermission('read:segments'),
  *       403:
  *         description: API key lacks the read:segments permission
  */
-router.get('/segments/:videoId', apiLimiter, requirePermission('read:segments'), async (req, res) => {
+router.get('/segments/:videoId', publicReadAuth, publicReadLimiter, requirePermission('read:segments'), async (req, res) => {
     try {
         const { videoId } = req.params;
         const segments = await skipService.getSegments(videoId);
@@ -262,7 +275,7 @@ router.get('/segments/:videoId', apiLimiter, requirePermission('read:segments'),
  *       404:
  *         description: No segments found for the video (SponsorBlock semantics)
  */
-router.get('/skipSegments', apiLimiter, requirePermission('read:segments'), async (req, res) => {
+router.get('/skipSegments', publicReadAuth, publicReadLimiter, requirePermission('read:segments'), async (req, res) => {
     try {
         const videoID = req.query.videoID;
         if (!videoID) {
@@ -320,7 +333,7 @@ router.get('/skipSegments', apiLimiter, requirePermission('read:segments'), asyn
  *       403:
  *         description: Insufficient permissions
  */
-router.post('/segments', apiLimiter, requirePermission('write:segments'), async (req, res) => {
+router.post('/segments', apiKeyAuth, apiLimiter, requirePermission('write:segments'), async (req, res) => {
     try {
         const { videoId, start, end, label } = req.body;
 
@@ -358,7 +371,7 @@ router.post('/segments', apiLimiter, requirePermission('write:segments'), async 
  *       200:
  *         description: Global statistics
  */
-router.get('/stats', apiLimiter, requirePermission('read:stats'), async (req, res) => {
+router.get('/stats', apiKeyAuth, apiLimiter, requirePermission('read:stats'), async (req, res) => {
     try {
         const count = await skipService.getSegmentCount();
         res.json({ totalSegments: count });

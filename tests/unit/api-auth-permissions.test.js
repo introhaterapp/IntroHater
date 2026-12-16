@@ -18,6 +18,7 @@ jest.mock('../../src/services/skip-service', () => ({
 }));
 
 const apiKeyService = require('../../src/services/apiKey');
+const skipService = require('../../src/services/skip-service');
 const v1Router = require('../../src/routes/v1');
 
 const app = express();
@@ -97,5 +98,87 @@ describe('v1 API permission enforcement', () => {
             .get('/api/v1/stats')
             .set('x-api-key', 'seg-only');
         expect(res.statusCode).toBe(403);
+    });
+
+    it('rejects keyless skipSegments reads while PUBLIC_READ_ENABLED is off', async () => {
+        delete process.env.PUBLIC_READ_ENABLED;
+        const res = await request(app).get('/api/v1/skipSegments?videoID=tt0000001');
+        expect(res.statusCode).toBe(401);
+    });
+});
+
+// Phase 0 — keyless public reads behind PUBLIC_READ_ENABLED. The flag is
+// read per request by publicReadAuth, so toggling process.env here is
+// enough; no module reload needed.
+describe('v1 API keyless reads (PUBLIC_READ_ENABLED=true)', () => {
+    beforeEach(() => {
+        process.env.PUBLIC_READ_ENABLED = 'true';
+        skipService.getSegments.mockResolvedValue([
+            { videoId: 'tt0000001', start: 0, end: 92.5, label: 'Intro', votes: 3, verified: false }
+        ]);
+    });
+
+    afterEach(() => {
+        delete process.env.PUBLIC_READ_ENABLED;
+    });
+
+    it('allows a keyless read of segments', async () => {
+        const res = await request(app).get('/api/v1/segments/tt0000001');
+        expect(res.statusCode).toBe(200);
+        expect(Array.isArray(res.body)).toBe(true);
+        expect(res.body).toHaveLength(1);
+    });
+
+    it('allows a keyless SponsorBlock-format read', async () => {
+        const res = await request(app).get('/api/v1/skipSegments?videoID=tt0000001');
+        expect(res.statusCode).toBe(200);
+        expect(Array.isArray(res.body)).toBe(true);
+        expect(res.body[0].category).toBe('intro');
+        expect(res.body[0].segment).toEqual([0, 92.5]);
+    });
+
+    it('still rejects a keyless write', async () => {
+        const res = await request(app)
+            .post('/api/v1/segments')
+            .send({ videoId: 'tt0000001', start: 0, end: 10 });
+        expect(res.statusCode).toBe(401);
+    });
+
+    it('still rejects keyless bulk export and changes', async () => {
+        const exp = await request(app).get('/api/v1/segments/export');
+        expect(exp.statusCode).toBe(401);
+        const chg = await request(app).get('/api/v1/segments/changes?since=2026-01-01T00:00:00Z');
+        expect(chg.statusCode).toBe(401);
+    });
+
+    it('still rejects keyless stats', async () => {
+        const res = await request(app).get('/api/v1/stats');
+        expect(res.statusCode).toBe(401);
+    });
+
+    it('still rejects an invalid key on a read route', async () => {
+        const res = await request(app)
+            .get('/api/v1/segments/tt0000001')
+            .set('x-api-key', 'nope');
+        expect(res.statusCode).toBe(401);
+    });
+
+    it('still allows a keyed read, validated as before', async () => {
+        const res = await request(app)
+            .get('/api/v1/segments/tt0000001')
+            .set('x-api-key', 'read-key');
+        expect(res.statusCode).toBe(200);
+    });
+
+    it('still allows the public mpv key to read and blocks it from writing', async () => {
+        const read = await request(app)
+            .get('/api/v1/segments/tt0000001')
+            .set('x-api-key', 'introhater_mpv_client');
+        expect(read.statusCode).toBe(200);
+        const write = await request(app)
+            .post('/api/v1/segments')
+            .set('x-api-key', 'introhater_mpv_client')
+            .send({ videoId: 'tt0000001', start: 0, end: 10 });
+        expect(write.statusCode).toBe(403);
     });
 });

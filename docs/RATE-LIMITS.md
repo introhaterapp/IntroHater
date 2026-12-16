@@ -10,6 +10,7 @@ no route actually enforced (called out explicitly below).
 | --- | --- | --- | --- |
 | All `/api/*` (global) | 5000 / hour | IP | `server.js` |
 | `/api/v1/*` reads + segment writes | 100 / 15 min | API key (fallback IP) | `src/routes/v1.js` (`apiLimiter`) |
+| `GET /api/v1/segments/:videoId`, `GET /api/v1/skipSegments` | 300 / 15 min (env `PUBLIC_READ_RATE_LIMIT`) | API key, or IP for anonymous reads | `src/routes/v1.js` (`publicReadLimiter`) — Phase 0 |
 | `/api/v1/segments/export`, `/changes` | 600 / 15 min (env `API_SYNC_RATE_LIMIT`) | API key | `src/routes/v1.js` (`syncLimiter`) |
 | `POST /api/admin/login` | **5 / 15 min** (env `ADMIN_LOGIN_MAX`, `ADMIN_LOGIN_WINDOW_MS`) | IP | `src/routes/moderation.js` — arch item 5 |
 | `/api/admin/*` (other) | global limit + session cookie required | IP | `server.js`, `src/middleware/adminAuth.js` |
@@ -77,6 +78,15 @@ routes and `/sub/status` are static/tiny and intentionally unmatched.
    behind it. Recommendation: watch 429s on `skipSegments`; if they
    appear, give the public key its own higher read bucket rather than
    raising the limit for all keys.
+   **Phase 0 note:** with `PUBLIC_READ_ENABLED=true`, keyless reads on
+   `GET /api/v1/segments/:videoId` and `GET /api/v1/skipSegments` get a
+   synthetic anonymous identity (`_id: null`), so `publicReadLimiter`
+   buckets them **per IP** (300/15 min, env `PUBLIC_READ_RATE_LIMIT`)
+   rather than into this shared public-key bucket. Clients that can go
+   keyless should; the public key remains for clients that send it, and
+   keyed requests on the two read routes are also served under
+   `publicReadLimiter`. Writes, export/changes, and stats still require
+   a key. Rollback is one env var: unset `PUBLIC_READ_ENABLED`.
 4. **The global 5000/hour is high for a JSON API** but it also sits
    in front of Stremio-adjacent `/api` traffic from shared IPs;
    tightening it is a product decision, not a security fix. Left as
