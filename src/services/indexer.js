@@ -1,6 +1,6 @@
 const catalogService = require('./catalog');
 const skipService = require('./skip-service');
-const { ANIME_SKIP } = require('../config/constants');
+const { ANIME_SKIP, THE_INTRO_DB } = require('../config/constants');
 const cacheRepository = require('../repositories/cache.repository');
 const axios = require('axios');
 const log = require('../utils/logger').indexer;
@@ -49,6 +49,7 @@ class IndexerService {
         try {
             await this.indexAnimeSkipCatalog(state);
             await this.indexIntroDBCatalog();
+            await this.indexTheIntroDBCatalog();
         } catch (e) {
             log.error({ err: e.message }, 'Cycle failed');
         } finally {
@@ -423,6 +424,292 @@ class IndexerService {
         }
 
         log.info('IntroDB indexing complete');
+    }
+
+
+    // Bulk hydration from TheIntroDB (theintrodb.org). Mirrors
+    // indexIntroDBCatalog(), with three differences that matter:
+    // 1. It calls the TheIntroDB fetch directly per episode instead of
+    //    getSkipSegment(), so it imports every segment type, not just
+    //    the first Intro another source already answered.
+    // 2. Episodes that already carry a 'theintrodb' segment are skipped
+    //    without spending a lookup.
+    // 3. TheIntroDB has no bulk dump, so this is per-episode lookups
+    //    only. Anonymous budget is 5,000/day per IP, so without an API
+    //    key the run stops at 4,500 lookups to stay under it. With a
+    //    key the budget is 100,000/day and pacing (about 2 req/s) is
+    //    the only limit applied here.
+    async indexTheIntroDBCatalog() {
+        log.info('Starting TheIntroDB external catalog scrape...');
+
+        const THEINTRODB_STATE_KEY = 'indexer:theintrodb_state';
+        const MAX_SHOWS_PER_RUN = 50;
+        const ANONYMOUS_DAILY_BUDGET = 4500;
+
+        const freshStats = () => ({
+            totalSegmentsImported: 0,
+            totalEpisodesChecked: 0,
+            totalLookups: 0,
+            showsWithData: 0,
+            lastCycleSegments: 0,
+            skippedNullEnd: 0,
+            mismatches: 0,
+            startedAt: new Date().toISOString()
+        });
+
+        let state = await cacheRepository.getCache(THEINTRODB_STATE_KEY) || {
+            showIndex: 0,
+            checkedShows: [],
+            lastRun: null,
+            stats: freshStats()
+        };
+
+        if (!state.stats) state.stats = freshStats();
+        if (state.stats.skippedNullEnd == null) state.stats.skippedNullEnd = 0;
+        if (state.stats.mismatches == null) state.stats.mismatches = 0;
+        if (state.stats.totalLookups == null) state.stats.totalLookups = 0;
+
+        state.stats.lastCycleSegments = 0;
+        let lookupsThisRun = 0;
+        let budgetExhausted = false;
+        const hasApiKey = !!THE_INTRO_DB.API_KEY;
+
+        try {
+            const catalogs = [
+                'https://v3-cinemeta.strem.io/catalog/series/top.json',
+                'https://v3-cinemeta.strem.io/catalog/series/year.json',
+                'https://v3-cinemeta.strem.io/catalog/series/top/genre=Drama.json',
+                'https://v3-cinemeta.strem.io/catalog/series/top/genre=Comedy.json',
+                'https://v3-cinemeta.strem.io/catalog/series/top/genre=Action.json',
+                'https://v3-cinemeta.strem.io/catalog/series/top/genre=Thriller.json',
+                'https://v3-cinemeta.strem.io/catalog/series/top/genre=Sci-Fi.json',
+                'https://v3-cinemeta.strem.io/catalog/series/top/genre=Crime.json',
+                'https://v3-cinemeta.strem.io/catalog/series/top/genre=Horror.json',
+                'https://v3-cinemeta.strem.io/catalog/series/top/genre=Animation.json',
+                'https://v3-cinemeta.strem.io/catalog/series/top/genre=Fantasy.json',
+                'https://v3-cinemeta.strem.io/catalog/series/top/genre=Mystery.json',
+                'https://v3-cinemeta.strem.io/catalog/series/imdbRating.json'
+            ];
+
+            let allShows = [];
+
+            for (const catalogUrl of catalogs) {
+                for (let skip = 0; skip < 500; skip += 100) {
+                    try {
+                        const paginatedUrl = catalogUrl.replace('.json', `/skip=${skip}.json`);
+                        const res = await axios.get(paginatedUrl, { timeout: 10000 });
+                        const metas = res.data?.metas || [];
+
+                        if (metas.length === 0) break;
+
+                        for (const meta of metas) {
+                            if (meta.id && meta.id.startsWith('tt') && !allShows.includes(meta.id)) {
+                                allShows.push(meta.id);
+                            }
+                        }
+
+                        await new Promise(r => setTimeout(r, 100));
+                    } catch (e) {
+                        if (skip === 0) {
+                            log.warn({ catalog: catalogUrl, err: e.message }, 'Failed to fetch catalog');
+                        }
+                        break;
+                    }
+                }
+            }
+
+            log.info({ totalShows: allShows.length, alreadyChecked: state.checkedShows.length }, 'Found shows to check against TheIntroDB');
+
+            const uncheckedShows = allShows.filter(id => !state.checkedShows.includes(id));
+
+            if (uncheckedShows.length === 0) {
+                log.info('All known shows have been checked against TheIntroDB. Resetting state for next cycle.');
+                await cacheRepository.setCache(THEINTRODB_STATE_KEY, {
+                    showIndex: 0,
+                    checkedShows: [],
+                    lastRun: new Date().toISOString()
+                });
+                return;
+            }
+
+            const showsToProcess = uncheckedShows.slice(0, MAX_SHOWS_PER_RUN);
+            let totalFound = 0;
+
+            for (const imdbId of showsToProcess) {
+                if (budgetExhausted) break;
+                try {
+                    log.debug({ imdbId }, 'Checking show against TheIntroDB');
+
+                    let showMeta = null;
+                    try {
+                        const metaRes = await axios.get(`https://v3-cinemeta.strem.io/meta/series/${imdbId}.json`, { timeout: 10000 });
+                        showMeta = metaRes.data?.meta;
+                    } catch (e) {
+                        log.warn({ imdbId, err: e.message }, 'Failed to fetch show metadata');
+                    }
+
+                    let episodesToCheck = [];
+
+                    if (showMeta && showMeta.videos && showMeta.videos.length > 0) {
+                        for (const video of showMeta.videos) {
+                            if (video.season && video.episode) {
+                                episodesToCheck.push({ s: video.season, e: video.episode });
+                            }
+                        }
+                    } else {
+                        for (let s = 1; s <= 5; s++) {
+                            for (let e = 1; e <= 20; e++) {
+                                episodesToCheck.push({ s, e });
+                            }
+                        }
+                    }
+
+                    let foundForShow = 0;
+                    let consecutiveMisses = 0;
+                    let episodesCheckedForShow = 0;
+
+                    for (const ep of episodesToCheck) {
+                        if (!hasApiKey && lookupsThisRun >= ANONYMOUS_DAILY_BUDGET) {
+                            budgetExhausted = true;
+                            log.warn({ lookupsThisRun }, 'TheIntroDB anonymous daily budget reached, stopping run');
+                            break;
+                        }
+                        try {
+                            const sNum = parseInt(ep.s) || 1;
+                            const epNum = parseInt(ep.e) || 0;
+                            const fullId = `${imdbId}:${sNum}:${epNum}`;
+
+                            const existing = await skipService.getSegments(fullId);
+                            episodesCheckedForShow++;
+                            if (existing && existing.some(s => s.source === 'theintrodb')) {
+                                consecutiveMisses = 0;
+                                continue;
+                            }
+
+                            lookupsThisRun++;
+                            state.stats.totalLookups++;
+                            const result = await skipService.fetchTheIntroDBDetailed(imdbId, sNum, epNum);
+                            state.stats.skippedNullEnd += result.skippedNullEnd || 0;
+                            if (result.mismatch) state.stats.mismatches++;
+
+                            if (result.segments && result.segments.length > 0) {
+                                let importedForEpisode = 0;
+                                for (const seg of result.segments) {
+                                    const saved = await skipService.addSkipSegment(fullId, seg.start, seg.end, seg.label, 'theintrodb', false);
+                                    if (saved) importedForEpisode++;
+                                }
+                                if (importedForEpisode > 0) {
+                                    foundForShow += importedForEpisode;
+                                    totalFound += importedForEpisode;
+                                    state.stats.totalSegmentsImported += importedForEpisode;
+                                    state.stats.lastCycleSegments += importedForEpisode;
+                                    consecutiveMisses = 0;
+                                } else {
+                                    consecutiveMisses++;
+                                }
+                            } else {
+                                consecutiveMisses++;
+                            }
+
+                            if (consecutiveMisses >= 5) {
+                                break;
+                            }
+
+                            // About 2 lookups per second at most.
+                            await new Promise(r => setTimeout(r, 500));
+                        } catch (epErr) {
+                            log.error({ imdbId, season: ep.s, episode: ep.e, err: epErr.message }, 'TheIntroDB episode check failed');
+                        }
+                    }
+
+                    state.stats.totalEpisodesChecked += episodesCheckedForShow;
+
+                    if (foundForShow > 0) {
+                        log.info({ imdbId, count: foundForShow }, 'Imported TheIntroDB segments for show');
+                        state.stats.showsWithData++;
+                        await catalogService.registerShow(imdbId);
+                    }
+
+                    if (!budgetExhausted) state.checkedShows.push(imdbId);
+                } catch (showErr) {
+                    log.error({ imdbId, err: showErr.message }, 'Show processing failed');
+                    state.checkedShows.push(imdbId);
+                }
+
+                await cacheRepository.setCache(THEINTRODB_STATE_KEY, {
+                    ...state,
+                    lastRun: new Date().toISOString()
+                });
+
+                await new Promise(r => setTimeout(r, 500));
+            }
+
+            log.info({ processedShows: showsToProcess.length, totalFound, lookupsThisRun, budgetExhausted }, 'TheIntroDB batch complete');
+        } catch (e) {
+            log.error({ err: e.message }, 'TheIntroDB catalog scrape failed');
+        }
+
+        log.info('TheIntroDB indexing complete');
+    }
+
+
+    async getTheIntroDBState() {
+        const THEINTRODB_STATE_KEY = 'indexer:theintrodb_state';
+        const state = await cacheRepository.getCache(THEINTRODB_STATE_KEY) || {
+            showIndex: 0,
+            checkedShows: [],
+            lastRun: null,
+            stats: {
+                totalSegmentsImported: 0,
+                totalEpisodesChecked: 0,
+                totalLookups: 0,
+                showsWithData: 0,
+                lastCycleSegments: 0,
+                skippedNullEnd: 0,
+                mismatches: 0,
+                startedAt: null
+            }
+        };
+        return {
+            checkedShowsCount: state.checkedShows.length,
+            lastRun: state.lastRun,
+            isRunning: this.isRunning,
+            recentlyChecked: state.checkedShows.slice(-10),
+            stats: state.stats || {
+                totalSegmentsImported: 0,
+                totalEpisodesChecked: 0,
+                totalLookups: 0,
+                showsWithData: 0,
+                lastCycleSegments: 0,
+                skippedNullEnd: 0,
+                mismatches: 0,
+                startedAt: null
+            }
+        };
+    }
+
+
+    async triggerTheIntroDBIndex() {
+        if (this.isRunning) {
+            return { success: false, message: 'Indexer is already running' };
+        }
+
+        this.indexTheIntroDBCatalog().catch(e => {
+            log.error({ err: e.message }, 'Manual TheIntroDB trigger failed');
+        });
+
+        return { success: true, message: 'TheIntroDB indexing started' };
+    }
+
+
+    async resetTheIntroDBState() {
+        const THEINTRODB_STATE_KEY = 'indexer:theintrodb_state';
+        await cacheRepository.setCache(THEINTRODB_STATE_KEY, {
+            showIndex: 0,
+            checkedShows: [],
+            lastRun: null
+        });
+        return { success: true, message: 'TheIntroDB state reset' };
     }
 
 
