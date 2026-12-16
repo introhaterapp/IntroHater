@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>IntroHater</title>
+</head>
+<body>
+    <div id="IntroHaterConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="IntroHaterConfigForm">
+                    <div class="sectionTitleContainer flex align-items-center">
+                        <h2 class="sectionTitle">IntroHater Settings</h2>
+                    </div>
+                    <div class="verticalSection">
+                        <div class="inputContainer">
+                            <input is="emby-input" type="text" id="IntroHaterBaseUrl" label="IntroHater base URL" />
+                            <div class="fieldDescription">Default: https://introhater.com — change only for a self-hosted IntroHater server.</div>
+                        </div>
+                        <div class="inputContainer">
+                            <input is="emby-input" type="text" id="ApiKey" label="IntroHater API key" />
+                            <div class="fieldDescription">
+                                Sent as the X-API-Key header; needs the read:segments permission.
+                                The pre-filled value is IntroHater's public read-only client key.
+                                Create a personal key at introhater.com for your own rate-limit budget.
+                            </div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input is="emby-checkbox" type="checkbox" id="EnableLiveLookup" />
+                                <span>Live per-item lookup</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">
+                                When the local cache (filled by the “Sync IntroHater segments” scheduled task)
+                                has no entry for an item, fetch it live from the IntroHater API and cache the result.
+                                Turn off to serve only synced data.
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Save</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            var IntroHaterConfig = {
+                pluginUniqueId: '7282a021-47b7-4d7e-a32e-93b6efcf85cc'
+            };
+
+            document.querySelector('#IntroHaterConfigPage')
+                .addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(IntroHaterConfig.pluginUniqueId).then(function (config) {
+                        document.querySelector('#IntroHaterBaseUrl').value = config.IntroHaterBaseUrl || 'https://introhater.com';
+                        document.querySelector('#ApiKey').value = config.ApiKey || '';
+                        document.querySelector('#EnableLiveLookup').checked = config.EnableLiveLookup !== false;
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+            document.querySelector('#IntroHaterConfigForm')
+                .addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(IntroHaterConfig.pluginUniqueId).then(function (config) {
+                        config.IntroHaterBaseUrl = document.querySelector('#IntroHaterBaseUrl').value.trim() || 'https://introhater.com';
+                        config.ApiKey = document.querySelector('#ApiKey').value.trim();
+                        config.EnableLiveLookup = document.querySelector('#EnableLiveLookup').checked;
+                        ApiClient.updatePluginConfiguration(IntroHaterConfig.pluginUniqueId, config).then(function (result) {
+                            Dashboard.processPluginConfigurationUpdateResult(result);
+                        });
+                    });
+                    return false;
+                });
+        </script>
+    </div>
+</body>
+</html>
