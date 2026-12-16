@@ -9,7 +9,7 @@ const catalogService = require('../services/catalog');
 const log = require('../utils/logger').api;
 const scraperHealth = require('../services/scraper-health');
 const swaggerSpec = require('../config/swagger-config');
-const { searchWithProvider } = require('../utils/data-provider');
+const { searchWithProvider, fetchMetadataFromProvider } = require('../utils/data-provider');
 const { verifyDebridKey, getProvider } = require('../middleware/debridAuth');
 
 const statsRoutes = require('./stats');
@@ -91,16 +91,68 @@ router.post('/validate-config', async (req, res) => {
 });
 
 
+function catalogEntryToSearchItem(entry) {
+    if (!entry || !entry.imdbId) return null;
+    return {
+        Title: entry.title,
+        Year: entry.year,
+        Type: entry.type || 'series',
+        Poster: entry.poster || 'N/A',
+        imdbID: entry.imdbId,
+        inCatalog: true
+    };
+}
+
 router.get('/search', async (req, res) => {
     const { q } = req.query;
-    if (!q) return res.json({ Search: [] });
+    if (!q || !q.trim()) return res.json({ Search: [] });
 
+    const query = q.trim();
+    const isImdbId = /^tt\d+$/i.test(query);
+    const merged = [];
+    const seen = new Set();
+    const addItems = (items) => {
+        for (const item of items) {
+            if (!item) continue;
+            const key = item.imdbID || item.Title;
+            if (key && seen.has(key)) continue;
+            if (key) seen.add(key);
+            merged.push(item);
+        }
+    };
+
+    // 1. IntroHater's own catalog first — a title already in the segment
+    //    database must be findable even when external providers miss it
+    //    (issue #23: /api/search never consulted the local catalog).
     try {
-        const results = await searchWithProvider(q);
-        res.json(results);
-    } catch {
-        res.status(500).json({ error: "Search failed" });
+        const local = isImdbId
+            ? catalogEntryToSearchItem(await catalogService.getShowByImdbId(query.toLowerCase()))
+            : catalogEntryToSearchItem(await catalogService.getShowByTitle(query));
+        addItems([local]);
+    } catch (error) {
+        log.error({ err: error, q: query }, "Local catalog search failed");
     }
+
+    // 2. External provider. Failures are surfaced in the response
+    //    (providerError) and the log instead of being silently converted
+    //    into an empty result set.
+    let providerError = null;
+    try {
+        if (isImdbId) {
+            const meta = await fetchMetadataFromProvider(query.toLowerCase());
+            if (meta) {
+                addItems([{ ...meta, Type: meta.Type || 'series', imdbID: query.toLowerCase() }]);
+            }
+        } else {
+            const results = await searchWithProvider(query);
+            addItems(results.Search || []);
+        }
+    } catch (error) {
+        providerError = error.code || 'SEARCH_PROVIDER_ERROR';
+        log.error({ err: error, q: query }, "Provider search failed");
+    }
+
+    res.json(providerError ? { Search: merged, providerError } : { Search: merged });
 });
 
 

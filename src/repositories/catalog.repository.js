@@ -80,8 +80,11 @@ class CatalogRepository extends BaseRepository {
         await this.ensureInit();
         const normalizedTitle = title.toLowerCase().replace(/[^a-z0-9]/g, '');
 
+        // Escape user input before using it as a regex — an unescaped
+        // query like "[" is an invalid regex and errored the search.
+        const escapedTitle = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const results = await this.collection.find({
-            title: { $regex: title, $options: 'i' }
+            title: { $regex: escapedTitle, $options: 'i' }
         }).limit(10).toArray();
 
         if (results.length === 0) return null;
