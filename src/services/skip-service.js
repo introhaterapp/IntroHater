@@ -182,6 +182,42 @@ async function getAllSegments() {
     return map;
 }
 
+// B-8: flattened, sync-friendly view of the whole segment store for the
+// bulk export / delta sync endpoints. Contributor identities (source,
+// contributors) are deliberately NOT included — this feeds a public API.
+// Sorted by (videoId, start) so cursor pagination is deterministic.
+function flattenSegments(map) {
+    const flat = [];
+    for (const [videoId, segments] of Object.entries(map)) {
+        for (const seg of segments || []) {
+            flat.push({
+                videoId,
+                start: seg.start,
+                end: seg.end,
+                label: seg.label || 'Intro',
+                votes: seg.votes || 0,
+                verified: !!seg.verified,
+                seriesSkip: !!seg.seriesSkip,
+                createdAt: seg.createdAt || null
+            });
+        }
+    }
+    flat.sort((a, b) => a.videoId === b.videoId ? a.start - b.start : (a.videoId < b.videoId ? -1 : 1));
+    return flat;
+}
+
+async function getAllSegmentsFlat() {
+    return flattenSegments(await getAllSegments());
+}
+
+// Delta sync: segments CREATED at or after `since` (a Date). Note segments
+// carry no per-segment updatedAt, so vote/moderation edits to older
+// segments are not visible here — clients reconcile via the full export.
+async function getSegmentsSince(since) {
+    const all = await getAllSegmentsFlat();
+    return all.filter(s => s.createdAt && new Date(s.createdAt) >= since);
+}
+
 
 async function getRecentSegments(limit = 20) {
     await ensureInit();
@@ -747,6 +783,8 @@ module.exports = {
     getSkipSegment,
     getSegments,
     getAllSegments,
+    getAllSegmentsFlat,
+    getSegmentsSince,
     getRecentSegments,
     getSegmentCount,
     addSkipSegment,

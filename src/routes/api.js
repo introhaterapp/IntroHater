@@ -11,6 +11,7 @@ const scraperHealth = require('../services/scraper-health');
 const swaggerSpec = require('../config/swagger-config');
 const { searchWithProvider, fetchMetadataFromProvider } = require('../utils/data-provider');
 const { verifyDebridKey, getProvider } = require('../middleware/debridAuth');
+const { sendJsonWithETag } = require('../utils/http-cache');
 
 const statsRoutes = require('./stats');
 const moderationRoutes = require('./moderation');
@@ -355,7 +356,13 @@ router.get('/catalog', async (req, res) => {
             });
         }
 
-        res.json(catalog);
+        // B-8: ETag/Last-Modified on the JSON catalog form (the DataTables
+        // `draw` form above is a live query response and stays uncached).
+        const lastModified = Object.values(catalog.media || {}).reduce((max, item) => {
+            const t = item.lastUpdated ? new Date(item.lastUpdated) : null;
+            return t && (!max || t > max) ? t : max;
+        }, null);
+        sendJsonWithETag(req, res, catalog, lastModified);
     } catch (e) {
         log.error({ err: e }, "Catalog Error");
         res.status(500).json({ error: "Failed to load catalog" });
@@ -400,7 +407,12 @@ router.get('/catalog', async (req, res) => {
  */
 router.get('/segments/:videoId', async (req, res) => {
     const list = await skipService.getSegments(req.params.videoId);
-    res.json(list);
+    // B-8: ETag/Last-Modified so integrators can poll cheaply (304s).
+    const lastModified = (list || []).reduce((max, s) => {
+        const t = s.createdAt ? new Date(s.createdAt) : null;
+        return t && (!max || t > max) ? t : max;
+    }, null);
+    sendJsonWithETag(req, res, list, lastModified);
 });
 
 module.exports = router;

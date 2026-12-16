@@ -2,22 +2,156 @@ const express = require('express');
 const router = express.Router();
 const skipService = require('../services/skip-service');
 const { apiKeyAuth, createRateLimiter, requirePermission } = require('../middleware/apiAuth');
+const { sendJsonWithETag } = require('../utils/http-cache');
 const log = require('../utils/logger').api;
 
 // OpenAPI components (security schemes, schemas) live in
 // src/config/swagger-config.js — the single source. This file only
 // carries per-route @swagger annotations.
 
-// Rate limiting for public API
+// Rate limiting for public API — applied per route (not router-wide) so
+// the sync endpoints below can carry their own, larger budget (B-8).
 const apiLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 100, // limit each key to 100 requests per window
     message: { error: "Too many requests, please try again later." }
 });
 
-// Apply API key authentication and rate limiting to all v1 routes
+// Sync clients page through the whole store; 100/15min made a full sync
+// take hours. Default 600/15min per key, tunable via API_SYNC_RATE_LIMIT.
+const syncLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: parseInt(process.env.API_SYNC_RATE_LIMIT) || 600,
+    message: { error: "Too many sync requests, please try again later." }
+});
+
+// Apply API key authentication to all v1 routes
 router.use(apiKeyAuth);
-router.use(apiLimiter);
+
+/**
+ * @swagger
+ * /api/v1/segments/export:
+ *   get:
+ *     summary: Bulk export of all skip segments (paginated)
+ *     description: >
+ *       Returns the full segment store as a flat list sorted by
+ *       (videoId, start), for external players/services building a local
+ *       copy. Page with `limit` (default 1000, max 5000) and `cursor`
+ *       (the `nextCursor` value from the previous response; omit for the
+ *       first page). Contributor identities are not included.
+ *     tags: [Segments]
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, default: 1000, maximum: 5000 }
+ *       - in: query
+ *         name: cursor
+ *         schema: { type: integer, default: 0 }
+ *         description: Offset into the sorted export list
+ *     responses:
+ *       200:
+ *         description: One page of the export
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 generatedAt: { type: string, format: date-time }
+ *                 total: { type: integer }
+ *                 count: { type: integer }
+ *                 nextCursor: { type: integer, nullable: true }
+ *                 segments:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Segment'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: API key lacks the read:segments permission
+ */
+router.get('/segments/export', syncLimiter, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const limit = Math.min(Math.max(parseInt(req.query.limit) || 1000, 1), 5000);
+        const cursor = Math.max(parseInt(req.query.cursor) || 0, 0);
+        const all = await skipService.getAllSegmentsFlat();
+        const page = all.slice(cursor, cursor + limit);
+        const nextCursor = cursor + limit < all.length ? cursor + limit : null;
+        const payload = {
+            generatedAt: new Date().toISOString(),
+            total: all.length,
+            count: page.length,
+            nextCursor,
+            segments: page
+        };
+        sendJsonWithETag(req, res, payload, null, JSON.stringify({ total: payload.total, nextCursor, segments: page }));
+    } catch (error) {
+        log.error({ err: error }, "Error exporting segments in v1 API");
+        res.status(500).json({ error: "Failed to export segments" });
+    }
+});
+
+/**
+ * @swagger
+ * /api/v1/segments/changes:
+ *   get:
+ *     summary: Delta sync — segments created since a timestamp
+ *     description: >
+ *       Returns segments whose creation time is at or after `since`
+ *       (ISO 8601), in the same flat shape as the bulk export. Segments
+ *       carry no per-segment updatedAt, so edits/votes on older segments
+ *       are not reflected here; reconcile periodically with the full
+ *       export. Supports the same limit/cursor pagination as the export.
+ *     tags: [Segments]
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: since
+ *         required: true
+ *         schema: { type: string, format: date-time }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, default: 1000, maximum: 5000 }
+ *       - in: query
+ *         name: cursor
+ *         schema: { type: integer, default: 0 }
+ *     responses:
+ *       200:
+ *         description: Segments created since the given time
+ *       400:
+ *         description: Missing or invalid `since` parameter
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: API key lacks the read:segments permission
+ */
+router.get('/segments/changes', syncLimiter, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const since = req.query.since ? new Date(req.query.since) : null;
+        if (!since || isNaN(since)) {
+            return res.status(400).json({ error: "Query parameter 'since' (ISO 8601 timestamp) is required" });
+        }
+        const limit = Math.min(Math.max(parseInt(req.query.limit) || 1000, 1), 5000);
+        const cursor = Math.max(parseInt(req.query.cursor) || 0, 0);
+        const changed = await skipService.getSegmentsSince(since);
+        const page = changed.slice(cursor, cursor + limit);
+        const nextCursor = cursor + limit < changed.length ? cursor + limit : null;
+        const payload = {
+            generatedAt: new Date().toISOString(),
+            since: since.toISOString(),
+            total: changed.length,
+            count: page.length,
+            nextCursor,
+            segments: page
+        };
+        sendJsonWithETag(req, res, payload, null, JSON.stringify({ since: payload.since, total: payload.total, nextCursor, segments: page }));
+    } catch (error) {
+        log.error({ err: error }, "Error fetching segment changes in v1 API");
+        res.status(500).json({ error: "Failed to retrieve segment changes" });
+    }
+});
 
 /**
  * @swagger
@@ -55,11 +189,15 @@ router.use(apiLimiter);
  *       403:
  *         description: API key lacks the read:segments permission
  */
-router.get('/segments/:videoId', requirePermission('read:segments'), async (req, res) => {
+router.get('/segments/:videoId', apiLimiter, requirePermission('read:segments'), async (req, res) => {
     try {
         const { videoId } = req.params;
         const segments = await skipService.getSegments(videoId);
-        res.json(segments);
+        const lastModified = (segments || []).reduce((max, s) => {
+            const t = s.createdAt ? new Date(s.createdAt) : null;
+            return t && (!max || t > max) ? t : max;
+        }, null);
+        sendJsonWithETag(req, res, segments, lastModified);
     } catch (error) {
         log.error({ err: error, videoId: req.params.videoId }, "Error fetching segments in v1 API");
         res.status(500).json({ error: "Failed to retrieve segments" });
@@ -99,7 +237,7 @@ router.get('/segments/:videoId', requirePermission('read:segments'), async (req,
  *       403:
  *         description: Insufficient permissions
  */
-router.post('/segments', requirePermission('write:segments'), async (req, res) => {
+router.post('/segments', apiLimiter, requirePermission('write:segments'), async (req, res) => {
     try {
         const { videoId, start, end, label } = req.body;
 
@@ -137,7 +275,7 @@ router.post('/segments', requirePermission('write:segments'), async (req, res) =
  *       200:
  *         description: Global statistics
  */
-router.get('/stats', requirePermission('read:stats'), async (req, res) => {
+router.get('/stats', apiLimiter, requirePermission('read:stats'), async (req, res) => {
     try {
         const count = await skipService.getSegmentCount();
         res.json({ totalSegments: count });
