@@ -13,6 +13,7 @@ const INTEGRATOR_PATHS = [
     '/api/search',               // title search
     '/api/submit',               // segment submission
     '/api/v1/segments/{videoId}',
+    '/api/v1/skipSegments',     // SponsorBlock-shaped read endpoint
     '/api/v1/segments',
     '/api/v1/stats'
 ];

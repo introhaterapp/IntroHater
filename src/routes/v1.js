@@ -3,6 +3,7 @@ const router = express.Router();
 const skipService = require('../services/skip-service');
 const { apiKeyAuth, createRateLimiter, requirePermission } = require('../middleware/apiAuth');
 const { sendJsonWithETag } = require('../utils/http-cache');
+const { toSponsorBlockResponse } = require('../utils/sponsorblock');
 const log = require('../utils/logger').api;
 
 // OpenAPI components (security schemes, schemas) live in
@@ -200,6 +201,88 @@ router.get('/segments/:videoId', apiLimiter, requirePermission('read:segments'),
         sendJsonWithETag(req, res, segments, lastModified);
     } catch (error) {
         log.error({ err: error, videoId: req.params.videoId }, "Error fetching segments in v1 API");
+        res.status(500).json({ error: "Failed to retrieve segments" });
+    }
+});
+
+/**
+ * @swagger
+ * /api/v1/skipSegments:
+ *   get:
+ *     summary: Get skip segments in SponsorBlock format
+ *     description: >
+ *       SponsorBlock-compatible read endpoint for clients that already
+ *       speak the SponsorBlock wire format. Same data as
+ *       `GET /api/v1/segments/{videoId}`, translated: stored labels map to
+ *       SponsorBlock categories (Intro/OP to `intro`, Outro/Credits/ED to
+ *       `outro`, Recap/Preview to `preview`; unmapped labels are omitted).
+ *       Unlike upstream SponsorBlock, `videoID` is an IntroHater IMDb
+ *       episode ID (e.g. `tt0903747:1:1`), not a YouTube video ID, and an
+ *       IntroHater API key is required. Returns 404 when no segments
+ *       match, matching SponsorBlock semantics.
+ *     tags: [Segments]
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: videoID
+ *         required: true
+ *         schema: { type: string }
+ *         description: IntroHater video ID (IMDb episode ID, e.g. tt0903747:1:1)
+ *       - in: query
+ *         name: categories
+ *         schema: { type: string }
+ *         description: 'JSON array of SponsorBlock categories, e.g. ["intro","outro"]. Omit for all categories.'
+ *       - in: query
+ *         name: category
+ *         schema: { type: string }
+ *         description: Single-category convenience form of `categories`
+ *     responses:
+ *       200:
+ *         description: Matching segments in SponsorBlock format
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/SponsorBlockSegment'
+ *             example:
+ *               - segment: [0, 92]
+ *                 UUID: 3f6b0f5e-1c2a-5b3c-8d4e-9f0a1b2c3d4e
+ *                 category: intro
+ *                 actionType: skip
+ *                 locked: 0
+ *                 votes: 3
+ *       400:
+ *         description: Missing `videoID` query parameter
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: API key lacks the read:segments permission
+ *       404:
+ *         description: No segments found for the video (SponsorBlock semantics)
+ */
+router.get('/skipSegments', apiLimiter, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const videoID = req.query.videoID;
+        if (!videoID) {
+            return res.status(400).json({ error: "Query parameter 'videoID' is required" });
+        }
+        const segments = await skipService.getSegments(videoID);
+        const result = toSponsorBlockResponse(segments, videoID, req.query);
+        if (result.length === 0) {
+            // SponsorBlock semantics: an unknown video, or one whose
+            // segments are all outside the requested categories, is a 404,
+            // not a 200 with an empty array.
+            return res.status(404).json({ error: 'Not Found' });
+        }
+        const lastModified = (segments || []).reduce((max, s) => {
+            const t = s.createdAt ? new Date(s.createdAt) : null;
+            return t && (!max || t > max) ? t : max;
+        }, null);
+        sendJsonWithETag(req, res, result, lastModified);
+    } catch (error) {
+        log.error({ err: error, videoID: req.query.videoID }, "Error fetching SponsorBlock segments in v1 API");
         res.status(500).json({ error: "Failed to retrieve segments" });
     }
 });
