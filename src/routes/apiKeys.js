@@ -197,11 +197,28 @@ router.post('/', async (req, res) => {
             return res.status(400).json({ error: 'API key name is required' });
         }
 
+        // P-2: permissions must come from the known allowlist — arbitrary
+        // strings used to be stored verbatim on the key.
+        const ALLOWED_PERMISSIONS = ['read:segments', 'write:segments', 'read:stats'];
+        let grantedPermissions = ['read:segments'];
+        if (permissions !== undefined) {
+            if (!Array.isArray(permissions) || permissions.length === 0) {
+                return res.status(400).json({ error: 'permissions must be a non-empty array' });
+            }
+            const invalid = permissions.filter(p => !ALLOWED_PERMISSIONS.includes(p));
+            if (invalid.length > 0) {
+                return res.status(400).json({
+                    error: `Unknown permissions: ${invalid.join(', ')}. Allowed: ${ALLOWED_PERMISSIONS.join(', ')}`
+                });
+            }
+            grantedPermissions = [...new Set(permissions)];
+        }
+
         const userId = req.oidc.user.sub;
         const apiKey = await apiKeyService.generateApiKey(
             userId,
             name,
-            permissions || ['read:segments']
+            grantedPermissions
         );
 
         res.status(201).json({

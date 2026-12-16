@@ -204,9 +204,9 @@
                 return `
                 <tr>
                     <td style="text-align: center;">${rankDisplay}</td>
-                    <td><span class="user-cell" title="${user.userId}">${(user.userId || 'Unknown').substring(0, 8)}</span></td>
-                    <td style="text-align: right; font-weight: 600;">${(user.segments || 0).toLocaleString()}</td>
-                    <td style="text-align: right; font-weight: 600;">${(user.votes || 0).toLocaleString()}</td>
+                    <td><span class="user-cell" title="${esc(user.userId || '')}">${esc((user.userId || 'Unknown').substring(0, 8))}</span></td>
+                    <td style="text-align: right; font-weight: 600;">${(Number(user.segments) || 0).toLocaleString()}</td>
+                    <td style="text-align: right; font-weight: 600;">${(Number(user.votes) || 0).toLocaleString()}</td>
                     <td style="text-align: right; font-weight: 600;">${formatDuration(user.savedTime || 0)}</td>
                 </tr>
                 `;

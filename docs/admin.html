@@ -449,7 +449,8 @@
         }
 
         async function resolve(fullId, index, action) {
-            // if (!confirm(`Are you sure you want to ${action} this?`)) return; // Remove confirm for speed
+            // P-3: delete is irreversible — always confirm it (approve stays one-click).
+            if (action === 'delete' && !confirm(`Delete this segment (${fullId})? This cannot be undone.`)) return;
 
             try {
                 const res = await fetch('/api/admin/resolve', {

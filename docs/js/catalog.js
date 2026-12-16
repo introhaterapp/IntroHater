@@ -3,6 +3,14 @@
 
 
 
+// B-9: catalog titles come from third-party metadata and contributor data;
+// anything interpolated into innerHTML must be escaped.
+function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+}
+
 async function fetchSegments(videoId) {
     try {
         const response = await fetch(`${API_BASE_URL}/api/segments/${videoId}`);
@@ -56,7 +64,7 @@ async function initializeCatalog() {
                 data: 0,
                 render: function (data, type, _row) {
                     if (type === 'display') {
-                        return `<span class="user-cell" style="font-size: 1rem;">${data}</span>`;
+                        return `<span class="user-cell" style="font-size: 1rem;">${esc(data)}</span>`;
                     }
                     return data;
                 }
@@ -79,9 +87,9 @@ async function initializeCatalog() {
 
                         if (count > 0) {
                             return `<button class="btn btn-secondary btn-sm episode-btn" 
-                                    data-id="${imdbId}"
-                                    data-title="${row[0]}">
-                                    View ${count}
+                                    data-id="${esc(imdbId)}"
+                                    data-title="${esc(row[0])}">
+                                    View ${Number(count) || 0}
                                    </button>`;
                         } else {
                             return `<span class="text-muted">–</span>`;
@@ -206,11 +214,13 @@ async function openSegmentModal(event) {
             label = 'Global';
         }
 
-        const duration = seg.end - seg.start;
+        const start = Number(seg.start) || 0;
+        const end = Number(seg.end) || 0;
+        const duration = end - start;
         html += `
             <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
                 <td><span class="badge" style="background: rgba(255,255,255,0.1);">${label}</span></td>
-                <td>${seg.start}s - ${seg.end}s <span style="color:var(--text-muted); font-size:0.8em">(${duration}s)</span></td>
+                <td>${start}s - ${end}s <span style="color:var(--text-muted); font-size:0.8em">(${duration}s)</span></td>
             </tr>
         `;
     });

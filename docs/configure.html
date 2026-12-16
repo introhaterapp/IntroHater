@@ -224,7 +224,7 @@
                             <select class="form-input provider-select-narrow secondary-provider-select">
                                 ${providerOptions}
                             </select>
-                            <input type="text" class="form-input secondary-key-input" placeholder="API Key" value="${key}">
+                            <input type="text" class="form-input secondary-key-input" placeholder="API Key" value="${esc(key)}">
                             <a href="${DEBRID_PROVIDERS[prov || 'realdebrid']?.keyUrl}" target="_blank" class="btn btn-secondary nowrap secondary-get-key">Get Key ↗</a>
                         </div>
                     `;
@@ -335,7 +335,7 @@
                         const check = checks[key];
                         const icon = check.ok ? '✅' : '❌';
                         const statusClass = check.ok ? 'validation-item--ok' : 'validation-item--fail';
-                        return `<div class="validation-item ${statusClass}"><span>${icon}</span><span><strong>${label}:</strong> ${check.message}</span></div>`;
+                        return `<div class="validation-item ${statusClass}"><span>${icon}</span><span><strong>${label}:</strong> ${esc(check.message)}</span></div>`;
                     }).join('');
                     el.classList.remove('d-none');
                 }

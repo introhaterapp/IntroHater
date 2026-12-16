@@ -323,8 +323,12 @@
                     return;
                 }
 
-                data.usage.forEach(item => {
-                    const totalCalls = item.stats.reduce((sum, s) => sum + s.count, 0);
+                // P-4: there is no fixed per-key quota in the backend, so the
+                // bar is relative to the busiest key instead of a fake "/ 5,000".
+                const totals = data.usage.map(item => item.stats.reduce((sum, s) => sum + s.count, 0));
+                const maxCalls = Math.max(1, ...totals);
+                data.usage.forEach((item, i) => {
+                    const totalCalls = totals[i];
                     const el = document.createElement('div');
                     el.innerHTML = `
                         <div class="flex justify-between items-center text-sm mb-4">
@@ -332,8 +336,8 @@
                             <span class="text-dim">${totalCalls} calls</span>
                         </div>
                         <div class="usage-bar-container">
-                            <div class="usage-bar-fill" style="width: ${Math.min(100, Math.max(5, (totalCalls / 500) * 100))}%"></div>
-                            <span class="usage-label">${totalCalls} / 5,000</span>
+                            <div class="usage-bar-fill" style="width: ${Math.min(100, Math.max(5, (totalCalls / maxCalls) * 100))}%"></div>
+                            <span class="usage-label">${totalCalls} calls</span>
                         </div>
                     `;
                     UI.usageContainer.appendChild(el);

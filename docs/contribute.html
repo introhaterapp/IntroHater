@@ -195,8 +195,8 @@
                             const infoEl = document.createElement('div');
                             infoEl.className = 'search-result-info';
                             infoEl.innerHTML = `
-                            <div class="search-result-title">${item.Title}</div>
-                            <div class="search-result-meta">${item.Year} • ${item.Type}</div>
+                            <div class="search-result-title">${esc(item.Title)}</div>
+                            <div class="search-result-meta">${esc(item.Year)} • ${esc(item.Type)}</div>
                         `;
                             const contributeBtn = document.createElement('button');
                             contributeBtn.className = 'btn btn-primary text-sm';
