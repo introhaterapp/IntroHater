@@ -69,6 +69,18 @@ const options = {
                         createdAt: { type: 'string', format: 'date-time' }
                     }
                 },
+                SponsorBlockSegment: {
+                    type: 'object',
+                    description: 'A skip segment in the SponsorBlock wire format (see GET /api/v1/skipSegments). UUID is derived deterministically (UUID v5) from videoId, category, start and end because stored segments carry no id. videoDuration and userID from upstream SponsorBlock are not present: IntroHater stores no episode runtime and does not expose contributor identities.',
+                    properties: {
+                        segment: { type: 'array', items: { type: 'number' }, example: [0, 92], description: '[start, end] in seconds.' },
+                        UUID: { type: 'string', format: 'uuid' },
+                        category: { type: 'string', enum: ['intro', 'outro', 'preview'], example: 'intro' },
+                        actionType: { type: 'string', enum: ['skip'], example: 'skip' },
+                        locked: { type: 'integer', enum: [0, 1], example: 0, description: '1 when the segment is verified.' },
+                        votes: { type: 'integer', example: 3 }
+                    }
+                },
                 Stats: {
                     type: 'object',
                     properties: {
