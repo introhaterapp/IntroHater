@@ -7,7 +7,7 @@ const express = require('express');
 const router = express.Router();
 const axios = require('axios');
 
-const { getByteOffset, getStreamDetails, getRefinedOffsets, getChapters, generateFragmentedManifest, generateSmartManifest } = require('../services/hls-proxy');
+const { getByteOffset, getStreamDetails, getRefinedOffsets, getChapters, generateFragmentedManifest, generateSmartManifest, smartManifestCoversIntro } = require('../services/hls-proxy');
 const skipService = require('../services/skip-service');
 const userService = require('../services/user-service');
 const cacheService = require('../services/cache-service');
@@ -332,8 +332,11 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
         }
 
         const resolvedContainer = detectContainer(streamUrl);
-        if (!canByteRangeSkipOnClient(resolvedContainer, clientInfo)) {
-            console.log(`${logPrefix} 🛡️ Resolved ${resolvedContainer} on ${clientInfo.client} — direct redirect`);
+        if (!canByteRangeSkipOnClient(resolvedContainer, clientInfo, details.faststart)) {
+            // Includes the non-faststart MP4 case: moov at EOF means no
+            // playlist shape can start playback on a strict player.
+            const why = resolvedContainer === 'mp4' && details.faststart === false ? 'non-faststart MP4' : `Resolved ${resolvedContainer}`;
+            console.log(`${logPrefix} 🛡️ ${why} on ${clientInfo.client} — direct redirect`);
             res.set('Access-Control-Allow-Origin', '*');
             return res.redirect(302, streamUrl);
         }
@@ -372,7 +375,11 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
                         .catch(e => console.error(`${logPrefix} ❌ Backfill failed: ${e.message}`));
                 }
 
-                if (useSmartManifest) {
+                // Smart is only lossless when the skip start lies inside
+                // its 5MB header; a chapter later than that means a cold
+                // open Smart would silently eat — use the splice instead.
+                const smartOk = useSmartManifest && await smartManifestCoversIntro(streamUrl, cStart);
+                if (smartOk) {
                     const offset = await getByteOffset(streamUrl, cEnd);
                     if (offset > 0) {
                         manifest = generateSmartManifest(streamUrl, duration, offset, totalLength);
@@ -395,7 +402,11 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
 
         // Get Offsets if we have start and end times
         if (!isSuccess && introStart > 0 && introEnd > introStart) {
-            if (useSmartManifest) {
+            // Same coverage gate as the chapter path: Smart drops every
+            // byte between its header and the skip end, so an intro that
+            // starts past the header would take the cold open with it.
+            const smartOk = useSmartManifest && await smartManifestCoversIntro(streamUrl, introStart);
+            if (smartOk) {
                 const offset = await getByteOffset(streamUrl, introEnd);
                 if (offset > 0) {
                     console.log(`${logPrefix} ✂️ Splicing at byte ${offset}`);
@@ -418,6 +429,9 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
         }
 
         // Fallback or Simple Skip
+        // NOTE: no coverage gate needed here — this branch treats the skip
+        // as starting at 0, so the range Smart "drops" (header end → skip
+        // end) is entirely inside the skip region. Nothing pre-skip exists.
         if (!manifest) {
             const startTime = introEnd || introStart;
             if (startTime > 0) {

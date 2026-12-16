@@ -72,7 +72,7 @@ describe('HLS Proxy', () => {
             });
 
             const details = await hlsProxy.getStreamDetails('http://orig.mp4');
-            expect(details).toEqual({ finalUrl: 'http://final.mp4', contentLength: 123456, duration: null });
+            expect(details).toEqual({ finalUrl: 'http://final.mp4', contentLength: 123456, duration: null, faststart: null });
         });
 
         it('should gracefully handle 404s/network errors', async () => {
@@ -80,7 +80,7 @@ describe('HLS Proxy', () => {
 
             const details = await hlsProxy.getStreamDetails('http://orig.mp4');
 
-            expect(details).toEqual({ finalUrl: 'http://orig.mp4', contentLength: null, duration: null });
+            expect(details).toEqual({ finalUrl: 'http://orig.mp4', contentLength: null, duration: null, faststart: null });
         });
     });
 
