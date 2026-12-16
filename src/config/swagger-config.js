@@ -41,6 +41,12 @@ const options = {
                     in: 'cookie',
                     name: 'appSession',
                     description: 'Auth0 session cookie set by the web login. Used by the /api/keys console endpoints. Debrid-key authentication is NOT a header scheme: the unversioned /api endpoints take the debrid key as an `rdKey` field in the JSON request body (documented per-endpoint).'
+                },
+                AdminSession: {
+                    type: 'apiKey',
+                    in: 'cookie',
+                    name: 'ih_admin_session',
+                    description: 'Admin session cookie. Obtain it via POST /api/admin/login (the one endpoint that takes the ADMIN_PASSWORD); it is signed, httpOnly, SameSite=Lax and valid for 8 hours. Browsers send it automatically after login — Swagger UI cannot attach it for you, so use the admin panel at /admin.html for interactive admin calls.'
                 }
             },
             schemas: {
@@ -176,7 +182,7 @@ const options = {
             { name: 'Catalog', description: 'Browsing and searching the title catalog' },
             { name: 'User', description: 'User operations (debrid key in request body)' },
             { name: 'API Keys', description: 'API key console (session login required)' },
-            { name: 'Admin', description: 'Admin operations (admin password in request body)' }
+            { name: 'Admin', description: 'Admin operations (session cookie via POST /api/admin/login)' }
         ]
     },
     apis: [

@@ -41,6 +41,8 @@ const v1Routes = require('./src/routes/v1');
 const apiKeyRoutes = require('./src/routes/apiKeys');
 const hlsRoutes = require('./src/routes/hls');
 const addonRoutes = require('./src/routes/addon');
+const swaggerUi = require('swagger-ui-express');
+const swaggerSpec = require('./src/config/swagger-config');
 
 
 
@@ -77,6 +79,20 @@ const oidcStatus = {
         baseURL: config.baseURL
     }
 };
+
+// Arch plan item 5: the OIDC login-adjacent pages (/login, /callback,
+// /logout) are served by express-openid-connect itself and previously
+// had no local rate limit at all. A generous human-scale limit blunts
+// credential-stuffing loops without touching real sign-ins (Auth0
+// applies its own upstream limits as well).
+const oidcPageLimiter = rateLimit({
+    windowMs: SECURITY.RATE_LIMITS.OIDC_PAGES.WINDOW_MS,
+    max: SECURITY.RATE_LIMITS.OIDC_PAGES.MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many requests, please try again later." }
+});
+app.use(['/login', '/callback', '/logout'], oidcPageLimiter);
 
 // auth router attaches /login, /logout, and /callback routes to the baseURL
 if (config.clientID && config.issuerBaseURL) {
@@ -144,12 +160,33 @@ app.use(helmet({
     crossOriginEmbedderPolicy: false,
 }));
 app.use(hpp());
-app.use(cors({
+
+// Arch plan item 5: CORS split. The global policy stays permissive
+// ('*') because Stremio clients and third-party players load the
+// addon/manifest surface cross-origin by design. The admin API is the
+// opposite case: it is cookie-authenticated and only ever called
+// same-origin by docs/admin.html, so /api/admin/* reflects ONLY the
+// site's own public origin, with credentials — a foreign origin gets
+// no Access-Control-Allow-Origin at all and can neither read admin
+// responses nor ride a logged-in admin's browser.
+const publicCors = cors({
     origin: '*',
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     preflightContinue: false,
     optionsSuccessStatus: 204
-}));
+});
+const adminCors = cors({
+    origin: [PUBLIC_URL],
+    credentials: true,
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
+    preflightContinue: false,
+    optionsSuccessStatus: 204
+});
+app.use('/api/admin', adminCors);
+app.use((req, res, next) => {
+    if (req.path.startsWith('/api/admin')) return next();
+    return publicCors(req, res, next);
+});
 
 app.use(express.json({ limit: '1mb' }));
 
@@ -164,6 +201,16 @@ app.use('/api/', globalLimiter);
 
 
 
+// Arch plan item 5: stock Swagger UI at /api-docs (defaults, no
+// custom CSS or site chrome) replaces the old hand-wrapped
+// docs/api.html, which is deleted; the redirect keeps old links and
+// bookmarks working. Mounted before express.static so the redirect
+// wins even if a stray api.html ever reappears in docs/.
+app.get('/api.html', (req, res) => res.redirect(301, '/api-docs'));
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+    customSiteTitle: 'IntroHater API Docs'
+}));
+
 app.use(express.static(path.join(__dirname, 'docs')));
 
 
@@ -171,7 +218,17 @@ app.use(express.static(path.join(__dirname, 'docs')));
 
 
 app.use('/api/v1', v1Routes);
-app.use('/api/keys', apiKeyRoutes);
+
+// Arch plan item 5: defense-in-depth limit on the OIDC session-gated
+// API-key console (key creation is a credential-minting surface).
+const keysLimiter = rateLimit({
+    windowMs: SECURITY.RATE_LIMITS.KEYS.WINDOW_MS,
+    max: SECURITY.RATE_LIMITS.KEYS.MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many requests, please try again later." }
+});
+app.use('/api/keys', keysLimiter, apiKeyRoutes);
 
 // Auth diagnostics
 app.get('/api/auth/status', (req, res) => {
@@ -180,6 +237,40 @@ app.get('/api/auth/status', (req, res) => {
 
 app.use('/api', apiRoutes);
 
+
+// Arch plan item 5: the HLS/addon routers are mounted at '/', OUTSIDE
+// the /api/ global limiter, and manifest generation does per-request
+// ffprobe/upstream work — previously with no limit at all. This per-IP
+// limiter covers only the work-doing playback paths (HLS manifest
+// generation, /play, Stremio stream lists and addon manifests). It is
+// sized far above real viewing — a VOD session fetches a manifest per
+// rendition once, plus occasional reloads — while still capping
+// scripted abuse; see docs/RATE-LIMITS.md for the full reasoning.
+// Media bytes never transit this server (byte-range playlists point
+// at the debrid file directly), so there is no segment hot path to
+// exempt; the cheap /hls/interstitial/* and /sub/status routes are
+// deliberately not matched.
+const playbackLimiter = rateLimit({
+    windowMs: SECURITY.RATE_LIMITS.PLAYBACK.WINDOW_MS,
+    max: parseInt(process.env.PLAYBACK_RATE_LIMIT_MAX, 10) || SECURITY.RATE_LIMITS.PLAYBACK.MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many requests, please try again later." }
+});
+const PLAYBACK_PATHS = [
+    /^\/hls\/manifest\.m3u8$/,
+    /^\/[^/]+\/hls\/manifest\.m3u8$/,
+    /^\/play$/,
+    // Only the per-config addon manifest is matched: the bare
+    // /manifest.json is the site's PWA manifest, served as a static
+    // file before these routers ever see it (cheap, no limit needed).
+    /^\/[^/]+\/manifest\.json$/,
+    /^\/stream\//,
+    /^\/[^/]+\/stream\//
+];
+app.use((req, res, next) => {
+    return PLAYBACK_PATHS.some((re) => re.test(req.path)) ? playbackLimiter(req, res, next) : next();
+});
 
 app.use('/', hlsRoutes);
 

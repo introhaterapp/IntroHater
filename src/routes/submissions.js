@@ -9,6 +9,34 @@ const userService = require('../services/user-service');
 const { requireDebridAuth: requireRdAuth } = require('../middleware/debridAuth');
 const { generateUserToken, verifyUserToken } = require('../utils/auth');
 
+const rateLimit = require('express-rate-limit');
+const { SECURITY } = require('../config/constants');
+
+// Arch plan item 5: the SUBMIT / REPORT limits existed in
+// SECURITY.RATE_LIMITS but were never wired to a route — these
+// endpoints sat only under the global 5000/hr limit. They are now
+// enforced at the sizes the constants always described (both flows
+// are human-paced: a person submits or reports a segment a handful
+// of times per sitting). /generate-token mints the one-time
+// track/skip tokens, so it gets the SUBMIT size as well. /track/skip
+// deliberately keeps only the global limit: it fires once per real
+// skip during playback, and its one-time-token check is the actual
+// abuse control (decision D-1).
+const submitLimiter = rateLimit({
+    windowMs: SECURITY.RATE_LIMITS.SUBMIT.WINDOW_MS,
+    max: SECURITY.RATE_LIMITS.SUBMIT.MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many requests, please try again later.' }
+});
+const reportLimiter = rateLimit({
+    windowMs: SECURITY.RATE_LIMITS.REPORT.WINDOW_MS,
+    max: SECURITY.RATE_LIMITS.REPORT.MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many requests, please try again later.' }
+});
+
 
 /**
  * @swagger
@@ -51,7 +79,7 @@ const { generateUserToken, verifyUserToken } = require('../utils/auth');
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.post('/report', requireRdAuth, async (req, res) => {
+router.post('/report', reportLimiter, requireRdAuth, async (req, res) => {
     const { videoId, reason, segmentIndex } = req.body;
     if (!videoId) return res.status(400).json({ success: false, error: "Video ID required" });
 
@@ -143,7 +171,7 @@ router.post('/report', requireRdAuth, async (req, res) => {
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.post('/submit', requireRdAuth, async (req, res) => {
+router.post('/submit', submitLimiter, requireRdAuth, async (req, res) => {
     const { imdbID, season, episode, start, end, label, applyToSeries } = req.body;
     if (!imdbID || start === undefined || end === undefined) {
         return res.status(400).json({ success: false, error: "Something's missing — we need the show, a start time, and an end time." });
@@ -224,7 +252,7 @@ router.post('/submit', requireRdAuth, async (req, res) => {
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.post('/generate-token', async (req, res) => {
+router.post('/generate-token', submitLimiter, async (req, res) => {
     const { userId, rdKey } = req.body;
     const apiKey = req.headers['x-api-key'];
 

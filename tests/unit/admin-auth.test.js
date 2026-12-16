@@ -1,12 +1,15 @@
 const express = require('express');
 const request = require('supertest');
 
-// Regression tests for the moderation (admin panel) auth check.
-// The old inline check was `if (password !== ADMIN_PASS)`: when the
-// ADMIN_PASSWORD env var was not set, ADMIN_PASS was undefined and a
-// request body with NO password field also produced undefined — the two
-// compared equal and the request was authorized. Admin auth must fail
-// closed when the password is unconfigured.
+// Admin auth tests (arch plan item 5: session-based admin auth).
+//
+// History: the original suite pinned the fail-closed password check
+// (the pre-B-fix inline `password !== ADMIN_PASS` comparison passed
+// when both sides were undefined). Item 5 replaced body-password auth
+// with POST /api/admin/login -> signed httpOnly session cookie. The
+// fail-closed cases are kept (restated for the session model: no
+// cookie, no access — whatever the body says), and the old
+// "correct body password succeeds" case is now asserted REJECTED.
 
 jest.mock('../../src/services/skip-service', () => ({
     getPendingModeration: jest.fn().mockResolvedValue({ pending: [], reported: [] })
@@ -35,7 +38,13 @@ function buildApp() {
     return app;
 }
 
-describe('admin password check (moderation routes)', () => {
+function sessionCookieFrom(res) {
+    const cookies = res.headers['set-cookie'] || [];
+    const found = cookies.find((c) => c.startsWith('ih_admin_session='));
+    return found ? found.split(';')[0] : null;
+}
+
+describe('admin session auth (moderation routes)', () => {
     const ORIGINAL = process.env.ADMIN_PASSWORD;
 
     afterEach(() => {
@@ -43,14 +52,14 @@ describe('admin password check (moderation routes)', () => {
         else process.env.ADMIN_PASSWORD = ORIGINAL;
     });
 
-    it('fails closed when ADMIN_PASSWORD is not configured — empty body', async () => {
+    it('fails closed when ADMIN_PASSWORD is not configured — no cookie', async () => {
         delete process.env.ADMIN_PASSWORD;
         const app = buildApp();
         const res = await request(app).post('/api/admin/pending').send({});
         expect(res.statusCode).toBe(401);
     });
 
-    it('fails closed when ADMIN_PASSWORD is not configured — any password', async () => {
+    it('fails closed when ADMIN_PASSWORD is not configured — any body password', async () => {
         delete process.env.ADMIN_PASSWORD;
         const app = buildApp();
         const res = await request(app).post('/api/admin/pending').send({ password: 'guess' });
@@ -64,24 +73,114 @@ describe('admin password check (moderation routes)', () => {
         expect(res.statusCode).toBe(401);
     });
 
-    it('rejects a wrong password when configured', async () => {
-        process.env.ADMIN_PASSWORD = 's3cret-admin';
+    it('login fails closed when ADMIN_PASSWORD is not configured', async () => {
+        delete process.env.ADMIN_PASSWORD;
         const app = buildApp();
-        const res = await request(app).post('/api/admin/pending').send({ password: 'wrong' });
+        const res = await request(app).post('/api/admin/login').send({ password: 'anything' });
         expect(res.statusCode).toBe(401);
+        expect(sessionCookieFrom(res)).toBeNull();
     });
 
-    it('rejects an empty-string password when configured', async () => {
-        process.env.ADMIN_PASSWORD = 's3cret-admin';
-        const app = buildApp();
-        const res = await request(app).post('/api/admin/pending').send({ password: '' });
-        expect(res.statusCode).toBe(401);
-    });
-
-    it('accepts the correct password when configured', async () => {
+    it('rejects the old body-password call even with the CORRECT password', async () => {
         process.env.ADMIN_PASSWORD = 's3cret-admin';
         const app = buildApp();
         const res = await request(app).post('/api/admin/pending').send({ password: 's3cret-admin' });
+        expect(res.statusCode).toBe(401);
+    });
+
+    it('login rejects a wrong password and sets no cookie', async () => {
+        process.env.ADMIN_PASSWORD = 's3cret-admin';
+        const app = buildApp();
+        const res = await request(app).post('/api/admin/login').send({ password: 'wrong' });
+        expect(res.statusCode).toBe(401);
+        expect(sessionCookieFrom(res)).toBeNull();
+    });
+
+    it('login with the correct password sets a signed httpOnly session cookie', async () => {
+        process.env.ADMIN_PASSWORD = 's3cret-admin';
+        const app = buildApp();
+        const res = await request(app).post('/api/admin/login').send({ password: 's3cret-admin' });
         expect(res.statusCode).toBe(200);
+        const raw = (res.headers['set-cookie'] || []).find((c) => c.startsWith('ih_admin_session='));
+        expect(raw).toBeTruthy();
+        expect(raw).toMatch(/HttpOnly/i);
+        expect(raw).toMatch(/SameSite=Lax/i);
+        // Token shape: base64url payload + '.' + base64url signature
+        const value = raw.split(';')[0].slice('ih_admin_session='.length);
+        expect(value.split('.')).toHaveLength(2);
+    });
+
+    it('session cookie unlocks the admin routes', async () => {
+        process.env.ADMIN_PASSWORD = 's3cret-admin';
+        const app = buildApp();
+        const login = await request(app).post('/api/admin/login').send({ password: 's3cret-admin' });
+        const cookie = sessionCookieFrom(login);
+        expect(cookie).toBeTruthy();
+
+        const pending = await request(app).post('/api/admin/pending').set('Cookie', cookie).send({});
+        expect(pending.statusCode).toBe(200);
+        expect(pending.body).toEqual({ pending: [], reported: [] });
+
+        const indexer = await request(app).post('/api/admin/indexer/status').set('Cookie', cookie).send({});
+        expect(indexer.statusCode).toBe(200);
+    });
+
+    it('a tampered session cookie is rejected', async () => {
+        process.env.ADMIN_PASSWORD = 's3cret-admin';
+        const app = buildApp();
+        const login = await request(app).post('/api/admin/login').send({ password: 's3cret-admin' });
+        const cookie = sessionCookieFrom(login);
+        const tampered = cookie.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'));
+        const res = await request(app).post('/api/admin/pending').set('Cookie', tampered).send({});
+        expect(res.statusCode).toBe(401);
+    });
+
+    it('an expired session cookie is rejected', async () => {
+        process.env.ADMIN_PASSWORD = 's3cret-admin';
+        const app = buildApp();
+        const { createAdminSessionToken, COOKIE_NAME } = require('../../src/middleware/adminAuth');
+        const expired = createAdminSessionToken(Date.now() - 9 * 60 * 60 * 1000);
+        const res = await request(app)
+            .post('/api/admin/pending')
+            .set('Cookie', `${COOKIE_NAME}=${expired}`)
+            .send({});
+        expect(res.statusCode).toBe(401);
+    });
+
+    it('/api/admin/session reports authentication state', async () => {
+        process.env.ADMIN_PASSWORD = 's3cret-admin';
+        const app = buildApp();
+
+        const anon = await request(app).get('/api/admin/session');
+        expect(anon.statusCode).toBe(200);
+        expect(anon.body).toEqual({ authenticated: false });
+
+        const login = await request(app).post('/api/admin/login').send({ password: 's3cret-admin' });
+        const cookie = sessionCookieFrom(login);
+        const authed = await request(app).get('/api/admin/session').set('Cookie', cookie);
+        expect(authed.body).toEqual({ authenticated: true });
+    });
+
+    it('logout clears the session cookie', async () => {
+        process.env.ADMIN_PASSWORD = 's3cret-admin';
+        const app = buildApp();
+        const login = await request(app).post('/api/admin/login').send({ password: 's3cret-admin' });
+        const cookie = sessionCookieFrom(login);
+        const res = await request(app).post('/api/admin/logout').set('Cookie', cookie);
+        expect(res.statusCode).toBe(200);
+        const cleared = (res.headers['set-cookie'] || []).find((c) => c.startsWith('ih_admin_session='));
+        expect(cleared).toBeTruthy();
+        expect(cleared).toMatch(/Max-Age=0/i);
+    });
+
+    it('login is rate limited — 5 attempts per window, then 429', async () => {
+        process.env.ADMIN_PASSWORD = 's3cret-admin';
+        const app = buildApp();
+        for (let i = 0; i < 5; i++) {
+            const res = await request(app).post('/api/admin/login').send({ password: 'wrong' });
+            expect(res.statusCode).toBe(401);
+        }
+        const sixth = await request(app).post('/api/admin/login').send({ password: 'wrong' });
+        expect(sixth.statusCode).toBe(429);
     });
 });

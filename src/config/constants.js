@@ -24,6 +24,35 @@ const SECURITY = {
         VOTING: {
             WINDOW_MS: 60 * 60 * 1000,
             MAX_REQUESTS: 5
+        },
+        // Arch plan item 5: dedicated brute-force limit for
+        // POST /api/admin/login (env-tunable via ADMIN_LOGIN_MAX /
+        // ADMIN_LOGIN_WINDOW_MS). Deliberately far stricter than the
+        // global limiter — a human admin logs in a handful of times a
+        // day; anything beyond this is a guessing attack.
+        ADMIN_LOGIN: {
+            WINDOW_MS: 15 * 60 * 1000,
+            MAX_REQUESTS: 5
+        },
+        // Arch plan item 5: per-IP limit for the playback-facing
+        // routes mounted at '/' (HLS manifest generation, /play,
+        // Stremio stream/manifest) which previously sat outside every
+        // limiter. Sized generously — see docs/RATE-LIMITS.md.
+        PLAYBACK: {
+            WINDOW_MS: 15 * 60 * 1000,
+            MAX_REQUESTS: 600
+        },
+        // Arch plan item 5: defense-in-depth limit for the OIDC
+        // session-gated /api/keys console routes.
+        KEYS: {
+            WINDOW_MS: 15 * 60 * 1000,
+            MAX_REQUESTS: 120
+        },
+        // Arch plan item 5: limit for the OIDC login-adjacent pages
+        // (/login, /callback, /logout) served by express-openid-connect.
+        OIDC_PAGES: {
+            WINDOW_MS: 15 * 60 * 1000,
+            MAX_REQUESTS: 60
         }
     },
     SHUTDOWN: {

@@ -34,6 +34,7 @@
 		"prom-client": "^15.1.0",
 		"stremio-addon-sdk": "^1.6.10",
 		"swagger-jsdoc": "^6.2.8",
+		"swagger-ui-express": "^5.0.1",
 		"uuid": "^11.1.0",
 		"ws": "^8.18.3",
 		"xss": "^1.0.14"
