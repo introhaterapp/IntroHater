@@ -32,6 +32,58 @@ const validateConfigLimiter = rateLimit({
     message: { error: 'Too many requests, please try again later.' }
 });
 
+const net = require('net');
+
+// Hosts that only exist inside the user's own network. The hosted addon
+// fetches the scraper manifest from our server, so these addresses can
+// never be reached from here (issue #19). Detected so the user gets the
+// real reason instead of a generic failure.
+function isPrivateOrLoopbackHost(hostname) {
+    if (!hostname) return false;
+    const host = String(hostname).toLowerCase();
+    if (host === 'localhost' || host.endsWith('.local')) return true;
+    if (!net.isIP(host)) return false;
+    if (host.startsWith('10.') || host.startsWith('192.168.') ||
+        host.startsWith('127.') || host.startsWith('169.254.')) return true;
+    const m172 = host.match(/^172\.(\d{1,3})\./);
+    if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
+    if (host === '::1' || host.startsWith('fc') || host.startsWith('fd') ||
+        host.startsWith('fe80')) return true;
+    return false;
+}
+
+const TLS_ERROR_CODES = new Set([
+    'DEPTH_ZERO_SELF_SIGNED_CERT',
+    'SELF_SIGNED_CERT_IN_CHAIN',
+    'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+    'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+    'ERR_TLS_CERT_ALTNAME_INVALID',
+    'CERT_HAS_EXPIRED'
+]);
+
+// Turn a failed manifest fetch into a specific, plain-language reason.
+// Before this, every failure class (unreachable host, home-network
+// address, self-signed certificate, HTTP error) collapsed into one
+// generic message and the user had no way to tell what was wrong.
+function scraperFetchErrorMessage(err, rawUrl) {
+    let hostname = '';
+    try {
+        hostname = new URL(rawUrl).hostname;
+    } catch {
+        hostname = '';
+    }
+    if (isPrivateOrLoopbackHost(hostname)) {
+        return "That link uses an address inside your home network. Our server can't reach addresses inside your network, so it can't open that AIOstreams link or fetch streams from it. AIOstreams needs a link our server can open from the internet — a public address or a tunnel to your home server works.";
+    }
+    if (err && (TLS_ERROR_CODES.has(err.code) || /self[- ]signed|certificate/i.test(err.message || ''))) {
+        return "That link uses a security certificate our server couldn't verify. That is common with self-signed certificates on home servers. AIOstreams needs a link with a regular, verifiable certificate — a tunnel service can provide one.";
+    }
+    if (err && err.response && err.response.status) {
+        return `That link answered, but with an error (${err.response.status}) instead of the manifest. Open the full link in a browser — it should show plain JSON text — then try again.`;
+    }
+    return "We couldn't open that link. Check you copied the whole AIOstreams link (it ends with /manifest.json), then try again.";
+}
+
 
 
 
@@ -164,11 +216,21 @@ router.post('/validate-config', validateConfigLimiter, async (req, res) => {
             if (!url.startsWith('http')) {
                 checks.scraper = { ok: false, message: "That link doesn't look right — it should start with https:// and end with /manifest.json. Copy it again from AIOstreams." };
             } else {
+                // Strip trailing slashes first: a pasted ".../manifest.json/"
+                // used to become ".../manifest.json/manifest.json" and 404.
+                url = url.replace(/\/+$/, '');
                 if (!url.endsWith('/manifest.json')) {
-                    url = url.replace(/\/$/, '') + '/manifest.json';
+                    url = url + '/manifest.json';
                 }
                 const response = await axios.get(url, { timeout: 8000 });
-                const manifest = response.data;
+                let manifest = response.data;
+                if (typeof manifest === 'string') {
+                    try {
+                        manifest = JSON.parse(manifest);
+                    } catch {
+                        manifest = null;
+                    }
+                }
                 if (manifest && (manifest.id || manifest.name)) {
                     if (/torbox/i.test(manifest.name || '') || /torbox/i.test(manifest.id || '')) {
                         addTorboxTranscodeWarning();
@@ -184,10 +246,10 @@ router.post('/validate-config', validateConfigLimiter, async (req, res) => {
                     };
                 }
             }
-        } catch {
+        } catch (err) {
             checks.scraper = {
                 ok: false,
-                message: "We couldn't open that link. Check you copied the whole AIOstreams link (it ends with /manifest.json), then try again."
+                message: scraperFetchErrorMessage(err, scraperUrl)
             };
         }
     }

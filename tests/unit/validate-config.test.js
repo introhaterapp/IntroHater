@@ -220,6 +220,96 @@ describe('POST /api/validate-config', () => {
         );
     });
 
+    it('normalizes a pasted trailing slash instead of doubling /manifest.json (issue #19)', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+        axios.get.mockResolvedValue({
+            data: { id: 'org.aiostreams', name: 'AIOStreams' }
+        });
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'realdebrid',
+                debridKey: 'test-key',
+                scraperUrl: 'http://192.168.1.50:3000/stremio/manifest.json/'
+            });
+
+        expect(res.body.checks.scraper.ok).toBe(true);
+        expect(axios.get).toHaveBeenCalledWith(
+            'http://192.168.1.50:3000/stremio/manifest.json',
+            expect.objectContaining({ timeout: 8000 })
+        );
+    });
+
+    it('explains the real reason when the link points inside the home network (issue #19)', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+        axios.get.mockRejectedValue(new Error('connect ECONNREFUSED 192.168.1.50:3000'));
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'realdebrid',
+                debridKey: 'test-key',
+                scraperUrl: 'http://192.168.1.50:3000/stremio/manifest.json'
+            });
+
+        expect(res.body.checks.scraper.ok).toBe(false);
+        expect(res.body.checks.scraper.message).toContain('inside your home network');
+    });
+
+    it('explains self-signed certificate failures in plain language (issue #19)', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+        const tlsErr = new Error('self-signed certificate');
+        tlsErr.code = 'DEPTH_ZERO_SELF_SIGNED_CERT';
+        axios.get.mockRejectedValue(tlsErr);
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'realdebrid',
+                debridKey: 'test-key',
+                scraperUrl: 'https://nas.example.com:8443/stremio/manifest.json'
+            });
+
+        expect(res.body.checks.scraper.ok).toBe(false);
+        expect(res.body.checks.scraper.message).toContain('certificate');
+    });
+
+    it('names the HTTP status when the link answers with an error (issue #19)', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+        const httpErr = new Error('Request failed with status code 404');
+        httpErr.response = { status: 404 };
+        axios.get.mockRejectedValue(httpErr);
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'realdebrid',
+                debridKey: 'test-key',
+                scraperUrl: 'https://example.com/wrong/manifest.json'
+            });
+
+        expect(res.body.checks.scraper.ok).toBe(false);
+        expect(res.body.checks.scraper.message).toContain('404');
+    });
+
+    it('accepts a manifest that arrives as a JSON string body (issue #19)', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+        axios.get.mockResolvedValue({
+            data: JSON.stringify({ id: 'org.aiostreams', name: 'AIOStreams' })
+        });
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'realdebrid',
+                debridKey: 'test-key',
+                scraperUrl: 'https://aiostreams.example.com/manifest.json'
+            });
+
+        expect(res.body.checks.scraper.ok).toBe(true);
+    });
+
     it('warns about TorBox transcoded playback when the provider is torbox', async () => {
         verifyDebridKey.mockResolvedValue(true);
         axios.get.mockResolvedValue({
