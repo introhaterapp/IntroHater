@@ -3,21 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Configure IntroHater</title>
+    <title>Install IntroHater — Step by Step</title>
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap"
-        rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=10">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css?v=11">
     <script src="js/toast.js" defer></script>
     <script src="js/main.js" defer></script>
 </head>
 <body>
     <header>
         <div class="container">
-            <a href="/" class="logo text-gradient">
+            <a href="/" class="logo">
                 <img src="icon.svg" alt="IntroHater logo">
                 IntroHater
             </a>
@@ -33,7 +31,7 @@
                     <li><a href="leaderboard.html">Leaderboard</a></li>
                     <li><a href="contribute.html">Contribute</a></li>
                     <li><a href="profile.html">Profile</a></li>
-                    <li><a href="api.html">Docs</a></li>
+                    <li><a href="api.html">API Docs</a></li>
                     <li><a href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer">GitHub</a></li>
                 </ul>
             </nav>
@@ -45,144 +43,253 @@
     <main>
         <section class="section">
             <div class="container max-w-600">
-                <div class="page-hero text-center">
-                    <h1 class="page-hero-title text-gradient">Configure Addon</h1>
-                    <p class="page-hero-subtitle">
-                        IntroHater adds intro skip on top of your existing Stremio setup.
+                <div class="section-head-left">
+                    <p class="eyebrow">Install</p>
+                    <h1 class="page-hero-title" style="font-size: 2.4rem;">Install IntroHater</h1>
+                    <p>
+                        Five short steps, top to bottom. Most people finish in about five minutes,
+                        and you only do this once. IntroHater adds intro skip on top of the Stremio
+                        setup you already have — it is not a streaming service and finds no videos
+                        by itself.
                     </p>
-                    <p class="page-hero-note">
-                        You need Stremio, a debrid account, and AIOstreams configured before this page.
-                    </p>
-                    <button type="button" id="openGuideBtn" class="btn btn-guide mt-16">
-                        📖 Setup Guide
-                    </button>
                 </div>
-                <div class="glass-panel p-40">
-                    <form id="config-form">
-                        <div class="callout callout-info mb-16">
-                            <strong>Prerequisites:</strong>
-                            Stremio installed · Debrid account ·
-                            <a href="https://aiostreams.elfhosted.com/stremio/configure" target="_blank" class="text-link">AIOstreams configured</a>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" for="provider">Primary Debrid Provider</label>
-                            <select id="provider" class="form-input mb-16">
-                                <option value="realdebrid">Real-Debrid</option>
-                                <option value="torbox">TorBox</option>
-                                <option value="premiumize">Premiumize</option>
-                                <option value="alldebrid">AllDebrid</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" for="debridKey">API Key</label>
-                            <div class="flex gap-10 mb-8">
-                                <input type="text" id="debridKey" class="form-input" placeholder="Paste your key here"
-                                    required>
-                                <a id="getKeyLink" href="https://real-debrid.com/apitoken" target="_blank"
-                                    class="btn btn-secondary nowrap">
-                                    Get Key ↗
-                                </a>
-                            </div>
-                            <div class="flex gap-10 mt-10">
-                                <a href="profile.html" class="btn btn-secondary flex-1 justify-center">View My
-                                    Profile</a>
-                                <button type="button" id="logoutBtn"
-                                    class="btn btn-danger-outline d-none flex-1">Logout</button>
-                            </div>
-                        </div>
-                        <!-- Secondary Providers Section -->
-                        <div id="secondary-providers-container" class="mt-20"></div>
-                        <button type="button" id="addSecondaryBtn" class="btn btn-secondary btn-dashed w-full justify-center mt-16">
-                            ➕ Add Secondary Provider
-                        </button>
-                        <p class="text-sm mt-8 text-center text-dim">
-                            Use this if your AIOstreams is configured with multiple debrid services (e.g., TorBox +
-                            Real-Debrid)
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Before you start</h2>
+                    <p class="hint-line" style="margin-bottom: 16px;">
+                        You need all three of these. Missing one? Get it first — setup will not
+                        work without them, and step 3 checks them for you before anything is installed.
+                    </p>
+                    <div class="flex-stack">
+                        <p><strong>1. Stremio</strong> — the free app you watch in.
+                            <a href="https://www.stremio.com/downloads" target="_blank" rel="noopener noreferrer" class="text-link">Download it here</a> if you don't have it.</p>
+                        <p><strong>2. A debrid account</strong> — the subscription service that fetches
+                            your streams in Stremio (Real-Debrid, TorBox, Premiumize, or AllDebrid).
+                            It gives you a personal <strong>API key</strong>: a long code from your
+                            account page on that service. You'll paste it in step 3.
+                            No account yet? <a href="https://real-debrid.com" target="_blank" rel="noopener noreferrer" class="text-link">Real-Debrid</a> is the most common choice.</p>
+                        <p><strong>3. AIOstreams</strong> — a free add-on that finds streams for your
+                            debrid account. You set it up in step 1, right below.</p>
+                    </div>
+                    <table class="compat-table">
+                        <thead>
+                            <tr><th>Where you watch</th><th>Result</th><th>What to know</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Computer / web / Android phone</td>
+                                <td class="compat-yes">Full auto-skip</td>
+                                <td>Pick the stream marked 🎯 Skip.</td>
+                            </tr>
+                            <tr>
+                                <td>Android TV / Fire Stick</td>
+                                <td class="compat-partial">Skip, one exception</td>
+                                <td>For MKV files, pick the 📺 Direct stream — it plays normally, without the skip.</td>
+                            </tr>
+                            <tr>
+                                <td>TorBox web conversions</td>
+                                <td class="compat-partial">Plays, no skip</td>
+                                <td>Videos TorBox converts for web playback can't be cut. Direct files skip normally.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="step-block">
+                    <div class="step-num-lg">1</div>
+                    <div class="step-body">
+                        <h3>Set up AIOstreams</h3>
+                        <p>
+                            AIOstreams is the add-on that finds your streams. Open its setup page,
+                            connect your debrid account, choose <strong>Comet</strong> when it asks
+                            which stream finder to use, and install it to Stremio.
                         </p>
-                        <details class="form-section mb-16">
-                            <summary>What is AIOstreams? (read this if you're stuck)</summary>
-                            <div class="form-section-body">
-                                <p>
-                                    <strong>AIOstreams</strong> is a separate Stremio addon that finds torrent streams through your debrid service.
-                                    IntroHater does <em>not</em> search for torrents itself — it reuses the streams AIOstreams already finds, then adds intro/credits skip on top.
-                                </p>
-                                <p>
-                                    <strong>What to do:</strong> Open <a href="https://aiostreams.elfhosted.com/stremio/configure" target="_blank" class="text-link">AIOstreams</a>,
-                                    connect your debrid account, pick a scraper (Comet recommended), install it to Stremio, then copy the manifest URL it gives you and paste it below.
-                                </p>
-                            </div>
-                        </details>
-                        <div class="form-group mb-16 mt-24">
-                            <label class="form-label" for="externalScraper">Stream Source — AIOstreams URL (Required)</label>
-                            <input type="text" id="externalScraper" class="form-input"
-                                placeholder="https://aiostreams.../manifest.json" required>
-                            <div class="form-hint mt-8">
-                                <strong>Step 1:</strong> Configure <a
-                                    href="https://aiostreams.elfhosted.com/stremio/configure" target="_blank"
-                                    class="text-link">AIOstreams</a> with your debrid + scraper (Comet recommended).<br>
-                                <strong>Step 2:</strong> Copy the AIOstreams manifest URL and paste it above.<br>
-                                <div class="callout callout-blue mt-10">
-                                    <strong>Multi-Provider:</strong> If AIOstreams uses multiple debrid
-                                    services, add each provider above. IntroHater picks the right key per stream.
-                                </div>
-                            </div>
-                        </div>
-                        <details id="advancedSection" class="form-section mb-16">
-                            <summary>Advanced — self-hosted AIOStreams / StremThru proxy</summary>
-                            <div class="form-section-body">
-                                <p>
-                                    Only needed if you self-host AIOStreams and route streams through StremThru or a similar proxy.
-                                </p>
-                                <div class="form-group mb-16">
-                                    <label class="form-label" for="proxyUrl">Proxy URL</label>
-                                    <input type="text" id="proxyUrl" class="form-input"
-                                        placeholder="https://your-stremthru.example.com">
+                        <p>
+                            <a href="https://aiostreams.elfhosted.com/stremio/configure" target="_blank" rel="noopener noreferrer" class="btn btn-secondary mt-10">Open AIOstreams setup</a>
+                        </p>
+                        <img class="step-shot" src="CopyAioStreamsURL.png" alt="Copying the AIOstreams manifest link">
+                        <p class="step-done">✓ Done when: AIOstreams gives you a link that ends in /manifest.json. Keep it handy for step 3.</p>
+                    </div>
+                </div>
+
+                <div class="step-block">
+                    <div class="step-num-lg">2</div>
+                    <div class="step-body">
+                        <h3>Find your debrid API key</h3>
+                        <p>
+                            Your API key is a long code on your debrid service's account page — it is
+                            how that service knows the streams are yours. In step 3, pick your service
+                            and use the <strong>Get Key</strong> button: it opens the exact page where
+                            your key is shown. Copy the whole key.
+                        </p>
+                        <p>
+                            Your key is stored only in this browser and in your Stremio config.
+                            IntroHater never sees your debrid password.
+                        </p>
+                        <p class="step-done">✓ Done when: you can copy your key from your provider's account page.</p>
+                    </div>
+                </div>
+
+                <div class="step-block">
+                    <div class="step-num-lg">3</div>
+                    <div class="step-body">
+                        <h3>Fill in two boxes — we check them for you</h3>
+                        <p>
+                            Paste your key and your AIOstreams link. When you press the button we test
+                            both, and tell you in plain words if something is wrong and how to fix it.
+                            Nothing is installed until both check out.
+                        </p>
+                        <div class="glass-panel p-40 mt-16">
+                            <form id="config-form">
+                                <div class="form-group">
+                                    <label class="form-label" for="provider">Step 3a — Your debrid service</label>
+                                    <select id="provider" class="form-input mb-16">
+                                        <option value="realdebrid">Real-Debrid</option>
+                                        <option value="torbox">TorBox</option>
+                                        <option value="premiumize">Premiumize</option>
+                                        <option value="alldebrid">AllDebrid</option>
+                                    </select>
                                 </div>
                                 <div class="form-group">
-                                    <label class="form-label" for="proxyPassword">Proxy Password (if required)</label>
-                                    <input type="password" id="proxyPassword" class="form-input" placeholder="Optional">
+                                    <label class="form-label" for="debridKey">Your API key</label>
+                                    <div class="flex gap-10 mb-8">
+                                        <input type="text" id="debridKey" class="form-input" placeholder="Paste your key here"
+                                            required>
+                                        <a id="getKeyLink" href="https://real-debrid.com/apitoken" target="_blank"
+                                            class="btn btn-secondary nowrap">
+                                            Get Key ↗
+                                        </a>
+                                    </div>
+                                    <p id="key-error" class="field-error d-none"></p>
+                                    <p class="hint-line">The long code from your provider's account page. The Get Key button opens the right page for the service you picked.</p>
                                 </div>
-                            </div>
-                        </details>
-                        <div id="validation-checklist" class="d-none validation-checklist"></div>
-                        <div class="mt-20">
-                            <button type="submit" id="generateBtn" class="btn btn-primary w-full justify-center">
-                                Validate &amp; Generate Install Link
-                            </button>
+                                <div id="torbox-note" class="callout callout-warning mb-16 d-none">
+                                    <strong>Using TorBox?</strong> Videos TorBox converts for web playback
+                                    will play fine, but without auto-skip — those converted files can't be
+                                    cut. Videos TorBox serves as direct files skip normally. Nothing is
+                                    broken; it's a limit of the converted files.
+                                </div>
+                                <div class="form-group mb-16 mt-24">
+                                    <label class="form-label" for="externalScraper">Step 3b — Your AIOstreams link</label>
+                                    <input type="text" id="externalScraper" class="form-input"
+                                        placeholder="https://aiostreams.../manifest.json" required>
+                                    <p id="scraper-error" class="field-error d-none"></p>
+                                    <p class="hint-line">
+                                        The link from step 1 — it ends with <strong>/manifest.json</strong>.
+                                        Pasted the stremio:// install link instead? That works too; we'll sort it out.
+                                    </p>
+                                </div>
+                                <details class="form-section mb-16">
+                                    <summary>My AIOstreams uses more than one debrid service</summary>
+                                    <div class="form-section-body">
+                                        <p>
+                                            Only needed if AIOstreams is set up with several debrid services
+                                            (for example TorBox <em>and</em> Real-Debrid). Add each extra
+                                            service here so IntroHater can pick the right key for each stream.
+                                            Most people skip this.
+                                        </p>
+                                        <div id="secondary-providers-container" class="mt-20"></div>
+                                        <button type="button" id="addSecondaryBtn" class="btn btn-secondary btn-dashed w-full justify-center mt-16">
+                                            ➕ Add another service
+                                        </button>
+                                    </div>
+                                </details>
+                                <details id="advancedSection" class="form-section mb-16">
+                                    <summary>Advanced — self-hosted AIOstreams / StremThru proxy</summary>
+                                    <div class="form-section-body">
+                                        <p>
+                                            Only needed if you host AIOstreams yourself and route streams
+                                            through StremThru or a similar proxy. Most people skip this.
+                                        </p>
+                                        <div class="form-group mb-16">
+                                            <label class="form-label" for="proxyUrl">Proxy URL</label>
+                                            <input type="text" id="proxyUrl" class="form-input"
+                                                placeholder="https://your-stremthru.example.com">
+                                        </div>
+                                        <div class="form-group">
+                                            <label class="form-label" for="proxyPassword">Proxy Password (if required)</label>
+                                            <input type="password" id="proxyPassword" class="form-input" placeholder="Optional">
+                                        </div>
+                                    </div>
+                                </details>
+                                <div id="validation-checklist" class="d-none validation-checklist"></div>
+                                <div class="mt-20">
+                                    <button type="submit" id="generateBtn" class="btn btn-primary w-full justify-center">
+                                        Check my details &amp; make my install link
+                                    </button>
+                                </div>
+                                <div class="flex gap-10 mt-16">
+                                    <a href="profile.html" class="btn btn-secondary flex-1 justify-center">View My
+                                        Profile</a>
+                                    <button type="button" id="logoutBtn"
+                                        class="btn btn-danger-outline d-none flex-1">Forget my saved details</button>
+                                </div>
+                            </form>
                         </div>
-                    </form>
-                    <div id="result-section" class="d-none mt-30 pt-30 border-top">
-                        <div class="form-group">
-                            <label class="form-label">Your Install Link</label>
-                            <div class="flex gap-10">
-                                <input type="text" id="installLink" class="form-input" readonly>
-                                <button id="copyBtn" class="btn btn-secondary">Copy</button>
-                            </div>
-                        </div>
-                        <div class="flex gap-16 mt-20">
-                            <a id="installBtn" href="#" class="btn btn-primary flex-1 justify-center">
-                                Install on Stremio
-                            </a>
-                        </div>
-                        <div class="callout callout-warning mt-16">
-                            <strong>Android TV / Fire Stick:</strong> For MKV torrents, pick the
-                            <strong>Direct</strong> stream for playback. Use <strong>Skip</strong> on desktop for auto-skip.
-                        </div>
-                        <p class="text-sm text-center mt-16 form-hint">
-                            <strong>Install failed?</strong> Copy the link above and paste it into the Stremio search bar
-                            (especially on TV and web).<br>
-                            <span class="text-dim">Previously installed? Regenerate
-                                your link — old install URLs may have broken scraper encoding.</span>
-                        </p>
-                    </div>
-                    <div class="mt-24 pt-24 text-center border-top">
-                        <p class="footer-links">
-                            Want to contribute or check history?
-                            <br>
-                            Go to the <a href="contribute.html" class="text-link">Community Portal</a>.
-                        </p>
+                        <p class="step-done">✓ Done when: both checks below the button show a green tick.</p>
                     </div>
                 </div>
+
+                <div class="step-block">
+                    <div class="step-num-lg">4</div>
+                    <div class="step-body">
+                        <h3>Add it to Stremio</h3>
+                        <p>
+                            Once step 3 checks out, your personal install link appears here. Press
+                            <strong>Install on Stremio</strong> and Stremio opens and adds IntroHater.
+                        </p>
+                        <div id="result-section" class="d-none mt-16">
+                            <div class="form-group">
+                                <label class="form-label">Your install link</label>
+                                <div class="flex gap-10">
+                                    <input type="text" id="installLink" class="form-input" readonly>
+                                    <button id="copyBtn" class="btn btn-secondary">Copy</button>
+                                </div>
+                            </div>
+                            <div class="flex gap-16 mt-20">
+                                <a id="installBtn" href="#" class="btn btn-primary flex-1 justify-center">
+                                    Install on Stremio
+                                </a>
+                            </div>
+                            <p class="hint-line mt-16">
+                                <strong>The button didn't open Stremio?</strong> Copy the link above and
+                                paste it into Stremio's search bar instead — that works on TV and web too.
+                            </p>
+                            <p class="hint-line">
+                                Already installed before? Install again with this new link — old links
+                                can carry an out-of-date stream setup.
+                            </p>
+                        </div>
+                        <img class="step-shot" src="InstallIntroHAterTOStremio.png" alt="Installing IntroHater to Stremio">
+                        <p class="step-done">✓ Done when: IntroHater shows in Stremio under Add-ons.</p>
+                    </div>
+                </div>
+
+                <div class="step-block">
+                    <div class="step-num-lg">5</div>
+                    <div class="step-body">
+                        <h3>Watch something</h3>
+                        <p>
+                            Open any show or movie in Stremio. In the stream list you'll see IntroHater
+                            streams next to the normal ones.
+                        </p>
+                        <img class="step-shot" src="OpenAStreamAndSeeIntroHaterListed.png" alt="IntroHater listed among the streams for a show">
+                        <p>
+                            On a computer or phone, pick the stream marked <strong>🎯 Skip</strong> —
+                            the intro is cut out before playback starts.
+                        </p>
+                        <img class="step-shot" src="selectstream-targetmeansskipenabled.png" alt="Selecting the stream with the target icon for auto-skip">
+                        <div class="callout callout-warning mt-16">
+                            <strong>Watching on Android TV or a Fire Stick?</strong> Pick the
+                            <strong>🎯 Skip</strong> stream as usual — except for MKV files, where you
+                            should pick <strong>📺 Direct</strong> instead. Direct plays the video
+                            normally, just without the skip. (MKV files on TV can't be cut; that's
+                            a file limit, not a fault.)
+                        </div>
+                        <p class="step-done">✓ You're set up. Intros now cut themselves out.</p>
+                    </div>
+                </div>
+
                 <div class="mt-24 pt-24 text-center border-top">
                     <p class="footer-links">
                         <a href="profile.html" class="text-link">My Profile</a> ·
@@ -190,7 +297,7 @@
                         <a href="leaderboard.html" class="text-link">Leaderboard</a>
                     </p>
                     <p class="footer-links-dim">
-                        Supports Real-Debrid, TorBox, Premiumize, and AllDebrid.
+                        Works with Real-Debrid, TorBox, Premiumize, and AllDebrid.
                     </p>
                 </div>
             </div>
@@ -217,7 +324,7 @@
                         .join('');
                     entry.innerHTML = `
                         <div class="flex gap-10 items-center mb-8">
-                            <span class="secondary-provider-label">Secondary Provider</span>
+                            <span class="secondary-provider-label">Extra Provider</span>
                             <button type="button" class="remove-secondary-btn" title="Remove">&times;</button>
                         </div>
                         <div class="flex gap-10 mb-8">
@@ -233,12 +340,14 @@
                     entry.querySelector('.secondary-provider-select').onchange = function () {
                         const keyUrl = DEBRID_PROVIDERS[this.value]?.keyUrl || '#';
                         entry.querySelector('.secondary-get-key').href = keyUrl;
+                        updateTorboxNote();
                     };
                     // Event: remove entry
                     entry.querySelector('.remove-secondary-btn').onclick = function () {
                         entry.remove();
                         secondaryCount--;
                         updateAddButton();
+                        updateTorboxNote();
                     };
                     updateAddButton();
                 }
@@ -267,11 +376,20 @@
                     });
                     return providers;
                 }
+                // TorBox heads-up: show it as soon as TorBox is picked anywhere,
+                // not after a failed playback (in-flow warning, not a footnote).
+                function updateTorboxNote() {
+                    const note = document.getElementById('torbox-note');
+                    if (!note) return;
+                    const usesTorbox = getUsedProviders().includes('torbox');
+                    note.classList.toggle('d-none', !usesTorbox);
+                }
                 // Update Get Key link when primary provider changes
                 document.getElementById('provider').onchange = function () {
                     const provider = this.value;
                     const keyUrl = DEBRID_PROVIDERS[provider]?.keyUrl || DEBRID_PROVIDERS.realdebrid.keyUrl;
                     document.getElementById('getKeyLink').href = keyUrl;
+                    updateTorboxNote();
                 };
                 // Add secondary button
                 addBtn.onclick = () => createSecondaryEntry();
@@ -286,11 +404,12 @@
                     container.innerHTML = '';
                     secondaryCount = 0;
                     updateAddButton();
+                    updateTorboxNote();
                     document.getElementById('logoutBtn').classList.add('d-none');
                     document.getElementById('result-section').classList.add('d-none');
                     document.getElementById('validation-checklist').classList.add('d-none');
                     if (typeof Toast !== 'undefined') {
-                        Toast.success('Logged out. Saved configuration cleared.');
+                        Toast.success('Saved details cleared from this browser.');
                     }
                 });
                 // Persistence Logic - load saved config on page load
@@ -324,19 +443,27 @@
                     savedSecondary.forEach(s => {
                         createSecondaryEntry(s.provider, s.key);
                     });
+                    updateTorboxNote();
                 })();
-                function renderValidationChecklist(checks) {
+                function renderValidationChecklist(data) {
                     const el = document.getElementById('validation-checklist');
+                    const checks = data.checks || {};
                     const items = [
                         { key: 'debrid', label: 'Debrid API key' },
                         { key: 'scraper', label: 'Stream source (AIOstreams)' }
                     ];
-                    el.innerHTML = items.map(({ key, label }) => {
-                        const check = checks[key];
+                    let html = items.map(({ key, label }) => {
+                        const check = checks[key] || { ok: false, message: 'Not checked' };
                         const icon = check.ok ? '✅' : '❌';
                         const statusClass = check.ok ? 'validation-item--ok' : 'validation-item--fail';
                         return `<div class="validation-item ${statusClass}"><span>${icon}</span><span><strong>${label}:</strong> ${esc(check.message)}</span></div>`;
                     }).join('');
+                    // Warnings don't block the install link — they flag limits
+                    // the user should know about before they hit them in Stremio.
+                    (data.warnings || []).forEach(w => {
+                        html += `<div class="validation-item validation-item--warn"><span>⚠️</span><span>${esc(w.message)}</span></div>`;
+                    });
+                    el.innerHTML = html;
                     el.classList.remove('d-none');
                 }
                 function buildInstallUrl(provider, key, scraper, proxyUrl, proxyPassword, secondaryProviders) {
@@ -360,12 +487,35 @@
                     }
                     return `stremio://${window.location.host}/${configValue}/manifest.json`;
                 }
+                // Tidy up what people actually paste: stray spaces, quotes,
+                // or a bare domain with no https:// in front of it.
+                function cleanScraperInput(value) {
+                    let v = (value || '').trim().replace(/^["']|["']$/g, '');
+                    if (v && !v.startsWith('http') && !v.startsWith('stremio://') && v.includes('.')) {
+                        v = 'https://' + v;
+                    }
+                    return v;
+                }
+                function showFieldError(id, message) {
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    if (message) {
+                        el.textContent = message;
+                        el.classList.remove('d-none');
+                    } else {
+                        el.textContent = '';
+                        el.classList.add('d-none');
+                    }
+                }
                 // Generate Install Link Form
                 document.getElementById('config-form').onsubmit = async function (e) {
                     e.preventDefault();
                     const provider = document.getElementById('provider').value;
-                    const key = document.getElementById('debridKey').value.trim();
-                    const scraper = document.getElementById('externalScraper').value.trim();
+                    const keyInput = document.getElementById('debridKey');
+                    const scraperInput = document.getElementById('externalScraper');
+                    const key = keyInput.value.trim();
+                    const scraper = cleanScraperInput(scraperInput.value);
+                    scraperInput.value = scraper;
                     const proxyUrlEl = document.getElementById('proxyUrl');
                     const proxyUrl = proxyUrlEl ? proxyUrlEl.value.trim() : '';
                     const proxyPasswordEl = document.getElementById('proxyPassword');
@@ -373,15 +523,17 @@
                     const secondaryProviders = getSecondaryProviders();
                     const generateBtn = document.getElementById('generateBtn');
                     const resultSection = document.getElementById('result-section');
+                    // Inline errors first — say exactly which box and what to do,
+                    // instead of one vague toast after a server round-trip.
+                    showFieldError('key-error', key ? '' : 'Paste your API key here — the Get Key button above opens the page where it is shown.');
+                    showFieldError('scraper-error', scraper ? '' : 'Paste your AIOstreams link here — it is the link from step 1, ending in /manifest.json.');
                     if (!key || !scraper) {
-                        if (typeof Toast !== 'undefined') {
-                            Toast.warning('Debrid API key and AIOstreams URL are required.');
-                        }
+                        (key ? scraperInput : keyInput).focus();
                         return;
                     }
                     resultSection.classList.add('d-none');
                     generateBtn.disabled = true;
-                    generateBtn.textContent = 'Validating...';
+                    generateBtn.textContent = 'Checking...';
                     try {
                         const res = await fetch('/api/validate-config', {
                             method: 'POST',
@@ -389,10 +541,11 @@
                             body: JSON.stringify({ provider, debridKey: key, scraperUrl: scraper })
                         });
                         const data = await res.json();
-                        renderValidationChecklist(data.checks);
+                        renderValidationChecklist(data);
+                        document.getElementById('validation-checklist').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                         if (!data.valid) {
                             if (typeof Toast !== 'undefined') {
-                                Toast.error('Fix the errors above before generating your install link.');
+                                Toast.error('One of the checks above failed — it says what to fix.');
                             }
                             return;
                         }
@@ -409,15 +562,15 @@
                         resultSection.classList.remove('d-none');
                         resultSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                         if (typeof Toast !== 'undefined') {
-                            Toast.success('Configuration validated. Install link ready.');
+                            Toast.success('Both checks passed. Your install link is ready in step 4.');
                         }
                     } catch {
                         if (typeof Toast !== 'undefined') {
-                            Toast.error('Validation failed. Check your connection and try again.');
+                            Toast.error('We could not run the checks. Check your internet connection and try again.');
                         }
                     } finally {
                         generateBtn.disabled = false;
-                        generateBtn.textContent = 'Validate & Generate Install Link';
+                        generateBtn.textContent = 'Check my details & make my install link';
                     }
                 };
                 // Copy Button
@@ -452,12 +605,14 @@
                     <ul>
                         <li><a href="catalog.html">Catalog</a></li>
                         <li><a href="leaderboard.html">Leaderboard</a></li>
+                        <li><a href="contribute.html">Contribute</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">
                     <h4>Developers</h4>
                     <ul>
-                        <li><a href="api.html">Documentation</a></li>
+                        <li><a href="api.html">API Documentation</a></li>
+                        <li><a href="api-keys.html">API Console</a></li>
                         <li><a href="https://github.com/introhaterapp/IntroHater">GitHub</a></li>
                         <li><a href="https://github.com/introhaterapp/IntroHater/issues">Report Issue</a></li>
                     </ul>
@@ -467,6 +622,7 @@
                     <ul>
                         <li><a href="privacy.html">Privacy Policy</a></li>
                         <li><a href="terms.html">Terms of Service</a></li>
+                        <li><a href="admin.html">Admin</a></li>
                     </ul>
                 </div>
             </div>
@@ -475,147 +631,5 @@
             </div>
         </div>
     </footer>
-    <div id="setupGuideModal" class="setup-guide-modal">
-        <div class="modal-container">
-            <div class="modal-header">
-                <div class="modal-title">
-                    <span>📖</span>
-                    <span>Setup Guide</span>
-                </div>
-                <button class="modal-close" id="closeGuideBtn" aria-label="Close setup guide">&times;</button>
-            </div>
-            <div class="modal-body">
-                <div class="carousel">
-                    <div class="carousel-track" id="carouselTrack">
-                        <div class="carousel-slide">
-                            <img src="CopyAioStreamsURL.png" alt="Step 1: Copy AIOstreams URL">
-                            <div class="carousel-caption">
-                                <span class="step-number">1</span>
-                                <span class="step-text">Copy your AIOstreams manifest URL</span>
-                                <p class="step-hint">Configure AIOstreams with your debrid service + Scraper (Comet
-                                    currently recommended), then
-                                    copy the generated URL.</p>
-                            </div>
-                        </div>
-                        <div class="carousel-slide">
-                            <img src="PasteAioStreamsURLandAPIKEYtoIntroHaterConfig.png"
-                                alt="Step 2: Paste URL and API Key">
-                            <div class="carousel-caption">
-                                <span class="step-number">2</span>
-                                <span class="step-text">Paste URL & API Key into IntroHater</span>
-                                <p class="step-hint">Enter your debrid API key and paste the AIOstreams manifest URL in
-                                    the form above.</p>
-                            </div>
-                        </div>
-                        <div class="carousel-slide">
-                            <img src="InstallIntroHAterTOStremio.png" alt="Step 3: Install to Stremio">
-                            <div class="carousel-caption">
-                                <span class="step-number">3</span>
-                                <span class="step-text">Install IntroHater to Stremio</span>
-                                <p class="step-hint">Click "Install on Stremio" to add the addon to your Stremio app.
-                                </p>
-                            </div>
-                        </div>
-                        <div class="carousel-slide">
-                            <img src="OpenAStreamAndSeeIntroHaterListed.png" alt="Step 4: See IntroHater streams">
-                            <div class="carousel-caption">
-                                <span class="step-number">4</span>
-                                <span class="step-text">Open a show and see IntroHater listed</span>
-                                <p class="step-hint">Browse to any TV show or movie - you'll see IntroHater streams in
-                                    the list.</p>
-                            </div>
-                        </div>
-                        <div class="carousel-slide">
-                            <img src="selectstream-targetmeansskipenabled.png" alt="Step 5: Select stream with skip">
-                            <div class="carousel-caption">
-                                <span class="step-number">5</span>
-                                <span class="step-text">Desktop: pick the Skip stream</span>
-                                <p class="step-hint">On desktop, select the stream with the 🎯 icon for auto-skipped intros.</p>
-                            </div>
-                        </div>
-                        <div class="carousel-slide">
-                            <div class="carousel-caption carousel-caption-centered">
-                                <span class="step-number">6</span>
-                                <span class="step-text">TV / Fire Stick: pick the right stream</span>
-                                <p class="step-hint carousel-hint-wide">
-                                    <strong>Android TV / Fire Stick with MKV torrents:</strong> use the
-                                    <strong>Direct</strong> stream for playback (no skip).<br><br>
-                                    <strong>Desktop or MP4 sources:</strong> use the <strong>Skip</strong> stream for auto-skip.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="carousel-controls">
-                        <button class="carousel-btn" id="prevBtn" disabled>←</button>
-                        <div class="carousel-dots" id="carouselDots"></div>
-                        <button class="carousel-btn" id="nextBtn">→</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    <script>
-        (function () {
-            const modal = document.getElementById('setupGuideModal');
-            const openBtn = document.getElementById('openGuideBtn');
-            const closeBtn = document.getElementById('closeGuideBtn');
-            const track = document.getElementById('carouselTrack');
-            const prevBtn = document.getElementById('prevBtn');
-            const nextBtn = document.getElementById('nextBtn');
-            const dotsContainer = document.getElementById('carouselDots');
-            const slides = track.children;
-            const totalSlides = slides.length;
-            let currentSlide = 0;
-            for (let i = 0; i < totalSlides; i++) {
-                const dot = document.createElement('button');
-                dot.type = 'button';
-                dot.className = 'carousel-dot' + (i === 0 ? ' active' : '');
-                dot.setAttribute('aria-label', `Go to step ${i + 1}`);
-                dot.addEventListener('click', () => goToSlide(i));
-                dotsContainer.appendChild(dot);
-            }
-            const dots = dotsContainer.children;
-            function goToSlide(index) {
-                currentSlide = index;
-                track.style.transform = `translateX(-${currentSlide * 100}%)`;
-                prevBtn.disabled = currentSlide === 0;
-                nextBtn.disabled = currentSlide === totalSlides - 1;
-                Array.from(dots).forEach((dot, i) => {
-                    dot.classList.toggle('active', i === currentSlide);
-                });
-            }
-            prevBtn.addEventListener('click', () => {
-                if (currentSlide > 0) goToSlide(currentSlide - 1);
-            });
-            nextBtn.addEventListener('click', () => {
-                if (currentSlide < totalSlides - 1) goToSlide(currentSlide + 1);
-            });
-            openBtn.addEventListener('click', () => {
-                modal.classList.add('active');
-                document.body.style.overflow = 'hidden';
-            });
-            closeBtn.addEventListener('click', () => {
-                modal.classList.remove('active');
-                document.body.style.overflow = '';
-            });
-            modal.addEventListener('click', (e) => {
-                if (e.target === modal) {
-                    modal.classList.remove('active');
-                    document.body.style.overflow = '';
-                }
-            });
-            document.addEventListener('keydown', (e) => {
-                if (!modal.classList.contains('active')) return;
-                if (e.key === 'Escape') {
-                    modal.classList.remove('active');
-                    document.body.style.overflow = '';
-                } else if (e.key === 'ArrowLeft') {
-                    if (currentSlide > 0) goToSlide(currentSlide - 1);
-                } else if (e.key === 'ArrowRight') {
-                    if (currentSlide < totalSlides - 1) goToSlide(currentSlide + 1);
-                }
-            });
-        })();
-    </script>
 </body>
 </html>

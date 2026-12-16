@@ -7,10 +7,8 @@
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap"
-        rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=10">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css?v=11">
     <meta name="theme-color" content="#6366f1">
     <script src="js/toast.js" defer></script>
     <script src="js/main.js" defer></script>
@@ -18,7 +16,7 @@
 <body>
     <header>
         <div class="container">
-            <a href="/" class="logo text-gradient">
+            <a href="/" class="logo">
                 <img src="icon.svg" alt="IntroHater logo">
                 IntroHater
             </a>
@@ -34,7 +32,7 @@
                     <li><a href="leaderboard.html">Leaderboard</a></li>
                     <li><a href="contribute.html" class="active">Contribute</a></li>
                     <li><a href="profile.html">Profile</a></li>
-                    <li><a href="api.html">Docs</a></li>
+                    <li><a href="api.html">API Docs</a></li>
                     <li><a href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer">GitHub</a></li>
                 </ul>
             </nav>
@@ -47,25 +45,26 @@
         <section class="section">
             <div class="container container-contribute">
                 <div class="page-hero text-center mb-16">
-                    <h1 class="page-hero-title text-gradient">Contribute</h1>
+                    <h1 class="page-hero-title">Contribute</h1>
                     <p class="page-hero-subtitle">
-                        Search for shows to contribute skip segments or report issues.
+                        Search for a show and add the intro and credits times so everyone can skip them.
                     </p>
                 </div>
                 <div id="login-banner" class="login-banner d-none">
                     <span class="login-banner-icon">🔑</span>
                     <div class="flex-1">
-                        <div class="login-banner-title">Login Required</div>
-                        <div class="login-banner-text">You need to be logged in with a
-                            supported Debrid API key to contribute or report issues.</div>
+                        <div class="login-banner-title">You need a debrid account to add skips</div>
+                        <div class="login-banner-text">Contributing uses the same debrid service you watch with
+                            (Real-Debrid, TorBox, Premiumize or AllDebrid). Paste your key for that service on the
+                            Install page — we use it to know the skips came from you. We never see your password.</div>
                     </div>
-                    <a href="configure.html" class="btn btn-primary nowrap">Configure</a>
+                    <a href="configure.html" class="btn btn-primary nowrap">Go to the Install page</a>
                 </div>
                 <div id="search-section">
                     <div class="glass-panel dashboard-panel">
                         <h3 class="section-title">Search for Shows</h3>
                         <p class="form-hint mb-16">
-                            Help the community grow. Search for a show to submit or update skip metadata.
+                            Find a show, pick the episode, and tell us where the intro starts and ends.
                         </p>
                         <div class="search-row">
                             <input type="text" id="searchInput" class="form-input"
@@ -73,7 +72,7 @@
                             <button id="searchBtn" class="btn btn-primary">Search</button>
                         </div>
                         <div id="search-results" class="flex-stack-lg">
-                            <p class="text-center text-muted">enter a search term to begin.</p>
+                            <p class="text-center text-muted">Type a show name above to begin.</p>
                         </div>
                     </div>
                 </div>
@@ -104,8 +103,12 @@
                             <input type="number" id="episodeNum" class="form-input" placeholder="E" min="1">
                         </div>
                     </div>
+                    <p id="episodeHint" class="hint-line d-none">Season and episode numbers as shown in Stremio.</p>
+                    <p id="episodeError" class="field-error d-none">Add both the season and the episode number.</p>
                 </div>
             </div>
+            <p class="hint-line">Play the episode, pause where the intro starts and where it ends, and type those
+                two times. Either format works — 1:25 or 85.</p>
             <div class="form-row">
                 <div class="form-group">
                     <label class="form-label required-label">Start Time</label>
@@ -123,6 +126,8 @@
                     <option value="Outro">Outro</option>
                     <option value="Credits">Credits</option>
                 </select>
+                <p class="hint-line">Intro = opening titles. Outro = closing scene or next-episode teaser.
+                    Credits = the names scrolling.</p>
             </div>
             <div id="seriesOptionContainer" class="d-none mt-10">
                 <div class="checkbox-row">
@@ -137,7 +142,7 @@
             </div>
             <div class="modal-actions">
                 <button id="closeSubmitBtn" class="btn btn-secondary">Cancel</button>
-                <button id="submitBtn" class="btn btn-primary justify-center">Publish Skip</button>
+                <button id="submitBtn" class="btn btn-primary justify-center">Submit for review</button>
             </div>
         </div>
     </div>
@@ -164,7 +169,10 @@
             document.getElementById('searchBtn').onclick = performSearch;
             async function performSearch() {
                 const q = document.getElementById('searchInput').value.trim();
-                if (!q) return;
+                if (!q) {
+                    document.getElementById('search-results').innerHTML = '<p class="text-center text-muted">Type a show name first — for example, Breaking Bad.</p>';
+                    return;
+                }
                 const btn = document.getElementById('searchBtn');
                 btn.textContent = 'Searching...';
                 try {
@@ -204,9 +212,9 @@
                                 contributeBtn.textContent = 'Contribute';
                                 contributeBtn.onclick = (e) => { e.stopPropagation(); openSubmit(item); };
                             } else {
-                                contributeBtn.textContent = 'No IMDb ID';
+                                contributeBtn.textContent = "Can't add skips for this one yet";
                                 contributeBtn.disabled = true;
-                                contributeBtn.title = 'This result has no IMDb ID, so segments cannot be attached to it yet.';
+                                contributeBtn.title = "This result can't take skips yet.";
                             }
                             row.appendChild(imgEl);
                             row.appendChild(infoEl);
@@ -214,26 +222,26 @@
                             cont.appendChild(row);
                         });
                     } else {
-                        cont.innerHTML = '<p class="text-center text-muted">No results found. Check the spelling, try the exact title, or search by IMDb ID (e.g. tt0944947).</p>';
+                        cont.innerHTML = '<p class="text-center text-muted">No results found. Check the spelling, or try the show\'s exact title.</p><p class="text-center hint-line">Know the IMDb ID? You can search with that instead (for example tt0944947).</p>';
                     }
                 } catch (e) {
                     console.error(e);
-                    document.getElementById('search-results').innerHTML = '<p class="text-center text-danger">Search failed. Try again.</p>';
+                    document.getElementById('search-results').innerHTML = '<p class="text-center text-danger">Search failed. Check your connection and try again.</p>';
                 }
                 finally { btn.textContent = 'Search'; }
             }
             function openSubmit(item) {
                 if (!debridKey) {
                     if (typeof Toast !== 'undefined') {
-                        Toast.warning("Please log in with a Debrid API key first (go to Configure page).");
+                        Toast.warning("You need to add your debrid key first — it's on the Install page (the same key you use to watch). Search still works without it.");
                     } else {
-                        alert("Please log in with a Debrid API key first (go to Configure page).");
+                        alert("You need to add your debrid key first — it's on the Install page (the same key you use to watch). Search still works without it.");
                     }
                     return;
                 }
                 currentItem = item;
                 document.getElementById('submit-name').textContent = item.Title;
-                document.getElementById('submit-year').textContent = `${item.Year} (${item.imdbID})`;
+                document.getElementById('submit-year').textContent = `${item.Year} • ${item.Type}`;
                 const posterImg = document.getElementById('submit-poster');
                 const posterPlaceholder = document.getElementById('poster-placeholder');
                 if (item.Poster && item.Poster !== 'N/A') {
@@ -246,8 +254,12 @@
                     posterPlaceholder.classList.remove('d-none');
                 }
                 const epiSection = document.getElementById('episode-inputs');
+                const episodeHint = document.getElementById('episodeHint');
+                const episodeError = document.getElementById('episodeError');
+                episodeError.classList.add('d-none');
                 if (item.Type === 'series' || item.Type === 'episode' || (item.imdbID && item.imdbID.includes(':'))) {
                     epiSection.classList.remove('d-none');
+                    episodeHint.classList.remove('d-none');
                     document.getElementById('seriesOptionContainer').classList.remove('d-none');
                     // Pre-fill season/episode if present in ID
                     if (item.imdbID && item.imdbID.includes(':')) {
@@ -259,6 +271,7 @@
                     }
                 } else {
                     epiSection.classList.add('d-none');
+                    episodeHint.classList.add('d-none');
                     document.getElementById('seriesOptionContainer').classList.add('d-none');
                 }
                 // Reset series options
@@ -266,6 +279,20 @@
                 document.getElementById('seriesWarning').classList.add('d-none');
                 document.getElementById('submit-overlay').classList.add('active');
             }
+            // Season/episode pair validation on blur: flag it inline as soon
+            // as one field is filled and the other is left empty.
+            function validateEpisodePair() {
+                const seasonVal = document.getElementById('seasonNum').value.trim();
+                const episodeVal = document.getElementById('episodeNum').value.trim();
+                const episodeError = document.getElementById('episodeError');
+                if ((seasonVal && !episodeVal) || (!seasonVal && episodeVal)) {
+                    episodeError.classList.remove('d-none');
+                } else {
+                    episodeError.classList.add('d-none');
+                }
+            }
+            document.getElementById('seasonNum').addEventListener('blur', validateEpisodePair);
+            document.getElementById('episodeNum').addEventListener('blur', validateEpisodePair);
             // Toggle warning
             document.getElementById('applySeries').addEventListener('change', (e) => {
                 const warn = document.getElementById('seriesWarning');
@@ -289,11 +316,20 @@
                 document.getElementById('submit-overlay').classList.remove('active');
             }
             function parseTime(v) {
-                if (v.includes(':')) {
-                    const p = v.split(':').map(x => parseFloat(x));
-                    return p[0] * 60 + p[1];
-                }
-                return parseFloat(v);
+                // Accepts plain seconds ("85"), MM:SS ("1:25") and
+                // H:MM:SS ("1:02:30"). Returns NaN for anything else,
+                // including minute/second parts of 60 or more.
+                const parts = String(v).split(':').map(x => x.trim());
+                if (parts.length > 3) return NaN;
+                if (parts.some(p => p === '' || isNaN(Number(p)))) return NaN;
+                const nums = parts.map(Number);
+                if (nums.some(n => n < 0)) return NaN;
+                // Every part after the first is a minutes or seconds
+                // component and must stay under 60.
+                if (nums.slice(1).some(n => n >= 60)) return NaN;
+                if (nums.length === 3) return nums[0] * 3600 + nums[1] * 60 + nums[2];
+                if (nums.length === 2) return nums[0] * 60 + nums[1];
+                return nums[0];
             }
             document.getElementById('submitBtn').onclick = async () => {
                 const startStr = document.getElementById('skipStart').value.trim();
@@ -315,7 +351,7 @@
                 const start = parseTime(startStr);
                 const end = parseTime(endStr);
                 if (isNaN(start) || isNaN(end)) {
-                    return showMessage("Invalid time format. Use MM:SS or seconds.");
+                    return showMessage("That time doesn't look right. Use minutes:seconds like 1:25, or just seconds like 85.");
                 }
                 if (start >= end) {
                     return showMessage("Start time must be before end time.");
@@ -324,7 +360,7 @@
                 const isSeries = currentItem && (currentItem.Type === 'series' || currentItem.Type === 'episode');
                 if (isSeries && !applyToSeries) {
                     if (!season || !episode) {
-                        return showMessage("Please enter both season and episode numbers.");
+                        return showMessage("Add both the season and episode numbers (as shown in Stremio).");
                     }
                     if (parseInt(season) < 1 || parseInt(episode) < 1) {
                         return showMessage("Season and episode must be positive numbers.");
@@ -332,7 +368,7 @@
                 }
                 const btn = document.getElementById('submitBtn');
                 btn.disabled = true;
-                btn.textContent = 'Publishing...';
+                btn.textContent = 'Sending...';
                 try {
                     const segmentType = document.getElementById('segmentType').value;
                     const res = await fetch('/api/submit', {
@@ -352,14 +388,28 @@
                         })
                     });
                     if (res.ok) {
-                        showMessage("Thanks for your contribution! 🎉 An admin will review it shortly.", 'success');
+                        const data = await res.json().catch(() => ({}));
+                        if (data && data.duplicate) {
+                            showMessage("That skip is already in the database — thanks anyway!", 'success');
+                        } else {
+                            showMessage("Thanks for your contribution! 🎉 An admin will review it shortly.", 'success');
+                        }
                         closeSubmit();
                         // Clear form inputs for next submission
                         document.getElementById('skipStart').value = '';
                         document.getElementById('skipEnd').value = '';
                     } else {
-                        const err = await res.json();
-                        showMessage(err.error || "Submission failed.");
+                        const errText = await res.text();
+                        let serverMsg = errText;
+                        try {
+                            const parsed = JSON.parse(errText);
+                            if (parsed && parsed.error) serverMsg = parsed.error;
+                        } catch { /* server sent plain text; use it as-is */ }
+                        if (/key/i.test(serverMsg)) {
+                            showMessage("That key didn't work — check the Install page has the right provider and key.");
+                        } else {
+                            showMessage(serverMsg || "Submission failed.");
+                        }
                     }
                 } catch (e) {
                     console.error('Submission error:', e);
@@ -367,7 +417,7 @@
                 }
                 finally {
                     btn.disabled = false;
-                    btn.textContent = 'Publish Skip';
+                    btn.textContent = 'Submit for review';
                 }
             };
             // --- Global Modal Close ---
@@ -393,13 +443,14 @@
                     <ul>
                         <li><a href="catalog.html">Catalog</a></li>
                         <li><a href="leaderboard.html">Leaderboard</a></li>
-                        <li><a href="https://github.com/introhaterapp/IntroHater/releases">Changelog</a></li>
+                        <li><a href="contribute.html">Contribute</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">
                     <h4>Developers</h4>
                     <ul>
                         <li><a href="api.html">API Documentation</a></li>
+                        <li><a href="api-keys.html">API Console</a></li>
                         <li><a href="https://github.com/introhaterapp/IntroHater">GitHub</a></li>
                         <li><a href="https://github.com/introhaterapp/IntroHater/issues">Report Issue</a></li>
                     </ul>
@@ -409,6 +460,7 @@
                     <ul>
                         <li><a href="privacy.html">Privacy Policy</a></li>
                         <li><a href="terms.html">Terms of Service</a></li>
+                        <li><a href="admin.html">Admin</a></li>
                     </ul>
                 </div>
             </div>

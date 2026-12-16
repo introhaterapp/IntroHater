@@ -9,12 +9,10 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap"
-        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
 
-    <link rel="stylesheet" href="css/style.css?v=10">
+    <link rel="stylesheet" href="css/style.css?v=11">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <meta name="theme-color" content="#6366f1">
     <script src="js/main.js" defer></script>
@@ -25,7 +23,7 @@
 
     <header>
         <div class="container">
-            <a href="/" class="logo text-gradient">
+            <a href="/" class="logo">
                 <img src="icon.svg" alt="IntroHater logo">
                 IntroHater
             </a>
@@ -43,7 +41,7 @@
                     <li><a href="leaderboard.html" class="active">Leaderboard</a></li>
                     <li><a href="contribute.html">Contribute</a></li>
                     <li><a href="profile.html">Profile</a></li>
-                    <li><a href="api.html">Docs</a></li>
+                    <li><a href="api.html">API Docs</a></li>
                     <li><a href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer">GitHub</a></li>
                 </ul>
             </nav>
@@ -57,9 +55,13 @@
         <section class="section">
             <div class="container text-center">
                 <div class="page-hero reveal-on-scroll">
-                    <h1 class="page-hero-title">Top <span class="text-gradient-primary">Contributors</span></h1>
+                    <h1 class="page-hero-title">Top Contributors</h1>
                     <p class="page-hero-subtitle">
                         The heroes making streaming smooth for everyone.
+                    </p>
+                    <p class="page-hero-subtitle">
+                        Segments = skips a person has added. Votes = times they rated a skip as right or wrong.
+                        Time Saved = viewing time everyone's skips have saved.
                     </p>
                 </div>
 
@@ -77,7 +79,7 @@
                             <thead>
                                 <tr>
                                     <th style="width: 100px; text-align: center;">Rank</th>
-                                    <th>User</th>
+                                    <th>Contributor</th>
                                     <th style="text-align: right;">Segments</th>
                                     <th style="text-align: right;">Votes</th>
                                     <th style="text-align: right;">Time Saved</th>
@@ -114,11 +116,14 @@
                     <ul>
                         <li><a href="catalog.html">Catalog</a></li>
                         <li><a href="leaderboard.html">Leaderboard</a></li>
+                        <li><a href="contribute.html">Contribute</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">
                     <h4>Developers</h4>
                     <ul>
+                        <li><a href="api.html">API Documentation</a></li>
+                        <li><a href="api-keys.html">API Console</a></li>
                         <li><a href="https://github.com/introhaterapp/IntroHater">GitHub</a></li>
                         <li><a href="https://github.com/introhaterapp/IntroHater/issues">Report Issue</a></li>
                     </ul>
@@ -128,6 +133,7 @@
                     <ul>
                         <li><a href="privacy.html">Privacy Policy</a></li>
                         <li><a href="terms.html">Terms of Service</a></li>
+                        <li><a href="admin.html">Admin</a></li>
                     </ul>
                 </div>
             </div>
@@ -140,6 +146,30 @@
     <script>
         let currentTab = 'segments';
         let leaderboardData = null;
+        // The signed-in contributor's userId: the first 32 hex chars of
+        // the SHA-256 of their saved debrid key. Computed once so their
+        // own row can be marked "You". Null when no key is saved or when
+        // crypto.subtle is unavailable (non-secure context) — in that
+        // case highlighting is skipped silently.
+        let myUserId = null;
+
+        async function computeMyUserId() {
+            try {
+                if (!window.isSecureContext || !window.crypto || !crypto.subtle) return;
+                if (typeof getDebridConfig !== 'function') return;
+                const { debridKey } = getDebridConfig();
+                if (!debridKey) return;
+                const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(debridKey));
+                myUserId = Array.from(new Uint8Array(digest))
+                    .map(b => b.toString(16).padStart(2, '0'))
+                    .join('')
+                    .substring(0, 32);
+                if (leaderboardData) displayLeaderboard(currentTab);
+            } catch (e) {
+                // Highlighting is a nicety only; never break the page for it.
+                myUserId = null;
+            }
+        }
 
         async function fetchLeaderboardData() {
             try {
@@ -152,9 +182,19 @@
                 displayLeaderboard(currentTab);
             } catch (error) {
                 console.error('Error:', error);
-                document.getElementById('leaderboard-body').innerHTML = `
-                    <tr><td colspan="5" style="text-align: center; padding: 40px;">Failed to load data.</td></tr>
+                const tbody = document.getElementById('leaderboard-body');
+                tbody.innerHTML = `
+                    <tr><td colspan="5" style="text-align: center; padding: 40px;">
+                        Failed to load data. Check your connection and try again.
+                        <button id="leaderboardRetryBtn" class="btn btn-primary" style="margin-left: 12px;">Try again</button>
+                    </td></tr>
                 `;
+                document.getElementById('leaderboardRetryBtn')?.addEventListener('click', () => {
+                    tbody.innerHTML = `
+                        <tr><td colspan="5" style="text-align: center; padding: 40px;">Loading data...</td></tr>
+                    `;
+                    fetchLeaderboardData();
+                });
             }
         }
 
@@ -201,10 +241,12 @@
                     rankDisplay = `<span style="font-weight: 600; color: var(--text-muted);">#${index + 1}</span>`;
                 }
 
+                const isYou = !!myUserId && !!user.userId && user.userId === myUserId;
+
                 return `
                 <tr>
                     <td style="text-align: center;">${rankDisplay}</td>
-                    <td><span class="user-cell" title="${esc(user.userId || '')}">${esc((user.userId || 'Unknown').substring(0, 8))}</span></td>
+                    <td><span class="user-cell" title="${esc(user.userId || '')}">${esc((user.userId || 'Unknown').substring(0, 8))}</span>${isYou ? '<span class="text-link"> · You</span>' : ''}</td>
                     <td style="text-align: right; font-weight: 600;">${(Number(user.segments) || 0).toLocaleString()}</td>
                     <td style="text-align: right; font-weight: 600;">${(Number(user.votes) || 0).toLocaleString()}</td>
                     <td style="text-align: right; font-weight: 600;">${formatDuration(user.savedTime || 0)}</td>
@@ -237,6 +279,7 @@
 
         // Initialize
         document.addEventListener('DOMContentLoaded', fetchLeaderboardData);
+        document.addEventListener('DOMContentLoaded', computeMyUserId);
     </script>
 
 </body>

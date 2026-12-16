@@ -164,6 +164,30 @@ function mergeSegments(segments) {
     return merged;
 }
 
+async function getContributorBreakdown(userId) {
+    await ensureInit();
+    try {
+        const rows = await skipRepository.getContributorBreakdown(userId);
+        const byLabel = {};
+        let total = 0;
+        let verified = 0;
+        const seriesRoots = new Set();
+        for (const row of rows || []) {
+            const label = row._id || 'Intro';
+            byLabel[label] = (byLabel[label] || 0) + (row.count || 0);
+            total += row.count || 0;
+            verified += row.verified || 0;
+            for (const fullId of row.fullIds || []) {
+                seriesRoots.add(String(fullId).split(':')[0]);
+            }
+        }
+        return { byLabel, total, verified, showsContributed: seriesRoots.size };
+    } catch (e) {
+        log.error({ err: e.message }, 'getContributorBreakdown error');
+        return { byLabel: {}, total: 0, verified: 0, showsContributed: 0 };
+    }
+}
+
 async function getSegmentCount() {
     await ensureInit();
     try {
@@ -787,6 +811,7 @@ module.exports = {
     getSegmentsSince,
     getRecentSegments,
     getSegmentCount,
+    getContributorBreakdown,
     addSkipSegment,
     cleanupDuplicates,
     getPendingModeration,

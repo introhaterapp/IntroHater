@@ -15,6 +15,7 @@ jest.mock('../../src/services/skip-service.js', () => {
             start: 10, end: 20, label: 'Intro', verified: false, contributors: ['user']
         }),
         getSegmentCount: jest.fn().mockResolvedValue(100),
+        getContributorBreakdown: jest.fn().mockResolvedValue({ byLabel: [], total: 0, verified: 0, showsContributed: 0 }),
         getRecentSegments: jest.fn().mockResolvedValue([]),
         resolveModeration: jest.fn(),
         getPendingModeration: jest.fn()

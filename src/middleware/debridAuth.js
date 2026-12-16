@@ -260,14 +260,12 @@ async function requireDebridAuth(req, res, next) {
     const provider = req.body?.provider || 'realdebrid';
 
     if (!key) {
-        return res.status(400).json({ success: false, error: "Debrid key required" });
+        return res.status(400).json({ success: false, error: "No API key provided — paste the key from your debrid account." });
     }
 
     const isValid = await verifyDebridKey(provider, key);
     if (!isValid) {
-        const providerConfig = getProvider(provider);
-        const providerName = providerConfig?.name || 'Debrid';
-        return res.status(401).json({ success: false, error: `Invalid ${providerName} Key` });
+        return res.status(401).json({ success: false, error: "That API key didn't work. Check you selected the right provider and copied the whole key." });
     }
 
     req.userId = generateUserId(key);

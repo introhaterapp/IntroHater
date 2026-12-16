@@ -72,8 +72,9 @@ router.post('/report', requireRdAuth, async (req, res) => {
  *     summary: Submit a skip segment (integrator endpoint)
  *     description: |
  *       Contributes a segment to the community database. The contributor identity is derived from the debrid key.
- *       Duplicate segments (within 1s of an existing one for the same video) are rejected by the service and
- *       return `segment: null`.
+ *       Duplicate segments (within 1s of an existing one for the same video) are not stored again and do not
+ *       count toward the contributor's stats: the response is `success: true` with `duplicate: true` and
+ *       `segment: null`. A newly stored segment returns the segment and increments the contributor's stats.
  *     tags: [Segments]
  *     requestBody:
  *       required: true
@@ -119,17 +120,18 @@ router.post('/report', requireRdAuth, async (req, res) => {
  *             label: Intro
  *     responses:
  *       200:
- *         description: Segment stored (or null when rejected as a duplicate)
+ *         description: Segment stored, or flagged as a duplicate with a null segment when it already existed
  *         content:
  *           application/json:
  *             schema:
  *               type: object
  *               properties:
  *                 success: { type: boolean, example: true }
+ *                 duplicate: { type: boolean }
  *                 segment:
  *                   $ref: '#/components/schemas/Segment'
  *       400:
- *         description: Missing required fields or debrid key
+ *         description: Missing required fields, invalid start/end times, or debrid key
  *         content:
  *           application/json:
  *             schema:
@@ -144,7 +146,13 @@ router.post('/report', requireRdAuth, async (req, res) => {
 router.post('/submit', requireRdAuth, async (req, res) => {
     const { imdbID, season, episode, start, end, label, applyToSeries } = req.body;
     if (!imdbID || start === undefined || end === undefined) {
-        return res.status(400).json({ success: false, error: "Missing required fields" });
+        return res.status(400).json({ success: false, error: "Something's missing — we need the show, a start time, and an end time." });
+    }
+
+    const startTime = parseFloat(start);
+    const endTime = parseFloat(end);
+    if (isNaN(startTime) || isNaN(endTime) || startTime < 0 || endTime <= startTime) {
+        return res.status(400).json({ success: false, error: "Those times don't work — the end time must be after the start time." });
     }
 
     const userId = req.userId;
@@ -160,7 +168,15 @@ router.post('/submit', requireRdAuth, async (req, res) => {
         console.log(`[Submit] User ${userId.substr(0, 6)} submitted ${start}-${end}s for ${fullId}`);
     }
 
-    const newSeg = await skipService.addSkipSegment(fullId, parseFloat(start), parseFloat(end), label || "Intro", userId, applyToSeries);
+    const newSeg = await skipService.addSkipSegment(fullId, startTime, endTime, label || "Intro", userId, applyToSeries);
+
+    // Times were already validated above, so a null segment here means the
+    // service rejected it as a duplicate. Report it as a duplicate and do
+    // not count it toward the contributor's stats.
+    if (!newSeg) {
+        return res.json({ success: true, duplicate: true, segment: null });
+    }
+
     await userService.updateUserStats(userId, { segments: 1 });
 
     res.json({ success: true, segment: newSeg });

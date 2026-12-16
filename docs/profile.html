@@ -10,12 +10,8 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap"
-        rel="stylesheet">
-
-
-    <link rel="stylesheet" href="css/style.css?v=10">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css?v=11">
     <meta name="theme-color" content="#6366f1">
     <script src="js/main.js" defer></script>
     <script src="js/toast.js" defer></script>
@@ -28,10 +24,11 @@
         <div class="glass-panel login-overlay-panel">
             <button id="closeOverlayBtn" class="modal-close-btn" aria-label="Close login dialog">&times;</button>
             <div class="text-center mb-16">
-                <h2 class="text-gradient text-3xl">My Profile</h2>
-                <p class="page-hero-note">Select your provider and paste your API key to
-                    view your
-                    profile.</p>
+                <h2 class="text-3xl">My Profile</h2>
+                <p class="page-hero-note">IntroHater has no accounts or passwords. Your profile is tied to your debrid key — the key for the service you watch with (Real-Debrid, TorBox, Premiumize or AllDebrid).</p>
+                <p class="page-hero-note">• Your key is stored only in this browser.</p>
+                <p class="page-hero-note">• Use the same key on another device and you'll see this same profile.</p>
+                <p class="page-hero-note">• If you change your key or switch services, you'll start a new, empty profile.</p>
             </div>
             <div class="form-group mb-16">
                 <label class="form-label" for="authProvider">Debrid Provider</label>
@@ -45,6 +42,7 @@
             <div class="form-group">
                 <label class="form-label" for="authKey" id="authKeyLabel">API Key</label>
                 <input type="text" id="authKey" class="form-input" placeholder="Paste your key here">
+                <p id="authKeyError" class="field-error d-none"></p>
             </div>
             <button id="enterBtn" class="btn btn-primary w-full justify-center mt-10">View Profile</button>
             <p class="text-center mt-20 text-sm">
@@ -57,7 +55,7 @@
 
     <header>
         <div class="container">
-            <a href="/" class="logo text-gradient">
+            <a href="/" class="logo">
                 <img src="icon.svg" alt="IntroHater logo">
                 IntroHater
             </a>
@@ -75,7 +73,7 @@
                     <li><a href="leaderboard.html">Leaderboard</a></li>
                     <li><a href="contribute.html">Contribute</a></li>
                     <li><a href="profile.html" class="active">Profile</a></li>
-                    <li><a href="api.html">Docs</a></li>
+                    <li><a href="api.html">API Docs</a></li>
                     <li><a href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer">GitHub</a></li>
                 </ul>
             </nav>
@@ -89,19 +87,25 @@
         <section class="section">
             <div class="container container-profile">
 
+                <div id="show-login-panel" class="glass-panel d-none">
+                    <p>Want to see your profile?</p>
+                    <button id="showLoginBtn" class="btn btn-primary">Add your debrid key</button>
+                </div>
+
                 <div id="profile-content" class="d-none">
                     <div class="page-hero text-center pb-24">
-                        <h1 class="page-hero-title">My <span class="text-gradient-primary">Profile</span></h1>
+                        <h1 class="page-hero-title">My Profile</h1>
                         <p class="page-hero-subtitle">Track your contributions and activity.</p>
                     </div>
                     <div class="profile-header">
                         <div class="profile-avatar" id="avatar">?</div>
                         <div class="profile-info">
                             <h2 id="userName">Loading...</h2>
-                            <p>Rank: <span id="userRank">#-</span> · Member since <span id="joinDate">-</span></p>
+                            <p class="hint-line">Your contributor ID — this is how you appear on the leaderboard.</p>
+                            <p>Rank: <span id="userRank">#-</span><span id="joinDateWrap"> · Member since <span id="joinDate">-</span></span></p>
                         </div>
-                        <button id="logoutBtn" class="btn btn-danger-ghost ml-auto">
-                            Logout
+                        <button id="logoutBtn" class="btn btn-danger-ghost ml-auto" title="This also signs you out of Contribute and clears the saved key on the Install page.">
+                            Forget my key on this browser
                         </button>
                     </div>
 
@@ -126,7 +130,7 @@
                     </div>
 
 
-                    <div class="glass-panel dashboard-panel">
+                    <div class="glass-panel dashboard-panel" id="breakdownPanel">
                         <h3 class="section-title">Contribution Breakdown</h3>
                         <div class="contribution-breakdown">
                             <div class="breakdown-chart" id="contributionChart">
@@ -156,13 +160,9 @@
                                 </div>
                             </div>
                             <div class="stats-summary">
-                                <div class="stats-row">
+                                <div class="stats-row" id="approvalRateRow">
                                     <span class="label">Approval Rate</span>
-                                    <span class="value" id="approvalRate">100%</span>
-                                </div>
-                                <div class="stats-row">
-                                    <span class="label">Total Points</span>
-                                    <span class="value" id="totalPoints">0</span>
+                                    <span class="value" id="approvalRate">-</span>
                                 </div>
                                 <div class="stats-row">
                                     <span class="label">Shows Contributed</span>
@@ -182,7 +182,8 @@
 
 
                     <div class="glass-panel dashboard-panel dashboard-panel-last">
-                        <h3 class="section-title">Recent Activity</h3>
+                        <h3 class="section-title">Recently Watched</h3>
+                        <p class="hint-line">Shows you watched with IntroHater recently. Refine lets you fix a skip's times; Report flags a wrong skip.</p>
                         <div id="history-list" class="history-list">
 
                         </div>
@@ -271,17 +272,39 @@
                 { id: 'binge', icon: '📺', name: 'Binge Watcher', desc: 'Watch 20+ shows with skips', check: s => (s.history?.length || 0) >= 20, progress: s => Math.min(100, ((s.history?.length || 0) / 20) * 100) },
                 {
                     id: 'early_adopter', icon: '🚀', name: 'Early Adopter', desc: 'Using IntroHater before June 2026', check: s => {
-                        const cutoff = new Date('2026-06-06');
-                        const now = new Date();
-                        // User gets this badge if they're using the app before the cutoff
-                        return now < cutoff;
+                        if (!s.firstSeen) return false;
+                        return new Date(s.firstSeen) < new Date('2026-06-06');
                     }, progress: s => {
-                        const cutoff = new Date('2026-06-06');
-                        const now = new Date();
-                        return now < cutoff ? 100 : 0;
+                        if (!s.firstSeen) return 0;
+                        return new Date(s.firstSeen) < new Date('2026-06-06') ? 100 : 0;
                     }
                 },
             ];
+
+            // Plain-text progress ("x of y") derived from the thresholds in BADGES above.
+            function badgeProgressText(badge, s) {
+                const segments = s.segments || 0;
+                const votes = s.votes || 0;
+                const saved = s.savedTime || 0;
+                switch (badge.id) {
+                    case 'first_skip': return `${Math.min(segments, 1)} of 1 segments`;
+                    case 'contributor_10': return `${Math.min(segments, 10)} of 10 segments`;
+                    case 'power_user': return `${Math.min(segments, 50)} of 50 segments`;
+                    case 'legend': return `${Math.min(segments, 100)} of 100 segments`;
+                    case 'diamond': return `${Math.min(segments, 500)} of 500 segments`;
+                    case 'voter': return `${Math.min(votes, 10)} of 10 votes`;
+                    case 'critic': return `${Math.min(votes, 50)} of 50 votes`;
+                    case 'time_saver': return `${Math.min(Math.floor(saved / 60), 60)} of 60 minutes saved`;
+                    case 'marathon': return `${Math.min(Math.floor(saved / 60), 600)} of 600 minutes saved`;
+                    case 'time_lord': return `${Math.min(Math.floor(saved / 60), 6000)} of 6000 minutes saved`;
+                    case 'top_100': return s.rank ? `Currently rank #${s.rank} — goal: top 100` : 'Not ranked yet — goal: top 100';
+                    case 'top_10': return s.rank ? `Currently rank #${s.rank} — goal: top 10` : 'Not ranked yet — goal: top 10';
+                    case 'variety': return `${Math.min(s.showsContributed || 0, 5)} of 5 shows`;
+                    case 'binge': return `${Math.min(s.history?.length || 0, 20)} of 20 shows watched`;
+                    case 'early_adopter': return s.firstSeen ? `First seen ${new Date(s.firstSeen).toLocaleDateString()} — goal: before June 6, 2026` : 'No first-seen date yet — goal: before June 6, 2026';
+                    default: return '';
+                }
+            }
 
             // Auth Flow
             if (debridKey) {
@@ -298,7 +321,14 @@
             document.getElementById('enterBtn').onclick = async () => {
                 const key = document.getElementById('authKey').value.trim();
                 const prov = document.getElementById('authProvider').value;
-                if (!key) return;
+                const keyError = document.getElementById('authKeyError');
+                const showKeyError = (msg) => { keyError.textContent = msg; keyError.classList.remove('d-none'); };
+                keyError.textContent = '';
+                keyError.classList.add('d-none');
+                if (!key) {
+                    showKeyError("Paste your key first — use the 'Get your key here' link below if you don't know where it is.");
+                    return;
+                }
 
                 const btn = document.getElementById('enterBtn');
                 btn.textContent = 'Verifying...';
@@ -319,10 +349,16 @@
                         provider = prov;
                         setDebridConfig(prov, key);
                         document.getElementById('login-overlay').style.display = 'none';
+                        document.getElementById('show-login-panel')?.classList.add('d-none');
                         loadProfile();
                     } else {
                         const err = await res.json();
-                        Toast.error(err.error || "Verification failed. Please check your API Key.");
+                        const errMsg = err.error || "Verification failed. Please check your API Key.";
+                        if (/key/i.test(errMsg)) {
+                            showKeyError("That key didn't work — check you picked the right provider, then copy the key again.");
+                        } else {
+                            Toast.error(errMsg);
+                        }
                     }
                 } catch (e) {
                     Toast.error("Server error. Please try again.");
@@ -332,6 +368,7 @@
             };
 
             document.getElementById('logoutBtn').addEventListener('click', () => {
+                if (!confirm("Forget your debrid key on this browser? You'll need to paste it again to see your profile or contribute.")) return;
                 clearDebridConfig();
                 location.reload();
             });
@@ -339,9 +376,17 @@
             // Close Overlay Logic
             function closeOverlay() {
                 document.getElementById('login-overlay').style.display = 'none';
+                if (!debridKey) {
+                    document.getElementById('show-login-panel')?.classList.remove('d-none');
+                }
             }
 
             document.getElementById('closeOverlayBtn').onclick = closeOverlay;
+
+            document.getElementById('showLoginBtn')?.addEventListener('click', () => {
+                document.getElementById('login-overlay').style.display = '';
+                document.getElementById('show-login-panel')?.classList.add('d-none');
+            });
 
             document.getElementById('login-overlay').onclick = (e) => {
                 if (e.target.id === 'login-overlay') {
@@ -369,9 +414,14 @@
                     document.getElementById('avatar').textContent = initials;
 
                     // Profile info
-                    document.getElementById('userName').textContent = `User ${(data.userId || '').substring(0, 8)}`;
+                    document.getElementById('userName').textContent = `Contributor ${(data.userId || '').substring(0, 8)}`;
                     document.getElementById('userRank').textContent = data.rank ? `#${data.rank}` : '#-';
-                    document.getElementById('joinDate').textContent = data.lastUpdated ? new Date(data.lastUpdated).toLocaleDateString() : '-';
+                    if (data.firstSeen) {
+                        document.getElementById('joinDate').textContent = new Date(data.firstSeen).toLocaleDateString();
+                        document.getElementById('joinDateWrap')?.classList.remove('d-none');
+                    } else {
+                        document.getElementById('joinDateWrap')?.classList.add('d-none');
+                    }
 
                     // Stats
                     document.getElementById('statSegments').textContent = data.segments || 0;
@@ -402,32 +452,45 @@
                             <span class="badge-card-icon">${badge.icon}</span>
                             <span class="badge-card-name">${badge.name}</span>
                         </div>
+                        <div class="text-sm text-muted">${badge.desc}</div>
                         <div class="badge-progress">
                             <div class="badge-progress-bar" style="width: ${progress}%"></div>
                         </div>
+                        <div class="hint-line">${badgeProgressText(badge, data)}</div>
                     `;
                         el.title = badge.desc;
                         badgeGrid.appendChild(el);
                     });
 
-                    // Breakdown Calculation (Mock data logic if server doesn't provide granular breakdown yet)
-                    const total = data.segments || 0;
-                    const intros = Math.floor(total * 0.85); // Assuming 85% are intros if unknown
-                    const outros = Math.floor(total * 0.10);
-                    const credits = total - intros - outros;
+                    // Contribution Breakdown — only real server data; never invent numbers.
+                    const breakdown = data.breakdown;
+                    const byLabel = (breakdown && breakdown.byLabel) || {};
+                    const breakdownTotal = breakdown ? (breakdown.total ?? ((byLabel.Intro || 0) + (byLabel.Outro || 0) + (byLabel.Credits || 0))) : 0;
+                    if (!breakdown || !breakdownTotal) {
+                        document.getElementById('breakdownPanel')?.classList.add('d-none');
+                    } else {
+                        document.getElementById('breakdownPanel')?.classList.remove('d-none');
+                        const intros = byLabel.Intro || 0;
+                        const outros = byLabel.Outro || 0;
+                        const credits = byLabel.Credits || 0;
 
-                    document.getElementById('valIntro').textContent = intros;
-                    document.getElementById('fillIntro').style.width = total > 0 ? `${(intros / total) * 100}%` : '0%';
+                        document.getElementById('valIntro').textContent = intros;
+                        document.getElementById('fillIntro').style.width = `${(intros / breakdownTotal) * 100}%`;
 
-                    document.getElementById('valOutro').textContent = outros;
-                    document.getElementById('fillOutro').style.width = total > 0 ? `${(outros / total) * 100}%` : '0%';
+                        document.getElementById('valOutro').textContent = outros;
+                        document.getElementById('fillOutro').style.width = `${(outros / breakdownTotal) * 100}%`;
 
-                    document.getElementById('valCredits').textContent = credits;
-                    document.getElementById('fillCredits').style.width = total > 0 ? `${(credits / total) * 100}%` : '0%';
+                        document.getElementById('valCredits').textContent = credits;
+                        document.getElementById('fillCredits').style.width = `${(credits / breakdownTotal) * 100}%`;
 
-                    document.getElementById('approvalRate').textContent = data.approvalRate ? `${data.approvalRate}%` : '100%';
-                    document.getElementById('totalPoints').textContent = (total * 10) + (data.votes || 0);
-                    document.getElementById('showsContributed').textContent = data.showsContributed || 0;
+                        if (data.approvalRate === null || data.approvalRate === undefined) {
+                            document.getElementById('approvalRateRow')?.classList.add('d-none');
+                        } else {
+                            document.getElementById('approvalRateRow')?.classList.remove('d-none');
+                            document.getElementById('approvalRate').textContent = `${data.approvalRate}%`;
+                        }
+                        document.getElementById('showsContributed').textContent = data.showsContributed || 0;
+                    }
 
                     // History
                     const historyList = document.getElementById('history-list');
@@ -463,7 +526,7 @@
                             const refineBtn = document.createElement('button');
                             refineBtn.className = 'btn btn-secondary btn-sm';
                             refineBtn.textContent = 'Refine';
-                            refineBtn.onclick = () => openRefineModal(item.videoId, item.title || '', item.poster || '');
+                            refineBtn.onclick = () => openRefineModal(item.videoId, item.title || '', item.poster || '', item.skip || null);
 
                             const reportBtn = document.createElement('button');
                             reportBtn.className = 'btn btn-sm btn-danger-ghost';
@@ -478,7 +541,7 @@
                             historyList.appendChild(el);
                         });
                     } else {
-                        historyList.innerHTML = '<p class="text-center text-muted">No recent activity. Watch something on Stremio!</p>';
+                        historyList.innerHTML = '<p class="text-center text-muted">Nothing here yet — watch something in Stremio with IntroHater installed and it will show up here.</p>';
                     }
 
                 } catch (e) {
@@ -488,7 +551,7 @@
 
             // Report an issue with a skip
             async function reportIssue(videoId, btn) {
-                if (!confirm("Is this skip incorrect? Report it to help improve the database.")) return;
+                if (!confirm("Report this skip as wrong? An admin will check it.")) return;
 
                 btn.disabled = true;
                 btn.textContent = "Reporting...";
@@ -507,24 +570,24 @@
                     });
                     if (res.ok) {
                         btn.textContent = "Reported ✅";
-                        btn.style.background = "var(--success)";
-                        btn.style.borderColor = "var(--success)";
-                        btn.style.color = "white";
+                        if (typeof Toast !== 'undefined') Toast.success("Thanks — an admin will check this skip.");
                     } else {
-                        btn.textContent = "Failed";
+                        btn.textContent = "Report ⚠️";
                         btn.disabled = false;
+                        if (typeof Toast !== 'undefined') Toast.error("That didn't go through — try again in a moment.");
                     }
                 } catch (e) {
                     btn.disabled = false;
-                    btn.textContent = "Failed";
+                    btn.textContent = "Report ⚠️";
+                    if (typeof Toast !== 'undefined') Toast.error("That didn't go through — try again in a moment.");
                 }
             }
 
             // Refine Modal Logic
             let currentRefineItem = null;
 
-            function openRefineModal(videoId, title, poster) {
-                currentRefineItem = { videoId, title, poster };
+            function openRefineModal(videoId, title, poster, skip) {
+                currentRefineItem = { videoId, title, poster, skip };
 
                 document.getElementById('refine-name').textContent = title || videoId;
                 document.getElementById('refine-vid').textContent = videoId;
@@ -541,9 +604,13 @@
                     posterPlaceholder.style.display = 'flex';
                 }
 
-                // Clear inputs
-                document.getElementById('refineStart').value = '';
-                document.getElementById('refineEnd').value = '';
+                // Prefill from the history item's skip times when available, otherwise clear.
+                const formatTime = (secs) => {
+                    const total = Math.max(0, Math.floor(Number(secs) || 0));
+                    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+                };
+                document.getElementById('refineStart').value = skip && skip.start != null ? formatTime(skip.start) : '';
+                document.getElementById('refineEnd').value = skip && skip.end != null ? formatTime(skip.end) : '';
 
                 document.getElementById('refine-overlay').classList.add('active');
                 document.getElementById('refine-overlay').classList.remove('d-none');
@@ -557,11 +624,21 @@
             }
 
             function parseTime(v) {
-                if (v.includes(':')) {
-                    const p = v.split(':').map(x => parseFloat(x));
-                    return p[0] * 60 + p[1];
+                const str = String(v).trim();
+                if (!str) return NaN;
+                if (str.includes(':')) {
+                    const parts = str.split(':');
+                    if (parts.length !== 2 && parts.length !== 3) return NaN;
+                    if (parts.some(p => p === '' || isNaN(Number(p)) || Number(p) < 0)) return NaN;
+                    const nums = parts.map(Number);
+                    // Seconds (and minutes in H:MM:SS) must be under 60.
+                    if (nums[nums.length - 1] >= 60) return NaN;
+                    if (nums.length === 3 && nums[1] >= 60) return NaN;
+                    if (nums.length === 3) return nums[0] * 3600 + nums[1] * 60 + nums[2];
+                    return nums[0] * 60 + nums[1];
                 }
-                return parseFloat(v);
+                const secs = Number(str);
+                return Number.isFinite(secs) && secs >= 0 ? secs : NaN;
             }
 
             // Event listeners for refine modal
@@ -591,7 +668,7 @@
                 const end = parseTime(endStr);
 
                 if (isNaN(start) || isNaN(end)) {
-                    return showMessage("Invalid time format. Use MM:SS or seconds.");
+                    return showMessage("That time doesn't look right. Use minutes:seconds like 1:25, or just seconds like 85.");
                 }
 
                 if (start >= end) {
@@ -659,13 +736,14 @@
                     <ul>
                         <li><a href="catalog.html">Catalog</a></li>
                         <li><a href="leaderboard.html">Leaderboard</a></li>
-                        <li><a href="https://github.com/introhaterapp/IntroHater/releases">Changelog</a></li>
+                        <li><a href="contribute.html">Contribute</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">
                     <h4>Developers</h4>
                     <ul>
                         <li><a href="api.html">API Documentation</a></li>
+                        <li><a href="api-keys.html">API Console</a></li>
                         <li><a href="https://github.com/introhaterapp/IntroHater">GitHub</a></li>
                         <li><a href="https://github.com/introhaterapp/IntroHater/issues">Report Issue</a></li>
                     </ul>
@@ -675,6 +753,7 @@
                     <ul>
                         <li><a href="privacy.html">Privacy Policy</a></li>
                         <li><a href="terms.html">Terms of Service</a></li>
+                        <li><a href="admin.html">Admin</a></li>
                     </ul>
                 </div>
             </div>
