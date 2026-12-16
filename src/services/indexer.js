@@ -2,6 +2,7 @@ const catalogService = require('./catalog');
 const skipService = require('./skip-service');
 const { ANIME_SKIP, THE_INTRO_DB } = require('../config/constants');
 const cacheRepository = require('../repositories/cache.repository');
+const skipRepository = require('../repositories/skip.repository');
 const axios = require('axios');
 const log = require('../utils/logger').indexer;
 
@@ -516,6 +517,28 @@ class IndexerService {
                         break;
                     }
                 }
+            }
+
+            // Widen the universe: every series already in our own DB (from
+            // IntroDB, AniSkip, Anime-Skip and community imports) is also a
+            // candidate for TheIntroDB checks. These are shows proven to
+            // have skip data somewhere, and there are several times more
+            // of them than the Cinemeta catalog lists carry.
+            try {
+                const localSeries = await skipRepository.aggregate([
+                    { $match: { seriesId: /^tt\d+$/ } },
+                    { $group: { _id: '$seriesId' } }
+                ]);
+                let addedFromLocal = 0;
+                for (const row of localSeries) {
+                    if (row._id && !allShows.includes(row._id)) {
+                        allShows.push(row._id);
+                        addedFromLocal++;
+                    }
+                }
+                log.info({ addedFromLocal, totalShows: allShows.length }, 'Merged local DB series into TheIntroDB check list');
+            } catch (e) {
+                log.warn({ err: e.message }, 'Failed to merge local DB series into TheIntroDB check list');
             }
 
             log.info({ totalShows: allShows.length, alreadyChecked: state.checkedShows.length }, 'Found shows to check against TheIntroDB');
