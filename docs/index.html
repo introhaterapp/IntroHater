@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="dark">
-    <title>IntroHater — Skip Intros and Credits in Stremio</title>
+    <title>IntroHater — Skip Intros, Recaps, and Credits</title>
 
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
 
-    <link rel="stylesheet" href="css/style.css?v=11">
+    <link rel="stylesheet" href="css/style.css?v=12">
 
 
     <link rel="icon" type="image/svg+xml" href="icon.svg">
@@ -24,15 +24,15 @@
 
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://introhater.com/">
-    <meta property="og:title" content="IntroHater — Skip Intros and Credits in Stremio">
+    <meta property="og:title" content="IntroHater — Skip Intros, Recaps, and Credits">
     <meta property="og:description"
-        content="A free Stremio add-on that skips intros, recaps, and credits automatically, using times contributed by the community.">
+        content="Free, community-powered skip times for intros, recaps, and credits — in Stremio, Jellyfin, and anywhere the open API reaches.">
     <meta property="og:image" content="https://introhater.com/selectstream-targetmeansskipenabled.png">
     <meta property="og:image:alt" content="IntroHater skip stream selected in Stremio">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://introhater.com/selectstream-targetmeansskipenabled.png">
     <meta name="description"
-        content="A free Stremio add-on that skips intros, recaps, and credits automatically, using times contributed by the community.">
+        content="Free, community-powered skip times for intros, recaps, and credits — in Stremio, Jellyfin, and anywhere the open API reaches.">
     <script src="js/main.js?v=4" defer></script>
 </head>
 
@@ -46,24 +46,6 @@
                 IntroHater
             </a>
 
-
-            <button class="menu-toggle" aria-label="Toggle navigation menu" id="menuToggle">
-                <span></span>
-                <span></span>
-                <span></span>
-            </button>
-
-            <nav id="mainNav">
-                <ul class="nav-links">
-                    <li><a href="/" class="active">Home</a></li>
-                    <li><a href="catalog.html">Catalog</a></li>
-                    <li><a href="leaderboard.html">Leaderboard</a></li>
-                    <li><a href="contribute.html">Contribute</a></li>
-                    <li><a href="profile.html">Profile</a></li>
-                    <li><a href="/api-docs">API Docs</a></li>
-                    <li><a href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer">GitHub</a></li>
-                </ul>
-            </nav>
             <div class="header-actions">
                 <a href="configure.html" class="btn btn-primary btn-header-install">Install Addon</a>
             </div>
@@ -119,206 +101,248 @@
     <main id="main-content">
         <section class="section hero">
             <div class="container hero-container">
-                <p class="eyebrow">A free add-on for Stremio</p>
+                <p class="eyebrow">Free · Community-powered · Open source</p>
                 <h1 class="hero-title">
                     Skip the intro.<br>
                     Keep the story.
                 </h1>
                 <p class="hero-subtitle" style="margin-left: 0;">
-                    IntroHater removes TV and movie intros, recaps, and credits in Stremio before they
-                    play — no button to press, nothing to fast-forward. The times come from a community
-                    database that grows every day.
+                    IntroHater skips intros, recaps, and credits automatically, using times
+                    contributed by the community. Pick where you watch below — most setups
+                    take about five minutes, once.
                 </p>
 
                 <div class="hero-buttons" style="justify-content: flex-start;">
-                    <a href="configure.html" class="btn btn-primary">
-                        Install — it takes about 5 minutes
+                    <a href="#watch" class="btn btn-primary">
+                        Where do you watch?
                     </a>
-                    <a href="#how-it-works" class="btn btn-secondary">
-                        How it works
+                    <a href="contribute.html" class="btn btn-secondary">
+                        Add skip times
                     </a>
                 </div>
 
                 <div class="stats-bar" style="justify-content: flex-start;">
                     <div class="stat-item" style="text-align: left;">
-                        <div id="stat-users" class="stat-value-sm">...</div>
+                        <div id="stat-users" class="stat-value-sm">2,256</div>
                         <div class="stat-label-sm">Users</div>
                     </div>
                     <div class="stat-item" style="text-align: left;">
-                        <div id="stat-shows" class="stat-value-sm">...</div>
+                        <div id="stat-segments" class="stat-value-sm">183,695</div>
+                        <div class="stat-label-sm">Segments</div>
+                    </div>
+                    <div class="stat-item" style="text-align: left;">
+                        <div id="stat-shows" class="stat-value-sm">4,314</div>
                         <div class="stat-label-sm">Shows</div>
                     </div>
                     <div class="stat-item" style="text-align: left;">
-                        <div id="stat-episodes" class="stat-value-sm">...</div>
+                        <div id="stat-episodes" class="stat-value-sm">57,336</div>
                         <div class="stat-label-sm">Episodes</div>
                     </div>
                     <div class="stat-item" style="text-align: left;">
-                        <div id="stat-skips" class="stat-value-sm">...</div>
-                        <div class="stat-label-sm">Skip segments</div>
-                    </div>
-                    <div class="stat-item" style="text-align: left;">
-                        <div id="stat-saved" class="stat-value-sm">...</div>
-                        <div class="stat-label-sm">Time saved</div>
+                        <div id="stat-skips" class="stat-value-sm">374,306</div>
+                        <div class="stat-label-sm">Skips served</div>
                     </div>
                 </div>
-            </div>
-        </section>
-
-        <section class="section" id="before-you-start">
-            <div class="container">
-                <div class="section-head-left">
-                    <p class="eyebrow">Before you start</p>
-                    <h2>You need three things</h2>
-                    <p>
-                        IntroHater is not a streaming service and it does not find videos by itself.
-                        It sits on top of a setup most Stremio users already have. If you are missing
-                        a piece, get it first — the install page checks everything for you at the end.
-                    </p>
-                </div>
-                <div class="need-grid">
-                    <div class="need-item">
-                        <span class="need-num">01</span>
-                        <h3>Stremio</h3>
-                        <p>
-                            The free app you watch in. Available for Windows, Mac, Linux, Android,
-                            Android TV, and the web.
-                            <a href="https://www.stremio.com/downloads" target="_blank" rel="noopener noreferrer" class="text-link">Download Stremio</a>
-                        </p>
-                    </div>
-                    <div class="need-item">
-                        <span class="need-num">02</span>
-                        <h3>A debrid account</h3>
-                        <p>
-                            A debrid service is the subscription that actually fetches your streams
-                            in Stremio — most people use Real-Debrid. It gives you a personal
-                            <strong>API key</strong> (a long code) that you will paste once during setup.
-                            <a href="https://real-debrid.com" target="_blank" rel="noopener noreferrer" class="text-link">Real-Debrid</a> ·
-                            <a href="https://torbox.app" target="_blank" rel="noopener noreferrer" class="text-link">TorBox</a>
-                        </p>
-                    </div>
-                    <div class="need-item">
-                        <span class="need-num">03</span>
-                        <h3>AIOstreams</h3>
-                        <p>
-                            A free add-on that finds the streams for your debrid account. IntroHater
-                            reuses the streams it finds and cuts the intros out of them.
-                            <a href="https://aiostreams.elfhosted.com/stremio/configure" target="_blank" rel="noopener noreferrer" class="text-link">Set up AIOstreams</a>
-                        </p>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section class="section how-it-works" id="how-it-works">
-            <div class="container">
-                <div class="section-head-left">
-                    <p class="eyebrow">How it works</p>
-                    <h2>Three steps, once</h2>
-                </div>
-                <div class="steps-row" style="margin: 24px 0 0; justify-content: flex-start;">
-                    <div class="step-item">
-                        <span class="step-num">1</span>
-                        <span>Set up AIOstreams with your debrid account — about five minutes, one time only.</span>
-                    </div>
-                    <div class="step-item">
-                        <span class="step-num">2</span>
-                        <span>On our install page, paste your debrid key and your AIOstreams link. We check both before anything is installed.</span>
-                    </div>
-                    <div class="step-item">
-                        <span class="step-num">3</span>
-                        <span>In Stremio, pick the stream marked 🎯 Skip. The intro is already gone.</span>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section class="section" id="compatibility">
-            <div class="container">
-                <div class="section-head-left">
-                    <p class="eyebrow">Compatibility</p>
-                    <h2>What works where</h2>
-                    <p>
-                        Almost everything skips. Two situations can play a video without the skip —
-                        nothing is broken in those cases; those files cannot be cut. The summary:
-                    </p>
-                </div>
-                <table class="compat-table">
-                    <thead>
-                        <tr><th>Where you watch</th><th>Result</th><th>What to know</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>Stremio on computer or web</td>
-                            <td class="compat-yes">Full auto-skip</td>
-                            <td>Pick the stream marked 🎯 Skip.</td>
-                        </tr>
-                        <tr>
-                            <td>Android phone or tablet</td>
-                            <td class="compat-yes">Full auto-skip</td>
-                            <td>Pick the stream marked 🎯 Skip.</td>
-                        </tr>
-                        <tr>
-                            <td>Android TV / Fire Stick</td>
-                            <td class="compat-partial">Skip, with one exception</td>
-                            <td>Most videos skip. For MKV files, pick the 📺 Direct stream instead — it plays normally, just without the skip.</td>
-                        </tr>
-                        <tr>
-                            <td>TorBox web conversions</td>
-                            <td class="compat-partial">Plays, no skip</td>
-                            <td>When TorBox converts a video for web playback, the converted file cannot be cut, so it plays as-is. Videos TorBox serves as direct files skip normally.</td>
-                        </tr>
-                        <tr>
-                            <td>Jellyfin (with the IntroHater plugin)</td>
-                            <td class="compat-yes">Native Skip button</td>
-                            <td>A plugin feeds Jellyfin the same segment times, and Jellyfin shows its own Skip button. Works on your local library files — including MKV, which the Stremio add-on cannot cut. <a href="#jellyfin" class="text-link">Set it up</a></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        <section class="section" id="jellyfin">
-            <div class="container">
-                <div class="section-head-left">
-                    <p class="eyebrow">Also on Jellyfin</p>
-                    <h2>Use Jellyfin? The Skip button works there too</h2>
-                    <p>
-                        If your library lives in Jellyfin, you do not need the Stremio add-on.
-                        The IntroHater plugin for Jellyfin (10.10 or newer) looks up the same
-                        community segment times and hands them to Jellyfin itself, so Jellyfin
-                        clients show their built-in Skip button. Nothing is cut or re-encoded —
-                        Jellyfin plays your files as they are, which is why this also works for
-                        MKV files the Stremio add-on cannot touch.
-                    </p>
-                </div>
-                <div class="steps-row" style="margin: 24px 0 0; justify-content: flex-start;">
-                    <div class="step-item">
-                        <span class="step-num">1</span>
-                        <span>In Jellyfin, open <strong>Dashboard → Plugins → Repositories</strong> and add this repository URL:
-                            <span class="repo-url-row">
-                                <code id="jellyfin-repo-url">https://introhater.com/jellyfin-repo.json</code>
-                                <button type="button" class="btn btn-secondary btn-sm" id="jellyfin-repo-copy">Copy</button>
-                            </span>
-                        </span>
-                    </div>
-                    <div class="step-item">
-                        <span class="step-num">2</span>
-                        <span>Open <strong>Dashboard → Plugins → Catalog</strong>, install <strong>IntroHater</strong>, and restart Jellyfin.</span>
-                    </div>
-                    <div class="step-item">
-                        <span class="step-num">3</span>
-                        <span>In <strong>Dashboard → Libraries</strong>, enable IntroHater under each library's <strong>Media Segment Providers</strong>, then run the Media Segment Scan task. Your items need IMDb IDs, which normal metadata scanning already adds.</span>
-                    </div>
-                </div>
-                <p style="margin-top: 24px;">
-                    That is the whole setup. The plugin works immediately with a built-in public
-                    key; if you want your own rate-limit budget, create a free key in the
-                    <a href="api-keys.html" class="text-link">API console</a> and paste it into the
-                    plugin's settings page. Technical details and source:
-                    <a href="https://github.com/introhaterapp/IntroHater/tree/main/jellyfin-provider" target="_blank" rel="noopener noreferrer" class="text-link">the jellyfin-provider folder on GitHub</a>.
-                </p>
             </div>
             <script>
+                // Segments count: main.js animates the other stats; this fills the
+                // one it doesn't know about. If the fetch fails, the static
+                // fallback numbers above stay on the page.
+                (async function () {
+                    try {
+                        const res = await fetch('/api/stats');
+                        if (!res.ok) return;
+                        const data = await res.json();
+                        const el = document.getElementById('stat-segments');
+                        const value = data.segments || 0;
+                        if (!el || !value) return;
+                        if (value >= 1000000) el.textContent = (value / 1000000).toFixed(1) + 'M';
+                        else if (value >= 10000) el.textContent = (value / 1000).toFixed(0) + 'k';
+                        else if (value >= 1000) el.textContent = (value / 1000).toFixed(1) + 'k';
+                        else el.textContent = value;
+                    } catch (e) { /* static fallback stays */ }
+                })();
+            </script>
+        </section>
+
+        <section class="section" id="watch">
+            <div class="container">
+                <div class="section-head-left">
+                    <p class="eyebrow">Get started</p>
+                    <h2>Where do you watch?</h2>
+                    <p>
+                        Every path below uses the same community database. Pick your player —
+                        you only see the steps for that one.
+                    </p>
+                </div>
+
+                <div class="platform-tabs" role="tablist" aria-label="Choose your player">
+                    <button type="button" class="platform-tab active" data-platform="stremio" role="tab" aria-selected="true">Stremio</button>
+                    <button type="button" class="platform-tab" data-platform="enhanced" role="tab" aria-selected="false">Stremio Enhanced</button>
+                    <button type="button" class="platform-tab" data-platform="jellyfin" role="tab" aria-selected="false">Jellyfin</button>
+                    <button type="button" class="platform-tab" data-platform="emby" role="tab" aria-selected="false">Emby</button>
+                    <button type="button" class="platform-tab" data-platform="kodi" role="tab" aria-selected="false">Kodi</button>
+                    <button type="button" class="platform-tab" data-platform="mpv" role="tab" aria-selected="false">mpv / IINA</button>
+                    <button type="button" class="platform-tab" data-platform="developers" role="tab" aria-selected="false">Developers</button>
+                </div>
+
+                <div class="platform-panel" id="panel-stremio" role="tabpanel">
+                    <p class="platform-lede">
+                        The Stremio add-on cuts the intro out of the stream before it plays —
+                        no button to press. You need the free
+                        <a href="https://www.stremio.com/downloads" target="_blank" rel="noopener noreferrer" class="text-link">Stremio app</a>
+                        and a debrid account (most people use
+                        <a href="https://real-debrid.com" target="_blank" rel="noopener noreferrer" class="text-link">Real-Debrid</a> or
+                        <a href="https://torbox.app" target="_blank" rel="noopener noreferrer" class="text-link">TorBox</a>).
+                    </p>
+                    <div class="steps-row" style="margin: 24px 0 0; justify-content: flex-start;">
+                        <div class="step-item">
+                            <span class="step-num">1</span>
+                            <span>Open the install page and pick your debrid service.</span>
+                        </div>
+                        <div class="step-item">
+                            <span class="step-num">2</span>
+                            <span>Paste your debrid API key — that is the only field you have to fill in. We check it before anything is installed.</span>
+                        </div>
+                        <div class="step-item">
+                            <span class="step-num">3</span>
+                            <span>Press <strong>Install in Stremio</strong>. Then pick the stream marked 🎯 Skip — the intro is already gone.</span>
+                        </div>
+                    </div>
+                    <p style="margin-top: 24px;">
+                        <a href="configure.html" class="btn btn-primary">Install the Stremio add-on</a>
+                    </p>
+                    <p class="hint-line" style="margin-top: 16px;">
+                        No AIOStreams needed — IntroHater finds streams with built-in sources.
+                        Already use AIOStreams? You can still paste your link on the install page instead.
+                    </p>
+                </div>
+
+                <div class="platform-panel" id="panel-enhanced" role="tabpanel">
+                    <p class="platform-lede">
+                        <span class="soon-badge">In development</span>
+                    </p>
+                    <p class="platform-body">
+                        A plugin for Stremio Enhanced is in development. It will overlay skips on
+                        any stream you play — no debrid key, no config. Until it lands, the regular
+                        Stremio add-on on the Stremio tab works today.
+                    </p>
+                </div>
+
+                <div class="platform-panel" id="panel-jellyfin" role="tabpanel">
+                    <p class="platform-lede">
+                        The Jellyfin plugin hands the same segment times to Jellyfin itself, so
+                        Jellyfin clients show their built-in Skip button — on your own library
+                        files, MKV included. Needs Jellyfin 10.10 or newer.
+                    </p>
+                    <div class="steps-row" style="margin: 24px 0 0; justify-content: flex-start;">
+                        <div class="step-item">
+                            <span class="step-num">1</span>
+                            <span>In Jellyfin, open <strong>Dashboard → Plugins → Repositories</strong> and add this repository URL:
+                                <span class="repo-url-row">
+                                    <code id="jellyfin-repo-url">https://introhater.com/jellyfin-repo.json</code>
+                                    <button type="button" class="btn btn-secondary btn-sm" id="jellyfin-repo-copy">Copy</button>
+                                </span>
+                            </span>
+                        </div>
+                        <div class="step-item">
+                            <span class="step-num">2</span>
+                            <span>Open <strong>Dashboard → Plugins → Catalog</strong>, install <strong>IntroHater</strong>, and restart Jellyfin.</span>
+                        </div>
+                        <div class="step-item">
+                            <span class="step-num">3</span>
+                            <span>In <strong>Dashboard → Libraries</strong>, enable IntroHater under each library's <strong>Media Segment Providers</strong>, then run the Media Segment Scan task. Your items need IMDb IDs, which normal metadata scanning already adds.</span>
+                        </div>
+                    </div>
+                    <p class="hint-line" style="margin-top: 16px;">
+                        That is the whole setup — the plugin works right away with a built-in public
+                        key. Technical details and source:
+                        <a href="https://github.com/introhaterapp/IntroHater/tree/main/jellyfin-provider" target="_blank" rel="noopener noreferrer" class="text-link">the jellyfin-provider folder on GitHub</a>.
+                    </p>
+                </div>
+
+                <div class="platform-panel" id="panel-emby" role="tabpanel">
+                    <p class="platform-lede">
+                        <span class="soon-badge">In the works</span>
+                    </p>
+                    <p class="platform-body">
+                        An Emby plugin is in the works, built on the same Media Segments shape as
+                        the Jellyfin one. There is nothing to install yet — when it ships, this tab
+                        will carry the steps.
+                    </p>
+                </div>
+
+                <div class="platform-panel" id="panel-kodi" role="tabpanel">
+                    <p class="platform-lede">
+                        <span class="soon-badge">In the works</span>
+                    </p>
+                    <p class="platform-body">
+                        A Kodi add-on is in the works: on playback it will look the episode up by
+                        IMDb or TMDB ID and offer the skip. There is nothing to install yet.
+                    </p>
+                </div>
+
+                <div class="platform-panel" id="panel-mpv" role="tabpanel">
+                    <p class="platform-lede">
+                        <span class="soon-badge">In the works</span>
+                    </p>
+                    <p class="platform-body">
+                        A drop-in mpv script is in the works — one file, no config. IINA is built
+                        on mpv, so it gets the same script. The lookup the script will use is
+                        already live and keyless; if you want to wire it up yourself today, see
+                        the Developers tab.
+                    </p>
+                </div>
+
+                <div class="platform-panel" id="panel-developers" role="tabpanel">
+                    <p class="platform-lede">
+                        Reads are keyless — no account, no key. This is a real lookup against the
+                        live database:
+                    </p>
+                    <pre class="code-block"><code>curl https://introhater.com/api/v1/segments/tt0212671:4:7</code></pre>
+                    <p class="platform-body">
+                        Segments are keyed by IMDb episode ID (<code>tt0212671:4:7</code> is
+                        season 4, episode 7) and returned in seconds. There is also a
+                        SponsorBlock-shaped endpoint (<code>/api/v1/skipSegments</code>) for
+                        clients that already speak SponsorBlock, plus export and changes feeds
+                        for mirroring the whole database. Keys are only needed for submitting
+                        segments and bulk access.
+                    </p>
+                    <p style="margin-top: 16px;">
+                        <a href="/api-docs" class="btn btn-secondary">Read the API docs</a>
+                        <a href="api-keys.html" class="btn btn-secondary">API console</a>
+                    </p>
+                </div>
+            </div>
+            <script>
+                (function () {
+                    const tabs = Array.from(document.querySelectorAll('.platform-tab'));
+                    const panels = {};
+                    document.querySelectorAll('.platform-panel').forEach(p => { panels[p.id.replace('panel-', '')] = p; });
+                    if (!tabs.length) return;
+
+                    function select(name) {
+                        tabs.forEach(t => {
+                            const active = t.dataset.platform === name;
+                            t.classList.toggle('active', active);
+                            t.setAttribute('aria-selected', active ? 'true' : 'false');
+                        });
+                        Object.entries(panels).forEach(([key, panel]) => {
+                            panel.hidden = key !== name;
+                        });
+                    }
+
+                    tabs.forEach(t => t.addEventListener('click', () => select(t.dataset.platform)));
+                    // Old links (footer, other pages) point at /#jellyfin — land
+                    // those visitors on the Jellyfin tab of the picker.
+                    if (location.hash === '#jellyfin') {
+                        select('jellyfin');
+                        document.getElementById('watch').scrollIntoView();
+                    } else {
+                        select('stremio');
+                    }
+                })();
+
                 document.getElementById('jellyfin-repo-copy').addEventListener('click', function () {
                     const url = document.getElementById('jellyfin-repo-url').textContent.trim();
                     navigator.clipboard.writeText(url).then(() => {
@@ -331,22 +355,6 @@
             </script>
         </section>
 
-        <section class="section status-section">
-            <div class="container">
-                <div class="glass-panel status-panel">
-                    <div class="status-panel-header">
-                        <h3>Service status</h3>
-                        <p class="text-sm text-dim">Whether the services IntroHater depends on are up right now</p>
-                    </div>
-                    <div id="service-status-grid" class="status-grid-modern">
-
-                        <div class="status-loading">Loading status...</div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-
         <section class="section card-section">
             <div class="container">
                 <div class="section-head-left">
@@ -358,26 +366,49 @@
                     <div class="need-item">
                         <h3>The intro is removed, not skipped over</h3>
                         <p>
-                            Most tools jump past the intro after it starts. IntroHater rebuilds the
-                            stream with the intro cut out before it reaches your player, so playback
-                            is seamless — the episode simply starts where the story does.
+                            Most tools jump past the intro after it starts. In Stremio, IntroHater
+                            rebuilds the stream with the intro cut out before it reaches your
+                            player — the episode simply starts where the story does.
                         </p>
                     </div>
                     <div class="need-item">
                         <h3>Times come from people, checked by votes</h3>
                         <p>
-                            Every skip time in the database was added by a viewer and is checked by
-                            community votes. Wrong times get reported and fixed. You can
+                            Every skip time was added by a viewer and is checked by community
+                            votes. Wrong times get reported and fixed. You can
                             <a href="contribute.html" class="text-link">add times yourself</a> in about a minute.
                         </p>
                     </div>
                     <div class="need-item">
                         <h3>Free, open source, no tracking</h3>
                         <p>
-                            The code is public, the database is community-owned, and there are no
-                            accounts to create. Your debrid key stays in your browser and in your
+                            The code is public, the database is community-owned, and watching
+                            needs no account. Your debrid key stays in your browser and your
                             Stremio config — we never see your password.
                         </p>
+                    </div>
+                </div>
+
+                <p class="hint-line" style="margin-top: 24px; max-width: 75ch;">
+                    Good to know: on Android TV and Fire Stick, MKV files play through the
+                    📺 Direct stream instead — same video, just without the cut. And when
+                    TorBox converts a video for web playback, the converted file cannot be
+                    cut, so it plays as-is; direct files skip normally. Nothing is broken in
+                    either case — those files cannot be cut.
+                </p>
+            </div>
+        </section>
+
+        <section class="section status-section">
+            <div class="container">
+                <div class="glass-panel status-panel">
+                    <div class="status-panel-header">
+                        <h3>Service status</h3>
+                        <p class="text-sm text-dim">Whether the services IntroHater depends on are up right now</p>
+                    </div>
+                    <div id="service-status-grid" class="status-grid-modern">
+
+                        <div class="status-loading">Loading status...</div>
                     </div>
                 </div>
             </div>
@@ -402,6 +433,7 @@
                         <li><a href="catalog.html">Catalog</a></li>
                         <li><a href="leaderboard.html">Leaderboard</a></li>
                         <li><a href="contribute.html">Contribute</a></li>
+                        <li><a href="profile.html">Profile</a></li>
                         <li><a href="/#jellyfin">Jellyfin Plugin</a></li>
                     </ul>
                 </div>

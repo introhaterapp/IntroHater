@@ -627,3 +627,81 @@ table.dataTable.order-column.stripe tbody tr.even>.sorting_1 {
     max-width: 62ch;
     line-height: 1.6;
 }
+
+/* --- Front door: platform picker (Phase 1 homepage rebuild, additive) --- */
+
+.platform-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 24px;
+}
+.platform-tab {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    background: var(--surface-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    padding: 9px 18px;
+    cursor: pointer;
+    transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+}
+.platform-tab:hover {
+    color: var(--text-main);
+    border-color: var(--border-bright);
+}
+.platform-tab.active {
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-color: var(--accent);
+    font-weight: 600;
+}
+.platform-panel {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-elevated);
+    padding: 28px;
+    margin-top: 16px;
+}
+.platform-lede {
+    color: var(--text-main);
+    line-height: 1.6;
+    max-width: 75ch;
+}
+.platform-body {
+    color: var(--text-muted);
+    line-height: 1.6;
+    max-width: 75ch;
+    margin-top: 12px;
+}
+.soon-badge {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--warning);
+    border: 1px solid var(--callout-warning-border);
+    background: var(--callout-warning-bg);
+    border-radius: var(--radius-pill);
+    padding: 5px 12px;
+}
+.code-block {
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    color: var(--text-main);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 20px;
+    margin-top: 16px;
+    overflow-x: auto;
+    white-space: nowrap;
+}
+@media (max-width: 640px) {
+    .platform-panel { padding: 20px; }
+}
