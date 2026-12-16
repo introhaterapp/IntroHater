@@ -69,6 +69,32 @@ const apiKeyAuth = async (req, res, next) => {
 };
 
 
+// Phase 0 — keyless public reads, gated by PUBLIC_READ_ENABLED (default
+// off). Used only on the two read routes in src/routes/v1.js. When the
+// flag is on and the request carries NO x-api-key header, the request
+// gets a synthetic anonymous identity whose _id is null on purpose:
+// createRateLimiter's keyGenerator falls back to req.ip for a falsy _id,
+// so anonymous traffic is bucketed per IP instead of joining the single
+// shared bucket behind the built-in public key (docs/RATE-LIMITS.md
+// flag #3). Any presented key — valid, invalid, or the public key — is
+// delegated to apiKeyAuth and validated exactly as before. When the flag
+// is off this is apiKeyAuth, byte for byte.
+const publicReadAuth = (req, res, next) => {
+    if (process.env.PUBLIC_READ_ENABLED === 'true' && !req.headers['x-api-key']) {
+        req.apiKey = {
+            _id: null,
+            key: null,
+            name: 'Public anonymous read',
+            permissions: ['read:segments'],
+            isAdminKey: false,
+            isPublicAnonymous: true
+        };
+        return next();
+    }
+    return apiKeyAuth(req, res, next);
+};
+
+
 const createRateLimiter = (options = {}) => {
     const defaultOptions = {
         windowMs: parseInt(process.env.API_RATE_WINDOW_MS) || 15 * 60 * 1000,
@@ -149,6 +175,7 @@ const validateAdminAccess = (req, res, next) => {
 
 module.exports = {
     apiKeyAuth,
+    publicReadAuth,
     createRateLimiter,
     requirePermission,
     validateAdminAccess,
