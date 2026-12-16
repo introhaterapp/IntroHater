@@ -8,10 +8,8 @@
     <title>IntroHater - API Console</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap"
-        rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=10">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css?v=11">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <style>
         .api-key-item {
@@ -108,7 +106,7 @@
 <body>
     <header>
         <div class="container">
-            <a href="/" class="logo text-gradient">
+            <a href="/" class="logo">
                 <img src="icon.svg" alt="Logo"> IntroHater
             </a>
             <nav id="mainNav">
@@ -117,6 +115,8 @@
                     <li><a href="catalog.html">Catalog</a></li>
                     <li><a href="api.html">Docs</a></li>
                     <li><a href="api-keys.html" class="active">Console</a></li>
+                    <li><a href="contribute.html">Contribute</a></li>
+                    <li><a href="profile.html">Profile</a></li>
                 </ul>
             </nav>
             <div class="header-actions">
@@ -140,6 +140,7 @@
             <div class="section-header-lg">
                 <h1>API Console</h1>
                 <p>Manage your developer keys and track usage.</p>
+                <p class="hint-line">Keys created here can read skips and stats. They can't change or delete anything.</p>
             </div>
 
             <div class="dashboard-grid">
@@ -150,6 +151,7 @@
                             <h3>My API Keys</h3>
                             <button id="btn-new-key" class="btn btn-primary">Generate New Key</button>
                         </div>
+                        <div id="keys-message" class="form-hint"></div>
                         <div id="keys-list" class="flex-col gap-12">
                             <!-- Keys will be injected here -->
                         </div>
@@ -215,7 +217,7 @@
     <div id="success-modal" class="hidden"
         style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 2100; display: flex; items-center; justify-center; align-items: center; justify-content: center;">
         <div class="glass-panel max-w-600 w-full">
-            <h3 class="text-gradient-primary">Key Generated Successfully!</h3>
+            <h3>Key Generated Successfully!</h3>
             <p class="text-sm text-dim mt-10">Copy this key now. For security reasons, you won't be able to see it
                 again.</p>
             <div class="mt-20">
@@ -241,6 +243,18 @@
         };
 
         async function init() {
+            let status = null;
+            try {
+                const statusRes = await fetch('/api/auth/status');
+                status = await statusRes.json();
+            } catch (e) {
+                showConnectionError();
+                return;
+            }
+            if (status && status.configured === false) {
+                showNotConfigured();
+                return;
+            }
             try {
                 const res = await fetch('/api/me');
                 if (res.ok) {
@@ -251,19 +265,48 @@
                     showLogin();
                 }
             } catch (e) {
-                showLogin();
+                showConnectionError();
             }
+        }
+
+        function showNotConfigured() {
+            UI.authCheck.innerHTML = `
+                <div class="glass-panel p-40">
+                    <h2 class="mb-20">Developer Access Only</h2>
+                    <p class="mb-32">Developer login isn't set up on this server yet, so this page can't be used right now.</p>
+                </div>
+            `;
+            UI.loginActions.classList.add('hidden');
+            UI.userInfo.classList.add('hidden');
+        }
+
+        function showConnectionError() {
+            UI.authCheck.innerHTML = `
+                <div class="glass-panel p-40">
+                    <h2 class="mb-20">Developer Access Only</h2>
+                    <p class="mb-32">We couldn't check whether you're logged in. Check your connection and reload the page.</p>
+                    <button class="btn btn-primary" onclick="location.reload()">Reload</button>
+                </div>
+            `;
         }
 
         function showLogin() {
             UI.authCheck.innerHTML = `
                 <div class="glass-panel p-40">
                     <h2 class="mb-20">Developer Access Only</h2>
-                    <p class="mb-32">You must be logged in to manage API keys and view usage statistics.</p>
+                    <p class="mb-32">This page is for developers building on the IntroHater API. It uses a separate Google/GitHub login — it is not your debrid key, and it's different from your Profile.</p>
                     <a href="/login" class="btn btn-primary">Login with Google / GitHub</a>
+                    <p class="mt-20">Just want to watch or add skips? You don't need this page — go to <a href="configure.html">Install</a> or <a href="contribute.html">Contribute</a> instead.</p>
                 </div>
             `;
             UI.loginActions.classList.remove('hidden');
+        }
+
+        function showKeysMessage(msg, isError = false) {
+            const el = document.getElementById('keys-message');
+            if (!el) return;
+            el.textContent = msg;
+            el.className = isError ? 'text-danger' : 'form-hint';
         }
 
         function showDashboard() {
@@ -290,13 +333,19 @@
                     return;
                 }
 
+                const PERMISSION_LABELS = { 'read:segments': 'Read skips', 'write:segments': 'Add skips', 'read:stats': 'Read stats' };
                 data.keys.forEach(key => {
                     const el = document.createElement('div');
                     el.className = 'api-key-item';
+                    const permissionsText = Array.isArray(key.permissions) && key.permissions.length
+                        ? key.permissions.map(p => PERMISSION_LABELS[p] || p).join(' · ')
+                        : '';
                     el.innerHTML = `
                         <div class="key-info">
                             <span class="key-name">${esc(key.name)}</span>
                             <span class="text-xs text-dim">Created: ${new Date(key.createdAt).toLocaleDateString()}</span>
+                            ${permissionsText ? `<span class="text-xs text-dim">${esc(permissionsText)}</span>` : ''}
+                            ${key.lastUsed ? `<span class="text-xs text-dim">Last used: ${new Date(key.lastUsed).toLocaleDateString()}</span>` : ''}
                             <span class="key-string">${esc(key.partialKey)}</span>
                         </div>
                         <button class="btn btn-danger-outline btn-revoke" data-id="${esc(key.id)}">Revoke</button>
@@ -349,7 +398,7 @@
 
         async function createKey() {
             const name = document.getElementById('input-key-name').value.trim();
-            if (!name) return alert('Please enter a key name');
+            if (!name) return showKeysMessage('Please enter a key name', true);
 
             const btn = document.getElementById('btn-create-key');
             btn.disabled = true;
@@ -370,10 +419,10 @@
                     loadKeys();
                 } else {
                     const err = await res.json();
-                    alert(err.error || 'Failed to generate key');
+                    showKeysMessage(err.error || 'Failed to generate key', true);
                 }
             } catch (e) {
-                alert('Server error');
+                showKeysMessage('Server error', true);
             } finally {
                 btn.disabled = false;
                 btn.textContent = 'Create Key';
@@ -386,13 +435,14 @@
             try {
                 const res = await fetch(`/api/keys/${id}`, { method: 'DELETE' });
                 if (res.ok) {
+                    showKeysMessage('Key revoked.');
                     loadKeys();
                     loadUsage();
                 } else {
-                    alert('Failed to revoke key');
+                    showKeysMessage('Failed to revoke key', true);
                 }
             } catch (e) {
-                alert('Server error');
+                showKeysMessage('Server error', true);
             }
         }
 
@@ -424,6 +474,47 @@
 
         init();
     </script>
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <a href="/" class="logo">IntroHater</a>
+                    <p class="footer-tagline">
+                        Making streaming better, one skip at a time.
+                    </p>
+                </div>
+                <div class="footer-col">
+                    <h4>Product</h4>
+                    <ul>
+                        <li><a href="catalog.html">Catalog</a></li>
+                        <li><a href="leaderboard.html">Leaderboard</a></li>
+                        <li><a href="contribute.html">Contribute</a></li>
+                    </ul>
+                </div>
+                <div class="footer-col">
+                    <h4>Developers</h4>
+                    <ul>
+                        <li><a href="api.html">API Documentation</a></li>
+                        <li><a href="api-keys.html">API Console</a></li>
+                        <li><a href="https://github.com/introhaterapp/IntroHater">GitHub</a></li>
+                        <li><a href="https://github.com/introhaterapp/IntroHater/issues">Report Issue</a></li>
+                    </ul>
+                </div>
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul>
+                        <li><a href="privacy.html">Privacy Policy</a></li>
+                        <li><a href="terms.html">Terms of Service</a></li>
+                        <li><a href="admin.html">Admin</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2026 IntroHater. Open source and community powered.</p>
+            </div>
+        </div>
+    </footer>
+
 </body>
 
 </html>

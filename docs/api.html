@@ -10,21 +10,19 @@
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap"
-        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     <!-- Styles -->
-    <link rel="stylesheet" href="css/style.css?v=10">
+    <link rel="stylesheet" href="css/style.css?v=11">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.min.css">
 
     <style>
         /* Modern Swagger UI integration */
         #swagger-ui {
             margin-top: 20px;
-            background: rgba(255, 255, 255, 0.02);
-            border-radius: 12px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
             padding: 20px;
         }
 
@@ -45,7 +43,7 @@
 
     <header>
         <div class="container">
-            <a href="/" class="logo text-gradient">
+            <a href="/" class="logo">
                 <img src="icon.svg" alt="IntroHater logo">
                 IntroHater
             </a>
@@ -63,7 +61,7 @@
                     <li><a href="leaderboard.html">Leaderboard</a></li>
                     <li><a href="contribute.html">Contribute</a></li>
                     <li><a href="profile.html">Profile</a></li>
-                    <li><a href="api.html" class="active">Docs</a></li>
+                    <li><a href="api.html" class="active">API Docs</a></li>
                     <li><a href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer">GitHub</a></li>
                 </ul>
             </nav>
@@ -76,10 +74,15 @@
     <main>
         <section class="section" style="padding-top: 100px;">
             <div class="container">
-                <div class="header-content text-center" style="margin-bottom: 40px;">
-                    <h1 class="text-gradient">API Documentation</h1>
-                    <p class="hero-subtitle">
-                        Integrate IntroHater skip segments into your own applications.
+                <div class="header-content" style="margin-bottom: 40px;">
+                    <p class="eyebrow">Developers</p>
+                    <h1>API Documentation</h1>
+                    <p class="hero-subtitle" style="margin-left: 0;">
+                        Build IntroHater skip segments into your own player or app. The API is free:
+                        fetch segments for any episode, subscribe to changes, or sync the whole
+                        database. Most endpoints need an API key —
+                        <a href="api-keys.html" class="text-link">get one in the API Console</a>
+                        (separate Google/GitHub login, read access by default).
                     </p>
                 </div>
 
@@ -117,6 +120,7 @@
                     <ul>
                         <li><a href="privacy.html">Privacy Policy</a></li>
                         <li><a href="terms.html">Terms of Service</a></li>
+                        <li><a href="admin.html">Admin</a></li>
                     </ul>
                 </div>
             </div>

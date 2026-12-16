@@ -86,6 +86,13 @@ router.use('/', submissionsRoutes);
  *               properties:
  *                 valid:
  *                   type: boolean
+ *                 warnings:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       key: { type: string }
+ *                       message: { type: string }
  *                 checks:
  *                   type: object
  *                   properties:
@@ -103,24 +110,44 @@ router.use('/', submissionsRoutes);
 router.post('/validate-config', async (req, res) => {
     const { provider = 'realdebrid', debridKey, scraperUrl } = req.body || {};
 
+    const providerConfig = getProvider(provider);
+    const providerName = providerConfig?.name || 'Debrid';
+
     const checks = {
-        debrid: { ok: false, message: 'Debrid API key required' },
-        scraper: { ok: false, message: 'Stream source URL required' }
+        debrid: { ok: false, message: `No API key entered — paste the key from your ${providerName} account.` },
+        scraper: { ok: false, message: 'No AIOstreams link entered — copy the manifest link from AIOstreams and paste it here.' }
     };
 
+    const warnings = [];
+    const addTorboxTranscodeWarning = () => {
+        if (!warnings.some(w => w.key === 'torbox-transcode')) {
+            warnings.push({
+                key: 'torbox-transcode',
+                message: "Heads up: videos TorBox converts for web playback will play fine, but without auto-skip — those converted files can't be cut. Videos TorBox serves as direct files skip normally."
+            });
+        }
+    };
+    if (String(provider).toLowerCase() === 'torbox') {
+        addTorboxTranscodeWarning();
+    }
+
     if (debridKey) {
-        const providerConfig = getProvider(provider);
         const valid = await verifyDebridKey(provider, debridKey);
         checks.debrid = valid
-            ? { ok: true, message: `${providerConfig?.name || 'Debrid'} API key verified` }
-            : { ok: false, message: `Invalid ${providerConfig?.name || 'debrid'} API key` };
+            ? { ok: true, message: `${providerName} key works.` }
+            : { ok: false, message: `That key didn't work. Make sure you picked the right service, then copy the key again from your ${providerName} account page and paste it here.` };
     }
 
     if (scraperUrl) {
         try {
             let url = scraperUrl.trim();
+            // Users often paste the Stremio install link instead of the
+            // manifest URL — it is the same address with a different scheme.
+            if (url.startsWith('stremio://')) {
+                url = 'https://' + url.slice('stremio://'.length);
+            }
             if (!url.startsWith('http')) {
-                checks.scraper = { ok: false, message: 'Stream source must be an https URL' };
+                checks.scraper = { ok: false, message: "That link doesn't look right — it should start with https:// and end with /manifest.json. Copy it again from AIOstreams." };
             } else {
                 if (!url.endsWith('/manifest.json')) {
                     url = url.replace(/\/$/, '') + '/manifest.json';
@@ -128,28 +155,32 @@ router.post('/validate-config', async (req, res) => {
                 const response = await axios.get(url, { timeout: 8000 });
                 const manifest = response.data;
                 if (manifest && (manifest.id || manifest.name)) {
+                    if (/torbox/i.test(manifest.name || '') || /torbox/i.test(manifest.id || '')) {
+                        addTorboxTranscodeWarning();
+                    }
                     checks.scraper = {
                         ok: true,
-                        message: `Connected to ${manifest.name || manifest.id}`
+                        message: `Connected to ${manifest.name || manifest.id}. That's your stream source — ready.`
                     };
                 } else {
                     checks.scraper = {
                         ok: false,
-                        message: 'URL responded but does not look like a Stremio addon manifest'
+                        message: "That link opened, but it isn't a Stremio addon link. In AIOstreams, copy the link that ends with /manifest.json."
                     };
                 }
             }
         } catch {
             checks.scraper = {
                 ok: false,
-                message: 'Could not reach stream source — check your AIOstreams manifest URL'
+                message: "We couldn't open that link. Check you copied the whole AIOstreams link (it ends with /manifest.json), then try again."
             };
         }
     }
 
     res.json({
         valid: checks.debrid.ok && checks.scraper.ok,
-        checks
+        checks,
+        warnings
     });
 });
 

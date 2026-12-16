@@ -45,6 +45,41 @@ describe('User Service', () => {
         });
     });
 
+    describe('updateUserStats firstSeen', () => {
+        it('creates a first-time user record with firstSeen via $setOnInsert', async () => {
+            userRepository.findByUserId.mockResolvedValue(null);
+
+            await userService.updateUserStats('brand-new-user', { segments: 1 });
+
+            expect(userRepository.updateOne).toHaveBeenCalledWith(
+                { userId: 'brand-new-user' },
+                {
+                    $setOnInsert: expect.objectContaining({
+                        userId: 'brand-new-user',
+                        firstSeen: expect.any(String),
+                        segments: 0,
+                        votes: 0,
+                        votedVideos: [],
+                        watchHistory: [],
+                        savedTime: 0
+                    })
+                },
+                { upsert: true }
+            );
+        });
+
+        it('does not create a record when the user already exists', async () => {
+            userRepository.findByUserId.mockResolvedValue({ userId: 'known-user' });
+
+            await userService.updateUserStats('known-user', { segments: 2 });
+
+            const insertCalls = userRepository.updateOne.mock.calls.filter(
+                ([, update]) => update.$setOnInsert
+            );
+            expect(insertCalls).toHaveLength(0);
+        });
+    });
+
     describe('getLeaderboard', () => {
         it('should return sorted leaderboard from Repository', async () => {
             const mockUsers = [

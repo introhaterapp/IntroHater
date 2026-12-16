@@ -265,6 +265,12 @@ router.post('/stats/personal', requireRdAuth, async (req, res) => {
         if (stats) {
             const leaderboard = await userService.getLeaderboard(1000);
             const rank = leaderboard.findIndex(u => u.userId === userId) + 1;
+            const breakdownData = await skipService.getContributorBreakdown(userId);
+            const breakdown = {
+                byLabel: breakdownData.byLabel || {},
+                total: breakdownData.total || 0,
+                verified: breakdownData.verified || 0
+            };
 
             const enrichedHistory = await Promise.all((stats.watchHistory || []).slice(0, 15).map(async (item) => {
                 const parts = item.videoId.split(':');
@@ -302,10 +308,25 @@ router.post('/stats/personal', requireRdAuth, async (req, res) => {
                 userId: userId,
                 savedTime: stats.savedTime || 0,
                 rank: rank > 0 ? rank : "-",
-                history: enrichedHistory
+                history: enrichedHistory,
+                breakdown,
+                showsContributed: breakdownData.showsContributed || 0,
+                approvalRate: breakdown.total > 0 ? Math.round(breakdown.verified / breakdown.total * 100) : null,
+                firstSeen: stats.firstSeen || null
             });
         } else {
-            res.json({ userId: userId, segments: 0, votes: 0, savedTime: 0, rank: "-", history: [] });
+            res.json({
+                userId: userId,
+                segments: 0,
+                votes: 0,
+                savedTime: 0,
+                rank: "-",
+                history: [],
+                breakdown: { byLabel: {}, total: 0, verified: 0 },
+                showsContributed: 0,
+                approvalRate: null,
+                firstSeen: null
+            });
         }
     } catch (e) {
         console.error("Personal Stats error:", e);

@@ -1,25 +1,37 @@
 :root {
-    /* Semantic surfaces */
-    --surface: #09090b;
-    --surface-elevated: #18181b;
-    --accent: #6366f1;
-    --text-main: #fafafa;
-    --text-muted: #a1a1aa;
+    /* Design system: "Cinema editorial" — warm charcoal surfaces, paper-cream
+       text, ONE accent (projector orange). Flat only: no gradients, no glass,
+       no glow shadows. Type: Fraunces (display) / Public Sans (body) /
+       IBM Plex Mono (labels, step numbers, keys). */
+    --surface: #16120e;
+    --surface-elevated: #1f1a14;
+    --accent: #f95d1e;
+    --accent-ink: #22130a;
+    --text-main: #f4eee2;
+    --text-muted: #b8ac97;
 
     /* Legacy aliases (keep theme compatibility) */
     --bg-dark: var(--surface);
     --bg-card: var(--surface-elevated);
-    --bg-elevated: #27272a;
+    --bg-elevated: #2a231a;
 
     --primary: var(--accent);
-    --primary-hover: #4f46e5;
-    --primary-glow: rgba(99, 102, 241, 0.15);
-    --primary-dim: rgba(255, 255, 255, 0.03);
+    --primary-hover: #e04e12;
+    --primary-glow: rgba(249, 93, 30, 0.12);
+    --primary-dim: rgba(249, 93, 30, 0.08);
 
-    --text-dim: #71717a;
+    --text-dim: #8a7e68;
 
-    --border: rgba(255, 255, 255, 0.08);
-    --border-bright: rgba(255, 255, 255, 0.15);
+    --border: #372c1f;
+    --border-bright: #54432c;
+
+    --success: #a3c585;
+    --danger: #e05d4d;
+    --warning: #e3b341;
+
+    --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+    --font-body: 'Public Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
 
     /* Spacing scale */
     --space-1: 4px;
@@ -45,26 +57,26 @@
     --header-height: 72px;
     --header-height-mobile: 64px;
 
-    --radius: 12px;
+    --radius: 10px;
     --radius-sm: 6px;
-    --radius-lg: 16px;
+    --radius-lg: 14px;
     --radius-pill: 9999px;
-    --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-    --shadow-premium: 0 10px 15px -3px rgba(0, 0, 0, 0.15), 0 4px 6px -2px rgba(0, 0, 0, 0.08);
+    --shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 1px 0 rgba(0, 0, 0, 0.35);
+    --shadow-lg: 0 2px 0 rgba(0, 0, 0, 0.35);
+    --shadow-premium: 0 2px 0 rgba(0, 0, 0, 0.35);
 
     --transition-fast: 0.15s ease;
     --transition-normal: 0.25s ease;
     --transition-slow: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 
-    /* Callout colors */
-    --callout-info-bg: rgba(99, 102, 241, 0.1);
-    --callout-info-border: rgba(99, 102, 241, 0.25);
-    --callout-info-accent: #6366f1;
-    --callout-warning-bg: rgba(245, 158, 11, 0.12);
-    --callout-warning-border: #f59e0b;
-    --callout-warning-accent: #f59e0b;
-    --callout-blue-bg: rgba(59, 130, 246, 0.15);
-    --callout-blue-border: #3b82f6;
+    /* Callout colors — flat tints with a strong left rule, no glass */
+    --callout-info-bg: rgba(244, 238, 226, 0.04);
+    --callout-info-border: var(--border-bright);
+    --callout-info-accent: var(--accent);
+    --callout-warning-bg: rgba(227, 179, 65, 0.1);
+    --callout-warning-border: #8a6d1f;
+    --callout-warning-accent: var(--warning);
+    --callout-blue-bg: rgba(244, 238, 226, 0.04);
+    --callout-blue-border: var(--border-bright);
 }

@@ -5,36 +5,34 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="dark">
-    <title>Intro Hater - Ultimate Stremio Skip Addon</title>
+    <title>IntroHater — Skip Intros and Credits in Stremio</title>
 
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap"
-        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
 
-    <link rel="stylesheet" href="css/style.css?v=10">
+    <link rel="stylesheet" href="css/style.css?v=11">
 
 
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <link rel="apple-touch-icon" href="icon.svg">
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#6366f1">
+    <meta name="theme-color" content="#16120e">
 
 
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://introhater.com/">
-    <meta property="og:title" content="IntroHater - Ultimate Stremio Skip Addon">
+    <meta property="og:title" content="IntroHater — Skip Intros and Credits in Stremio">
     <meta property="og:description"
-        content="The most advanced auto-skip addon for Stremio. Skip intros, outros, and credits automatically.">
+        content="A free Stremio add-on that skips intros, recaps, and credits automatically, using times contributed by the community.">
     <meta property="og:image" content="https://introhater.com/selectstream-targetmeansskipenabled.png">
     <meta property="og:image:alt" content="IntroHater skip stream selected in Stremio">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://introhater.com/selectstream-targetmeansskipenabled.png">
     <meta name="description"
-        content="The most advanced auto-skip addon for Stremio. Skip intros, outros, and credits automatically. Community powered.">
+        content="A free Stremio add-on that skips intros, recaps, and credits automatically, using times contributed by the community.">
     <script src="js/main.js?v=4" defer></script>
 </head>
 
@@ -43,7 +41,7 @@
 
     <header>
         <div class="container">
-            <a href="/" class="logo text-gradient">
+            <a href="/" class="logo">
                 <img src="icon.svg" alt="IntroHater logo">
                 IntroHater
             </a>
@@ -62,7 +60,7 @@
                     <li><a href="leaderboard.html">Leaderboard</a></li>
                     <li><a href="contribute.html">Contribute</a></li>
                     <li><a href="profile.html">Profile</a></li>
-                    <li><a href="api.html">Docs</a></li>
+                    <li><a href="api.html">API Docs</a></li>
                     <li><a href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer">GitHub</a></li>
                 </ul>
             </nav>
@@ -119,78 +117,167 @@
     </div>
 
     <main id="main-content">
-        <section class="section hero text-center">
+        <section class="section hero">
             <div class="container hero-container">
-                <h1 class="hero-title reveal-on-scroll">
-                    Skip the Boring.<br>
-                    <span class="text-gradient-primary accent-glow">Focus on the Story.</span>
+                <p class="eyebrow">A free add-on for Stremio</p>
+                <h1 class="hero-title">
+                    Skip the intro.<br>
+                    Keep the story.
                 </h1>
-                <p class="hero-subtitle reveal-on-scroll">
-                    The most advanced auto-skip addon for Stremio. Enhanced by community data.
-                </p>
-                <p class="reveal-on-scroll" style="color: var(--text-muted); font-size: 0.95rem; max-width: 520px; margin: 0 auto 8px;">
-                    Requires: Stremio + a debrid service + <a href="https://aiostreams.elfhosted.com/stremio/configure" target="_blank" style="color: var(--primary);">AIOstreams</a> configured first.
+                <p class="hero-subtitle" style="margin-left: 0;">
+                    IntroHater removes TV and movie intros, recaps, and credits in Stremio before they
+                    play — no button to press, nothing to fast-forward. The times come from a community
+                    database that grows every day.
                 </p>
 
-                <div class="hero-buttons justify-center reveal-on-scroll">
+                <div class="hero-buttons" style="justify-content: flex-start;">
                     <a href="configure.html" class="btn btn-primary">
-                        Install Addon
+                        Install — it takes about 5 minutes
                     </a>
-                    <a href="contribute.html" class="btn btn-secondary">
-                        Contribute
+                    <a href="#how-it-works" class="btn btn-secondary">
+                        How it works
                     </a>
                 </div>
 
-                <div class="stats-bar reveal-on-scroll">
-                    <div class="stat-item">
+                <div class="stats-bar" style="justify-content: flex-start;">
+                    <div class="stat-item" style="text-align: left;">
                         <div id="stat-users" class="stat-value-sm">...</div>
                         <div class="stat-label-sm">Users</div>
                     </div>
-                    <div class="stat-item">
+                    <div class="stat-item" style="text-align: left;">
                         <div id="stat-shows" class="stat-value-sm">...</div>
                         <div class="stat-label-sm">Shows</div>
                     </div>
-                    <div class="stat-item">
+                    <div class="stat-item" style="text-align: left;">
                         <div id="stat-episodes" class="stat-value-sm">...</div>
                         <div class="stat-label-sm">Episodes</div>
                     </div>
-                    <div class="stat-item">
+                    <div class="stat-item" style="text-align: left;">
                         <div id="stat-skips" class="stat-value-sm">...</div>
-                        <div class="stat-label-sm">Segments</div>
+                        <div class="stat-label-sm">Skip segments</div>
                     </div>
-                    <div class="stat-item">
+                    <div class="stat-item" style="text-align: left;">
                         <div id="stat-saved" class="stat-value-sm">...</div>
-                        <div class="stat-label-sm">Time Saved</div>
+                        <div class="stat-label-sm">Time saved</div>
                     </div>
                 </div>
             </div>
         </section>
 
-        <section class="section how-it-works">
+        <section class="section" id="before-you-start">
             <div class="container">
-                <div class="steps-row reveal-on-scroll">
+                <div class="section-head-left">
+                    <p class="eyebrow">Before you start</p>
+                    <h2>You need three things</h2>
+                    <p>
+                        IntroHater is not a streaming service and it does not find videos by itself.
+                        It sits on top of a setup most Stremio users already have. If you are missing
+                        a piece, get it first — the install page checks everything for you at the end.
+                    </p>
+                </div>
+                <div class="need-grid">
+                    <div class="need-item">
+                        <span class="need-num">01</span>
+                        <h3>Stremio</h3>
+                        <p>
+                            The free app you watch in. Available for Windows, Mac, Linux, Android,
+                            Android TV, and the web.
+                            <a href="https://www.stremio.com/downloads" target="_blank" rel="noopener noreferrer" class="text-link">Download Stremio</a>
+                        </p>
+                    </div>
+                    <div class="need-item">
+                        <span class="need-num">02</span>
+                        <h3>A debrid account</h3>
+                        <p>
+                            A debrid service is the subscription that actually fetches your streams
+                            in Stremio — most people use Real-Debrid. It gives you a personal
+                            <strong>API key</strong> (a long code) that you will paste once during setup.
+                            <a href="https://real-debrid.com" target="_blank" rel="noopener noreferrer" class="text-link">Real-Debrid</a> ·
+                            <a href="https://torbox.app" target="_blank" rel="noopener noreferrer" class="text-link">TorBox</a>
+                        </p>
+                    </div>
+                    <div class="need-item">
+                        <span class="need-num">03</span>
+                        <h3>AIOstreams</h3>
+                        <p>
+                            A free add-on that finds the streams for your debrid account. IntroHater
+                            reuses the streams it finds and cuts the intros out of them.
+                            <a href="https://aiostreams.elfhosted.com/stremio/configure" target="_blank" rel="noopener noreferrer" class="text-link">Set up AIOstreams</a>
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="section how-it-works" id="how-it-works">
+            <div class="container">
+                <div class="section-head-left">
+                    <p class="eyebrow">How it works</p>
+                    <h2>Three steps, once</h2>
+                </div>
+                <div class="steps-row" style="margin: 24px 0 0; justify-content: flex-start;">
                     <div class="step-item">
                         <span class="step-num">1</span>
-                        <span>Configure with your debrid key and AIOstreams URL</span>
+                        <span>Set up AIOstreams with your debrid account — about five minutes, one time only.</span>
                     </div>
                     <div class="step-item">
                         <span class="step-num">2</span>
-                        <span>Install the addon to Stremio in one click</span>
+                        <span>On our install page, paste your debrid key and your AIOstreams link. We check both before anything is installed.</span>
                     </div>
                     <div class="step-item">
                         <span class="step-num">3</span>
-                        <span>Pick a skip-enabled stream and enjoy</span>
+                        <span>In Stremio, pick the stream marked 🎯 Skip. The intro is already gone.</span>
                     </div>
                 </div>
             </div>
         </section>
 
-        <section class="section status-section reveal-on-scroll">
+        <section class="section" id="compatibility">
+            <div class="container">
+                <div class="section-head-left">
+                    <p class="eyebrow">Compatibility</p>
+                    <h2>What works where</h2>
+                    <p>
+                        Almost everything skips. Two situations can play a video without the skip —
+                        nothing is broken in those cases; those files cannot be cut. The summary:
+                    </p>
+                </div>
+                <table class="compat-table">
+                    <thead>
+                        <tr><th>Where you watch</th><th>Result</th><th>What to know</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Stremio on computer or web</td>
+                            <td class="compat-yes">Full auto-skip</td>
+                            <td>Pick the stream marked 🎯 Skip.</td>
+                        </tr>
+                        <tr>
+                            <td>Android phone or tablet</td>
+                            <td class="compat-yes">Full auto-skip</td>
+                            <td>Pick the stream marked 🎯 Skip.</td>
+                        </tr>
+                        <tr>
+                            <td>Android TV / Fire Stick</td>
+                            <td class="compat-partial">Skip, with one exception</td>
+                            <td>Most videos skip. For MKV files, pick the 📺 Direct stream instead — it plays normally, just without the skip.</td>
+                        </tr>
+                        <tr>
+                            <td>TorBox web conversions</td>
+                            <td class="compat-partial">Plays, no skip</td>
+                            <td>When TorBox converts a video for web playback, the converted file cannot be cut, so it plays as-is. Videos TorBox serves as direct files skip normally.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="section status-section">
             <div class="container">
                 <div class="glass-panel status-panel">
                     <div class="status-panel-header">
-                        <h3>Service Status</h3>
-                        <p class="text-sm text-dim">Real-time health of our dependencies</p>
+                        <h3>Service status</h3>
+                        <p class="text-sm text-dim">Whether the services IntroHater depends on are up right now</p>
                     </div>
                     <div id="service-status-grid" class="status-grid-modern">
 
@@ -203,37 +290,35 @@
 
         <section class="section card-section">
             <div class="container">
-                <div class="section-header section-header-lg text-center">
-                    <h2>Why IntroHater?</h2>
-                    <p>Built for power users who value their time.
-                    </p>
+                <div class="section-head-left">
+                    <p class="eyebrow">Why IntroHater</p>
+                    <h2>Built differently, on purpose</h2>
                 </div>
 
-                <div class="grid-3">
-                    <div class="card">
-                        <div class="feature-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-                        </div>
-                        <h3>Instant Processing</h3>
-                        <p>Skips intros cleanly without buffering or delay. The addon pre-fetches segment data for
-                            seamless playback.</p>
+                <div class="need-grid">
+                    <div class="need-item">
+                        <h3>The intro is removed, not skipped over</h3>
+                        <p>
+                            Most tools jump past the intro after it starts. IntroHater rebuilds the
+                            stream with the intro cut out before it reaches your player, so playback
+                            is seamless — the episode simply starts where the story does.
+                        </p>
                     </div>
-
-                    <div class="card">
-                        <div class="feature-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z"/><path d="M9 21h6"/><path d="M10 17v1"/><path d="M14 17v1"/></svg>
-                        </div>
-                        <h3>Smart Recognition</h3>
-                        <p>Combines external and user-submitted data to ensure accurate start and end times for any
-                            show.</p>
+                    <div class="need-item">
+                        <h3>Times come from people, checked by votes</h3>
+                        <p>
+                            Every skip time in the database was added by a viewer and is checked by
+                            community votes. Wrong times get reported and fixed. You can
+                            <a href="contribute.html" class="text-link">add times yourself</a> in about a minute.
+                        </p>
                     </div>
-
-                    <div class="card">
-                        <div class="feature-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                        </div>
-                        <h3>Privacy Focused</h3>
-                        <p>Open source and transparent. No tracking of your personal viewing habits, ever.</p>
+                    <div class="need-item">
+                        <h3>Free, open source, no tracking</h3>
+                        <p>
+                            The code is public, the database is community-owned, and there are no
+                            accounts to create. Your debrid key stays in your browser and in your
+                            Stremio config — we never see your password.
+                        </p>
                     </div>
                 </div>
             </div>
@@ -257,12 +342,13 @@
                     <ul>
                         <li><a href="catalog.html">Catalog</a></li>
                         <li><a href="leaderboard.html">Leaderboard</a></li>
+                        <li><a href="contribute.html">Contribute</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">
                     <h4>Developers</h4>
                     <ul>
-                        <li><a href="api.html">Documentation</a></li>
+                        <li><a href="api.html">API Documentation</a></li>
                         <li><a href="api-keys.html">API Console</a></li>
                         <li><a href="https://github.com/introhaterapp/IntroHater">GitHub</a></li>
                         <li><a href="https://github.com/introhaterapp/IntroHater/issues">Report Issue</a></li>
@@ -273,6 +359,7 @@
                     <ul>
                         <li><a href="privacy.html">Privacy Policy</a></li>
                         <li><a href="terms.html">Terms of Service</a></li>
+                        <li><a href="admin.html">Admin</a></li>
                     </ul>
                 </div>
             </div>

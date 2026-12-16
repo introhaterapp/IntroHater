@@ -104,5 +104,151 @@ describe('POST /api/validate-config', () => {
         expect(res.body.valid).toBe(false);
         expect(res.body.checks.debrid.ok).toBe(true);
         expect(res.body.checks.scraper.ok).toBe(false);
+        expect(res.body.checks.scraper.message).toBe(
+            "We couldn't open that link. Check you copied the whole AIOstreams link (it ends with /manifest.json), then try again."
+        );
+    });
+
+    it('uses plain-language messages when key and URL are missing', async () => {
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({});
+
+        expect(res.body.checks.debrid.message).toBe(
+            'No API key entered — paste the key from your Real-Debrid account.'
+        );
+        expect(res.body.checks.scraper.message).toBe(
+            'No AIOstreams link entered — copy the manifest link from AIOstreams and paste it here.'
+        );
+        expect(res.body.warnings).toEqual([]);
+    });
+
+    it('uses plain-language messages for a bad key and for passing checks', async () => {
+        verifyDebridKey.mockResolvedValue(false);
+        axios.get.mockResolvedValue({
+            data: { id: 'org.aiostreams', name: 'AIOStreams' }
+        });
+
+        const bad = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'realdebrid',
+                debridKey: 'bad-key',
+                scraperUrl: 'https://aiostreams.example.com/manifest.json'
+            });
+
+        expect(bad.body.checks.debrid.message).toBe(
+            "That key didn't work. Make sure you picked the right service, then copy the key again from your Real-Debrid account page and paste it here."
+        );
+        expect(bad.body.checks.scraper.message).toBe(
+            "Connected to AIOStreams. That's your stream source — ready."
+        );
+
+        verifyDebridKey.mockResolvedValue(true);
+        const good = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'realdebrid',
+                debridKey: 'test-key',
+                scraperUrl: 'https://aiostreams.example.com/manifest.json'
+            });
+
+        expect(good.body.checks.debrid.message).toBe('Real-Debrid key works.');
+    });
+
+    it('rejects a link that does not start with http in plain language', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'realdebrid',
+                debridKey: 'test-key',
+                scraperUrl: 'aiostreams.example.com/manifest.json'
+            });
+
+        expect(res.body.checks.scraper.ok).toBe(false);
+        expect(res.body.checks.scraper.message).toBe(
+            "That link doesn't look right — it should start with https:// and end with /manifest.json. Copy it again from AIOstreams."
+        );
+        expect(axios.get).not.toHaveBeenCalled();
+    });
+
+    it('explains when the link opens but is not a Stremio addon manifest', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+        axios.get.mockResolvedValue({ data: { hello: 'world' } });
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'realdebrid',
+                debridKey: 'test-key',
+                scraperUrl: 'https://example.com/manifest.json'
+            });
+
+        expect(res.body.checks.scraper.ok).toBe(false);
+        expect(res.body.checks.scraper.message).toBe(
+            "That link opened, but it isn't a Stremio addon link. In AIOstreams, copy the link that ends with /manifest.json."
+        );
+    });
+
+    it('accepts a pasted stremio:// install link by converting it to https://', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+        axios.get.mockResolvedValue({
+            data: { id: 'org.aiostreams', name: 'AIOStreams' }
+        });
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'realdebrid',
+                debridKey: 'test-key',
+                scraperUrl: 'stremio://aiostreams.example.com/manifest.json'
+            });
+
+        expect(res.body.valid).toBe(true);
+        expect(res.body.checks.scraper.ok).toBe(true);
+        expect(axios.get).toHaveBeenCalledWith(
+            'https://aiostreams.example.com/manifest.json',
+            expect.objectContaining({ timeout: 8000 })
+        );
+    });
+
+    it('warns about TorBox transcoded playback when the provider is torbox', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+        axios.get.mockResolvedValue({
+            data: { id: 'org.aiostreams', name: 'AIOStreams' }
+        });
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'torbox',
+                debridKey: 'test-key',
+                scraperUrl: 'https://aiostreams.example.com/manifest.json'
+            });
+
+        expect(res.body.warnings).toHaveLength(1);
+        expect(res.body.warnings[0].key).toBe('torbox-transcode');
+        expect(res.body.warnings[0].message).toContain('TorBox converts');
+    });
+
+    it('warns about TorBox transcoded playback when the manifest is TorBox (deduped)', async () => {
+        verifyDebridKey.mockResolvedValue(true);
+        axios.get.mockResolvedValue({
+            data: { id: 'app.torbox.streams', name: 'TorBox Streams' }
+        });
+
+        const res = await request(app)
+            .post('/api/validate-config')
+            .send({
+                provider: 'torbox',
+                debridKey: 'test-key',
+                scraperUrl: 'https://torbox.example.com/manifest.json'
+            });
+
+        // Both the provider and the manifest point at TorBox — still one warning.
+        expect(res.body.warnings).toHaveLength(1);
+        expect(res.body.warnings[0].key).toBe('torbox-transcode');
     });
 });

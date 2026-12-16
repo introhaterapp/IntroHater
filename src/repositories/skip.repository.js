@@ -73,6 +73,22 @@ class SkipRepository extends BaseRepository {
         );
     }
 
+    async getContributorBreakdown(userId) {
+        return await this.aggregate([
+            { $match: { 'segments.contributors': userId } },
+            { $unwind: '$segments' },
+            { $match: { 'segments.contributors': userId } },
+            {
+                $group: {
+                    _id: '$segments.label',
+                    count: { $sum: 1 },
+                    verified: { $sum: { $cond: [{ $eq: ['$segments.verified', true] }, 1, 0] } },
+                    fullIds: { $addToSet: '$fullId' }
+                }
+            }
+        ]);
+    }
+
     async getGlobalStats() {
         return await this.aggregate([
             { $project: { numSegments: { $size: { $ifNull: ["$segments", []] } } } },

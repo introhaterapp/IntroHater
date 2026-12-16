@@ -67,7 +67,29 @@ async function updateUserStats(userId, updates) {
     await ensureInit();
 
     try {
-        
+        // Make sure a first-time contributor gets a record (with a
+        // firstSeen timestamp) before the update branches below run —
+        // some of them upsert:false and would otherwise drop the update.
+        const existingUser = await userRepository.findByUserId(userId);
+        if (!existingUser) {
+            await userRepository.updateOne(
+                { userId },
+                {
+                    $setOnInsert: {
+                        userId,
+                        firstSeen: new Date().toISOString(),
+                        segments: 0,
+                        votes: 0,
+                        votedVideos: [],
+                        watchHistory: [],
+                        savedTime: 0
+                    }
+                },
+                { upsert: true }
+            );
+        }
+
+
         if (updates.votes && updates.videoId) {
             const videoId = updates.videoId;
             const voteVal = updates.votes;

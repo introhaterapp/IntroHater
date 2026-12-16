@@ -55,7 +55,7 @@ async function initializeCatalog() {
         order: [[0, 'asc']], 
         pageLength: 25,
         language: {
-            emptyTable: "No entries found in the catalog.",
+            emptyTable: "Nothing in the catalog matches yet. Try a different spelling — or be the first to add this show on the Contribute page.",
             processing: '<div class="spinner"></div>'
         },
         columns: [

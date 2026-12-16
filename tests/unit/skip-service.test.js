@@ -5,6 +5,7 @@ jest.mock('../../src/repositories/skip.repository', () => ({
     findByFullId: jest.fn().mockResolvedValue(null),
     findBySeriesId: jest.fn().mockResolvedValue([]),
     getRecentSegments: jest.fn().mockResolvedValue([]),
+    getContributorBreakdown: jest.fn().mockResolvedValue([]),
     getGlobalStats: jest.fn().mockResolvedValue([{ total: 0 }]),
     addSegment: jest.fn().mockResolvedValue({ start: 10, end: 20, label: 'Intro' }),
     updateSegments: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
@@ -223,6 +224,35 @@ describe('Skip Service', () => {
             expect(wsTicker.broadcast).toHaveBeenCalledWith(
                 expect.objectContaining({ videoId: 'tt12345:1:1', label: 'Intro', episode: 'S1E1' })
             );
+        });
+    });
+
+    describe('getContributorBreakdown', () => {
+        it('maps repository group rows to byLabel/total/verified/showsContributed', async () => {
+            skipService = await loadService();
+            skipRepository.getContributorBreakdown.mockResolvedValue([
+                { _id: 'Intro', count: 3, verified: 2, fullIds: ['tt111:1:1', 'tt111:1:2', 'tt222:1:1'] },
+                { _id: 'Outro', count: 1, verified: 1, fullIds: ['tt111:1:3'] },
+                { _id: 'Credits', count: 2, verified: 0, fullIds: ['tt333', 'tt222:2:1'] }
+            ]);
+
+            const result = await skipService.getContributorBreakdown('user123');
+
+            expect(skipRepository.getContributorBreakdown).toHaveBeenCalledWith('user123');
+            expect(result.byLabel).toEqual({ Intro: 3, Outro: 1, Credits: 2 });
+            expect(result.total).toBe(6);
+            expect(result.verified).toBe(3);
+            // Distinct series roots: tt111, tt222, tt333
+            expect(result.showsContributed).toBe(3);
+        });
+
+        it('returns an empty breakdown when the user has no contributions', async () => {
+            skipService = await loadService();
+            skipRepository.getContributorBreakdown.mockResolvedValue([]);
+
+            const result = await skipService.getContributorBreakdown('ghost');
+
+            expect(result).toEqual({ byLabel: {}, total: 0, verified: 0, showsContributed: 0 });
         });
     });
 
