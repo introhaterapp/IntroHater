@@ -14,6 +14,13 @@ try {
 } catch { /* ignore optional ffprobe-static */ }
 
 const { getCachedProbe, setCachedProbe } = require('./cache-service');
+const { detectContainer } = require('../utils/container-detection');
+
+// Both manifest generators lead with this many bytes of the file. The
+// Smart manifest serves ONLY this header plus the post-skip tail, so any
+// pre-skip content past the header is dropped unless the intro starts
+// inside it (see smartManifestCoversIntro).
+const SMART_HEADER_SIZE = 5000000;
 
 
 // SSRF Protection (Duplicate of server logic for modularity)
@@ -29,10 +36,86 @@ function isSafeUrl(urlStr) {
 }
 
 /**
+ * Walks the top-level MP4 box headers in a buffer (typically the file's
+ * first bytes) and reports moov placement:
+ *   true  — a moov box appears before any mdat box (faststart)
+ *   false — an mdat box appears before any moov box (moov lives later,
+ *           in practice at the end of the file)
+ *   null  — neither box header was found / the buffer is truncated or
+ *           not parseable as MP4 boxes (unknown — callers fail open)
+ */
+function parseMp4BoxOrder(buffer) {
+    if (!Buffer.isBuffer(buffer) || buffer.length < 8) return null;
+    let offset = 0;
+    while (offset + 8 <= buffer.length) {
+        const size32 = buffer.readUInt32BE(offset);
+        const type = buffer.toString('ascii', offset + 4, offset + 8);
+        if (type === 'moov') return true;
+        if (type === 'mdat') return false;
+        let boxSize;
+        if (size32 === 1) {
+            // 64-bit largesize follows the type
+            if (offset + 16 > buffer.length) return null;
+            boxSize = Number(buffer.readBigUInt64BE(offset + 8));
+        } else if (size32 === 0) {
+            // Box extends to EOF — it is the last box and its header told
+            // us nothing about moov (mdat handled above).
+            return null;
+        } else {
+            boxSize = size32;
+        }
+        if (boxSize < 8) return null; // corrupt header
+        offset += boxSize;
+    }
+    return null;
+}
+
+/**
+ * Fetches the first bytes of a remote file (Range request, stream cut off
+ * once we have enough) and classifies MP4 moov placement via
+ * parseMp4BoxOrder. Returns true/false/null; null on any failure so the
+ * probe pipeline fails open to its previous behavior.
+ */
+async function detectFaststart(url) {
+    const PREFIX_BYTES = 256 * 1024;
+    try {
+        const res = await axios.get(url, {
+            headers: { Range: `bytes=0-${PREFIX_BYTES - 1}` },
+            responseType: 'stream',
+            maxRedirects: 5,
+            timeout: 10000,
+            validateStatus: (status) => status >= 200 && status < 400
+        });
+        const buf = await new Promise((resolve) => {
+            const chunks = [];
+            let collected = 0;
+            let done = false;
+            const finish = () => {
+                if (done) return;
+                done = true;
+                try { res.data.destroy(); } catch { /* already ended */ }
+                resolve(Buffer.concat(chunks));
+            };
+            res.data.on('data', (chunk) => {
+                chunks.push(chunk);
+                collected += chunk.length;
+                if (collected >= PREFIX_BYTES) finish();
+            });
+            res.data.on('end', finish);
+            res.data.on('error', finish);
+        });
+        return parseMp4BoxOrder(buf);
+    } catch (e) {
+        log.warn({ err: e.message }, 'Faststart probe failed');
+        return null;
+    }
+}
+
+/**
  * Follows redirects to get the final direct URL and Contents-Length
  */
 async function getStreamDetails(url) {
-    if (!isSafeUrl(url)) return { finalUrl: url, contentLength: null, duration: null };
+    if (!isSafeUrl(url)) return { finalUrl: url, contentLength: null, duration: null, faststart: null };
 
     // Check cache first
     const cacheKey = `details:${url}`;
@@ -66,12 +149,20 @@ async function getStreamDetails(url) {
             log.warn({ err: e.message }, 'Failed to get duration via ffprobe');
         }
 
-        const res = { finalUrl, contentLength, duration };
+        // Moov placement only matters (and is only defined) for MP4. The
+        // result rides along in the cached details object, so the extra
+        // prefix fetch happens at most once per probe-cache lifetime.
+        let faststart = null;
+        if (detectContainer(finalUrl) === 'mp4') {
+            faststart = await detectFaststart(finalUrl);
+        }
+
+        const res = { finalUrl, contentLength, duration, faststart };
         setCachedProbe(cacheKey, res);
         return res;
     } catch (e) {
         log.warn({ err: e.message }, 'HEAD request failed. Using original URL.');
-        return { finalUrl: url, contentLength: null, duration: null };
+        return { finalUrl: url, contentLength: null, duration: null, faststart: null };
     }
 }
 
@@ -180,8 +271,27 @@ async function getByteOffset(url, startTime) {
  * @param {number} byteOffset - The start byte offset.
  * @returns {string} - The m3u8 content.
  */
+/**
+ * The Smart manifest serves [0, SMART_HEADER_SIZE) and then jumps straight
+ * to the skip-end offset — bytes between the header and the skip end are
+ * never fetched. That is only lossless when the skip START also lies
+ * inside the header: everything before the skip is then served, and
+ * everything from the skip start onward is either header or tail.
+ * If the intro starts past the header (long cold open), Smart would
+ * silently drop real content; the fragmented splice must be used instead.
+ *
+ * Returns true when Smart is provably lossless for this skip start.
+ * A failed offset probe (offset 0) returns false: when coverage cannot be
+ * proven, prefer the safe path over risking dropped content.
+ */
+async function smartManifestCoversIntro(url, skipStart) {
+    if (!skipStart || skipStart <= 0) return true; // skip starts at 0: header covers all pre-skip content (there is none)
+    const startOffset = await getByteOffset(url, skipStart);
+    return startOffset > 0 && startOffset <= SMART_HEADER_SIZE;
+}
+
 function generateSmartManifest(videoUrl, duration, byteOffset, totalLength) {
-    const headerSize = 5000000;
+    const headerSize = SMART_HEADER_SIZE;
     const len2 = totalLength ? (totalLength - byteOffset) : 99999999999;
 
     let m3u8 = `#EXTM3U
@@ -381,7 +491,7 @@ ${videoUrl}
 
 function generateFragmentedManifest(videoUrl, duration, totalLength, skipPoints = null) {
     const SEGMENT_DURATION = 10;
-    const headerSize = 5000000;
+    const headerSize = SMART_HEADER_SIZE;
     const realDuration = duration || 7200;
     const avgBitrate = totalLength ? (totalLength / realDuration) : (2500000 / 8); // Fallback to 2.5Mbps
 
@@ -579,5 +689,9 @@ module.exports = {
     generateSpliceManifest,
     getChapters,
     generateFragmentedManifest,
-    processExternalPlaylist
+    processExternalPlaylist,
+    smartManifestCoversIntro,
+    parseMp4BoxOrder,
+    detectFaststart,
+    SMART_HEADER_SIZE
 };
