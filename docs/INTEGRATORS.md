@@ -31,6 +31,11 @@ Rule of thumb: **seek-based clients** (anything that controls its own
 player) should use one of the lookup endpoints; **mirrors** should use
 export + changes.
 
+**Jellyfin:** a ready-made Media Segments provider plugin ships in this
+repository — see the [`jellyfin-provider/`](../jellyfin-provider/) folder
+(IMDb-id lookup against the endpoints above, optional local sync via
+export + changes, native client Skip button on Jellyfin ≥ 10.10).
+
 ## SponsorBlock endpoint
 
 ```

@@ -1,0 +1,25 @@
+# Jellyfin plugin build metadata (used by jellyfin's plugin-repo tooling
+# and `jprm`). The GUID must stay in sync with Plugin.Id and the
+# configuration page's pluginUniqueId.
+name: "IntroHater"
+image: ""
+guid: "7282a021-47b7-4d7e-a32e-93b6efcf85cc"
+version: "1.0.0.0"
+targetAbi: "10.10.7.0"
+framework: "net8.0"
+overview: "Media segment provider that supplies intro/outro/recap/preview segments from the IntroHater community database."
+description: >
+  IntroHater is a community skip-segment database (160k+ segments, keyed by
+  IMDb id). This plugin implements Jellyfin's IMediaSegmentProvider: for each
+  episode or movie it looks up the item's segments in IntroHater (live, or
+  from a locally synced copy of the database) and returns them as native
+  Jellyfin media segments, so supported clients show their built-in Skip
+  button. No audio fingerprinting, no file analysis.
+category: "Metadata"
+owner: "IntroHater"
+artifacts:
+  - "Jellyfin.Plugin.IntroHater.dll"
+changelog: >
+  1.0.0.0: Initial release. Per-item live lookup with in-memory caching,
+  optional scheduled full-export/delta sync into a persisted local cache,
+  configuration page for base URL / API key / live-lookup toggle.
