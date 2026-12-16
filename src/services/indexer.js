@@ -437,13 +437,13 @@ class IndexerService {
     // 3. TheIntroDB has no bulk dump, so this is per-episode lookups
     //    only. Anonymous budget is 5,000/day per IP, so without an API
     //    key the run stops at 4,500 lookups to stay under it. With a
-    //    key the budget is 100,000/day and pacing (about 2 req/s) is
+    //    key the budget is 100,000/day and pacing (about 6-7 req/s) is
     //    the only limit applied here.
     async indexTheIntroDBCatalog() {
         log.info('Starting TheIntroDB external catalog scrape...');
 
         const THEINTRODB_STATE_KEY = 'indexer:theintrodb_state';
-        const MAX_SHOWS_PER_RUN = 50;
+        const MAX_SHOWS_PER_RUN = 300;
         const ANONYMOUS_DAILY_BUDGET = 4500;
 
         const freshStats = () => ({
@@ -615,8 +615,8 @@ class IndexerService {
                                 break;
                             }
 
-                            // About 2 lookups per second at most.
-                            await new Promise(r => setTimeout(r, 500));
+                            // About 6-7 lookups per second at most (key limit is 12/s).
+                            await new Promise(r => setTimeout(r, 150));
                         } catch (epErr) {
                             log.error({ imdbId, season: ep.s, episode: ep.e, err: epErr.message }, 'TheIntroDB episode check failed');
                         }
@@ -641,7 +641,7 @@ class IndexerService {
                     lastRun: new Date().toISOString()
                 });
 
-                await new Promise(r => setTimeout(r, 500));
+                await new Promise(r => setTimeout(r, 150));
             }
 
             log.info({ processedShows: showsToProcess.length, totalFound, lookupsThisRun, budgetExhausted }, 'TheIntroDB batch complete');
