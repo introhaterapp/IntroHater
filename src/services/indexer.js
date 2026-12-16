@@ -16,7 +16,8 @@ class IndexerService {
         this.runIndex();
 
 
-        setInterval(() => this.runIndex(), this.interval);
+        this.timer = setInterval(() => this.runIndex(), this.interval);
+        if (this.timer.unref) this.timer.unref();
     }
 
     async loadState() {

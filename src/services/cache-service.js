@@ -146,7 +146,7 @@ setInterval(() => {
     if (metaRemoved > 0 || historyRemoved > 0 || scraperRemoved > 0) {
         log.info({ metaRemoved, historyRemoved, scraperRemoved }, 'GC cleanup');
     }
-}, 300000);
+}, 300000).unref();
 
 module.exports = {
     LRUCache,

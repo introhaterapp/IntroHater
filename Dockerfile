@@ -26,11 +26,12 @@ RUN npm test
 # Ensure data directory exists
 RUN mkdir -p src/data
 
-# Expose port
-EXPOSE 7000
+# Expose port (canonical default: 7005, matching src/config/constants.js;
+# hosts may override via the PORT env var — Render sets PORT=10000)
+EXPOSE 7005
 
 # Environment variables
-ENV PORT=7000
+ENV PORT=7005
 ENV NODE_ENV=production
 
 # Start command

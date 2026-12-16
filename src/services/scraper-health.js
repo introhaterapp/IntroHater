@@ -94,7 +94,7 @@ class ScraperHealthService {
         );
 
         this.backgroundCheck();
-        setInterval(() => this.backgroundCheck(), 30 * 60 * 1000);
+        setInterval(() => this.backgroundCheck(), 30 * 60 * 1000).unref();
     }
 
     updateStatus(key, status, latency = 0, detail = null) {

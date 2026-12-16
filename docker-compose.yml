@@ -28,10 +28,10 @@ services:
     build: .
     container_name: introhater-app
     ports:
-      - "7005:7000"
+      - "7005:7005"
     environment:
       - MONGODB_URI=mongodb://mongo:27017/introhater
-      - PORT=7000
+      - PORT=7005
       - NODE_ENV=development
     depends_on:
       mongo:

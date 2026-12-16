@@ -72,7 +72,7 @@ async function refreshGlobalStats() {
 
 
 refreshGlobalStats();
-setInterval(refreshGlobalStats, STATS.REFRESH_INTERVAL_MS);
+setInterval(refreshGlobalStats, STATS.REFRESH_INTERVAL_MS).unref();
 
 
 

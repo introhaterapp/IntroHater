@@ -3,6 +3,7 @@ const cacheRepository = require('../repositories/cache.repository');
 const axios = require('axios');
 const catalogService = require('./catalog');
 const { ANIME_SKIP, INTRO_DB, THE_INTRO_DB } = require('../config/constants');
+const wsTicker = require('./ws-ticker');
 const log = require('../utils/logger').skip;
 
 
@@ -611,6 +612,14 @@ async function addSkipSegment(fullId, start, end, label = "Intro", userId = "ano
 
     await skipRepository.addSegment(cleanFullId, newSegment, seriesId);
 
+    // B-5: notify live-ticker clients (/ws/ticker) about the new segment.
+    // Fire-and-forget: a broadcast failure must never fail a submission.
+    try {
+        const episode = parts.length >= 3 ? `S${parts[1]}E${parts[2]}` : null;
+        wsTicker.broadcast({ videoId: cleanFullId, label: cleanLabel, episode });
+    } catch (e) {
+        log.warn({ err: e.message }, 'wsTicker broadcast failed');
+    }
 
     const finalSegments = await getSegments(cleanFullId);
     catalogService.registerShow(cleanFullId, finalSegments.length, finalSegments).catch(() => { });
