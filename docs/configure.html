@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=17">
+    <link rel="stylesheet" href="css/style.css?v=18">
     <script src="js/toast.js" defer></script>
     <script src="js/main.js" defer></script>
 </head>
@@ -48,82 +48,60 @@
                     <p class="eyebrow">Install</p>
                     <h1 class="page-hero-title">Install IntroHater</h1>
                     <p>
-                        Four short steps, top to bottom. Most people finish in about two minutes,
-                        and you only do this once. All you need is Stremio and a debrid account —
-                        the stream sources are built into IntroHater, so there is nothing else to
-                        install first. (Advanced users with their own scraper setup: there is an
-                        optional field for it in step 2.) IntroHater is not a streaming service
-                        and finds no videos by itself.
+                        Three steps, about two minutes, and you only do this once.
+                        All you need is Stremio and a debrid account.
                     </p>
                 </div>
 
                 <div class="glass-panel p-40 mt-24">
-                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Before you start</h2>
-                    <p class="hint-line" style="margin-bottom: 16px;">
-                        You need both of these. Missing one? Get it first — setup will not
-                        work without them, and step 2 checks them for you before anything is installed.
-                    </p>
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Before you start — you need two things</h2>
                     <div class="flex-stack">
-                        <p><strong>1. Stremio</strong> — the free app you watch in.
-                            <a href="https://www.stremio.com/downloads" target="_blank" rel="noopener noreferrer" class="text-link">Download it here</a> if you don't have it.</p>
-                        <p><strong>2. A debrid account</strong> — the subscription service that fetches
-                            your streams in Stremio (Real-Debrid, TorBox, Premiumize, or AllDebrid).
-                            It gives you a personal <strong>API key</strong>: a long code from your
-                            account page on that service. You'll paste it in step 2.
+                        <p><strong>1. Stremio</strong> — the free app you watch in.<br>
+                            <a href="https://www.stremio.com/downloads" target="_blank" rel="noopener noreferrer" class="text-link">Download Stremio</a></p>
+                        <p><strong>2. A debrid account</strong> — the service that fetches your streams
+                            (Real-Debrid, TorBox, Premiumize, or AllDebrid). It gives you a personal
+                            <strong>API key</strong> — a long code from your account page there. You paste it in step 1 below.<br>
                             No account yet? <a href="https://real-debrid.com" target="_blank" rel="noopener noreferrer" class="text-link">Real-Debrid</a> is the most common choice.</p>
                     </div>
-                    <table class="compat-table">
-                        <thead>
-                            <tr><th>Where you watch</th><th>Result</th><th>What to know</th></tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td>Computer / web / Android phone</td>
-                                <td class="compat-yes">Full auto-skip</td>
-                                <td>Pick the stream marked 🎯 Skip.</td>
-                            </tr>
-                            <tr>
-                                <td>Android TV / Fire Stick</td>
-                                <td class="compat-partial">Skip, one exception</td>
-                                <td>For MKV files, pick the 📺 Direct stream — it plays normally, without the skip.</td>
-                            </tr>
-                            <tr>
-                                <td>TorBox web conversions</td>
-                                <td class="compat-partial">Plays, no skip</td>
-                                <td>Videos TorBox converts for web playback can't be cut. Direct files skip normally.</td>
-                            </tr>
-                        </tbody>
-                    </table>
+                    <details class="form-section mt-16">
+                        <summary>Watching on a TV or Fire Stick? Read this first</summary>
+                        <div class="form-section-body">
+                            <div class="table-container">
+                            <table class="compat-table">
+                                <thead>
+                                    <tr><th>Where you watch</th><th>Result</th><th>What to know</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Computer / web / Android phone</td>
+                                        <td class="compat-yes">Full auto-skip</td>
+                                        <td>Pick the stream marked 🎯 Skip.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Android TV / Fire Stick</td>
+                                        <td class="compat-partial">Skip, one exception</td>
+                                        <td>For MKV files, pick the 📺 Direct stream — it plays normally, without the skip.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>TorBox web conversions</td>
+                                        <td class="compat-partial">Plays, no skip</td>
+                                        <td>Videos TorBox converts for web playback can't be cut. Direct files skip normally.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            </div>
+                        </div>
+                    </details>
                 </div>
 
                 <div class="step-block">
                     <div class="step-num-lg">1</div>
                     <div class="step-body">
-                        <h3>Find your debrid API key</h3>
+                        <h3>Paste your key</h3>
                         <p>
-                            Your API key is a long code on your debrid service's account page — it is
-                            how that service knows the streams are yours. In step 2, pick your service
-                            and use the <strong>Get Key</strong> button: it opens the exact page where
-                            your key is shown. Copy the whole key.
-                        </p>
-                        <p>
-                            Your key is stored only in this browser and in your Stremio config.
-                            IntroHater never sees your debrid password.
-                        </p>
-                        <p class="step-done">✓ Done when: you can copy your key from your provider's account page.</p>
-                    </div>
-                </div>
-
-                <div class="step-block">
-                    <div class="step-num-lg">2</div>
-                    <div class="step-body">
-                        <h3>Fill in your details — we check them for you</h3>
-                        <p>
-                            Paste your key — for most people that is the only box that matters,
-                            because the stream sources are built in. When you press the button we
-                            test what you entered, and tell you in plain words if something is
-                            wrong and how to fix it. The optional fields below are for advanced
-                            users who run their own scraper or proxy.
+                            Pick your service, paste your key, press the button. We check it
+                            before anything is installed, and tell you in plain words if
+                            something is wrong.
                         </p>
                         <div class="glass-panel p-40 mt-16">
                             <form id="config-form">
@@ -138,16 +116,15 @@
                                 </div>
                                 <div class="form-group">
                                     <label class="form-label" for="debridKey">Your API key</label>
-                                    <div class="flex gap-10 mb-8">
-                                        <input type="text" id="debridKey" class="form-input" placeholder="Paste your key here"
-                                            required>
-                                        <a id="getKeyLink" href="https://real-debrid.com/apitoken" target="_blank"
-                                            class="btn btn-secondary nowrap">
-                                            Get Key ↗
-                                        </a>
-                                    </div>
+                                    <input type="text" id="debridKey" class="form-input mb-8" placeholder="Paste your key here"
+                                        required>
                                     <p id="key-error" class="field-error d-none"></p>
-                                    <p class="hint-line">The long code from your provider's account page. The Get Key button opens the right page for the service you picked.</p>
+                                    <p class="hint-line">
+                                        Can't find your key?
+                                        <a id="getKeyLink" href="https://real-debrid.com/apitoken" target="_blank"
+                                            class="text-link">Open your provider's key page ↗</a>
+                                        — it opens the right page for the service you picked above.
+                                    </p>
                                 </div>
                                 <div id="torbox-note" class="callout callout-warning mb-16 d-none">
                                     <strong>Using TorBox?</strong> Videos TorBox converts for web playback
@@ -155,19 +132,24 @@
                                     cut. Videos TorBox serves as direct files skip normally. Nothing is
                                     broken; it's a limit of the converted files.
                                 </div>
-                                <div class="form-group mb-16 mt-24">
-                                    <label class="form-label" for="externalScraper">Optional (advanced) — Your own stream source</label>
-                                    <input type="text" id="externalScraper" class="form-input"
-                                        placeholder="https://aiostreams.../manifest.json">
-                                    <p id="scraper-error" class="field-error d-none"></p>
-                                    <p class="hint-line">
-                                        Only if you run your own scraper add-on, like AIOStreams or a self-hosted
-                                        setup, and want IntroHater to use it as the stream source. Paste its manifest
-                                        URL — it ends with <strong>/manifest.json</strong> (the stremio:// install link
-                                        works too; we'll sort it out). Everyone else: leave this blank, the built-in
-                                        sources have you covered.
-                                    </p>
-                                </div>
+                                <details class="form-section mb-16 mt-24">
+                                    <summary>Advanced — your own stream source</summary>
+                                    <div class="form-section-body">
+                                        <div class="form-group">
+                                            <label class="form-label" for="externalScraper">Stream source URL</label>
+                                            <input type="text" id="externalScraper" class="form-input"
+                                                placeholder="https://aiostreams.../manifest.json">
+                                            <p id="scraper-error" class="field-error d-none"></p>
+                                            <p class="hint-line">
+                                                Only if you run your own scraper add-on, like AIOStreams or a
+                                                self-hosted setup. Paste its manifest URL — it ends with
+                                                <strong>/manifest.json</strong> (the stremio:// install link works
+                                                too). Everyone else: leave this closed, the built-in sources
+                                                have you covered.
+                                            </p>
+                                        </div>
+                                    </div>
+                                </details>
                                 <details class="form-section mb-16">
                                     <summary>I use more than one debrid service</summary>
                                     <div class="form-section-body">
@@ -204,28 +186,22 @@
                                 <div id="validation-checklist" class="d-none validation-checklist"></div>
                                 <div class="mt-20">
                                     <button type="submit" id="generateBtn" class="btn btn-primary w-full justify-center">
-                                        Check my details &amp; make my install link
+                                        Make my install link
                                     </button>
-                                </div>
-                                <div class="flex gap-10 mt-16">
-                                    <a href="profile.html" class="btn btn-secondary flex-1 justify-center">View My
-                                        Profile</a>
-                                    <button type="button" id="logoutBtn"
-                                        class="btn btn-danger-outline d-none flex-1">Forget my saved details</button>
                                 </div>
                             </form>
                         </div>
-                        <p class="step-done">✓ Done when: both checks below the button show a green tick.</p>
+                        <p class="step-done">✓ Done when: the checks under the button show green ticks.</p>
                     </div>
                 </div>
 
                 <div class="step-block">
-                    <div class="step-num-lg">3</div>
+                    <div class="step-num-lg">2</div>
                     <div class="step-body">
                         <h3>Add it to Stremio</h3>
                         <p>
-                            Once step 2 checks out, your personal install link appears here. Press
-                            <strong>Install on Stremio</strong> and Stremio opens and adds IntroHater.
+                            Your install link appears here once step 1 checks out. Press the
+                            button and Stremio opens and adds IntroHater.
                         </p>
                         <div id="result-section" class="d-none mt-16">
                             <div class="form-group">
@@ -255,12 +231,11 @@
                 </div>
 
                 <div class="step-block">
-                    <div class="step-num-lg">4</div>
+                    <div class="step-num-lg">3</div>
                     <div class="step-body">
                         <h3>Watch something</h3>
                         <p>
-                            Open any show or movie in Stremio. In the stream list you'll see IntroHater
-                            streams next to the normal ones.
+                            Open any show or movie in Stremio and look at the stream list.
                         </p>
                         <img class="step-shot" src="OpenAStreamAndSeeIntroHaterListed.png" alt="IntroHater listed among the streams for a show">
                         <p>
@@ -287,6 +262,9 @@
                     </p>
                     <p class="footer-links-dim">
                         Works with Real-Debrid, TorBox, Premiumize, and AllDebrid.
+                    </p>
+                    <p class="mt-16">
+                        <button type="button" id="logoutBtn" class="btn btn-danger-outline d-none">Forget my saved details</button>
                     </p>
                 </div>
             </div>

@@ -1,4 +1,4 @@
-@import url('tokens.css');
-@import url('components.css');
-@import url('pages.css');
-@import url('pages-v2.css');
+@import url('tokens.css?v=18');
+@import url('components.css?v=18');
+@import url('pages.css?v=18');
+@import url('pages-v2.css?v=18');
