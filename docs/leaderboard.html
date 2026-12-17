@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 
 
-    <link rel="stylesheet" href="css/style.css?v=20">
+    <link rel="stylesheet" href="css/style.css?v=21">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <meta name="theme-color" content="#6366f1">
     <script src="js/main.js" defer></script>
@@ -77,7 +77,7 @@
 
                 <div class="glass-panel text-center reveal-on-scroll" style="overflow: hidden;">
                     <div class="table-container" style="margin-top: 0;">
-                        <table class="leaderboard-table">
+                        <table class="leaderboard-table" data-metric="segments">
                             <thead>
                                 <tr>
                                     <th style="width: 100px; text-align: center;">Rank</th>
@@ -295,8 +295,10 @@
             if (!wrap) return;
             var colors = ["#ff7a5c", "#2f4a67", "#ffb59d"];
             var ind = document.getElementById("tab-indicator");
+            var lbTable = document.querySelector(".leaderboard-table");
             document.querySelectorAll(".tab-btn-premium").forEach(function (btn) {
                 btn.addEventListener("click", function () {
+                    if (lbTable) lbTable.dataset.metric = btn.dataset.tab;
                     if (ind && ind.animate) {
                         var fromX = ind.getBoundingClientRect().left;
                         var toX = btn.getBoundingClientRect().left;
