@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
+    <meta name="color-scheme" content="light only">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>IntroHater - Leaderboard</title>
 
@@ -12,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 
 
-    <link rel="stylesheet" href="css/style.css?v=16">
+    <link rel="stylesheet" href="css/style.css?v=17">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <meta name="theme-color" content="#6366f1">
     <script src="js/main.js" defer></script>
@@ -293,8 +294,19 @@
             var wrap = document.querySelector(".tabs-premium");
             if (!wrap) return;
             var colors = ["#ff7a5c", "#2f4a67", "#ffb59d"];
+            var ind = document.getElementById("tab-indicator");
             document.querySelectorAll(".tab-btn-premium").forEach(function (btn) {
                 btn.addEventListener("click", function () {
+                    if (ind && ind.animate) {
+                        var fromX = ind.getBoundingClientRect().left;
+                        var toX = btn.getBoundingClientRect().left;
+                        ind.style.transformOrigin = toX >= fromX ? "left center" : "right center";
+                        ind.animate([
+                            { transform: "scaleX(1.32) scaleY(0.88)" },
+                            { transform: "scaleX(0.97) scaleY(1.03)", offset: 0.7 },
+                            { transform: "scaleX(1) scaleY(1)" }
+                        ], { duration: 480, easing: "ease-out" });
+                    }
                     var wr = wrap.getBoundingClientRect(), br = btn.getBoundingClientRect();
                     var x = br.left - wr.left + br.width / 2, y = br.top - wr.top + br.height / 2;
                     for (var i = 0; i < 9; i++) {
