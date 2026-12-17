@@ -7,160 +7,191 @@
 <title>IntroHater — Intros Are Gone</title>
 <meta name="description" content="IntroHater skips intros, recaps, and credits automatically on Stremio, Jellyfin, Emby, Kodi, and mpv. Free, no account needed to watch.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root{ color-scheme: light only;
     --field:#eef6f9;
     --ink:#2f4a67;
-    --ink-soft:#5b7a99;
+    --ink-soft:#64809c;
     --accent:#ff6b4a;
-    --line:#c9dde8;
+    --cream:#fbf3e2;
+    --cream-line:#e2d5ba;
+    --track:#e3e9ec;
     --sky:#d8edf6;
     --ease:cubic-bezier(.22,1,.36,1);
   }
   *{margin:0;padding:0;box-sizing:border-box}
-  body>*{flex:none}
   body{
-    background:var(--field);
-    color:var(--ink);
+    background:var(--field);color:var(--ink);
     font-family:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
     display:flex;flex-direction:column;
-    width:100%;max-width:1240px;margin:0 auto;
+    width:100%;max-width:1120px;margin:0 auto;
     min-height:100dvh;
-    padding:18px clamp(16px,4vw,44px) 14px;
+    padding:20px clamp(16px,4vw,40px) 16px;
     overflow-x:hidden;
   }
+  body>*{flex:none}
   a{color:var(--ink)}
   button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+  .sq{display:inline-block;width:.14em;height:.14em;background:var(--accent);margin-left:.06em}
 
-  /* Header */
-  header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
-  .wordmark{font-weight:800;font-size:22px;letter-spacing:-.02em;text-decoration:none}
-  .wordmark span{color:var(--accent)}
-  .counters{display:flex;gap:clamp(14px,3vw,34px);text-align:right}
-  .counter b{display:block;font-size:clamp(17px,2.2vw,24px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.05}
-  .counter small{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)}
+  /* Top row */
+  .toprow{display:flex;justify-content:space-between;align-items:center}
+  .wordmark{font-family:"Anton",sans-serif;font-size:21px;letter-spacing:.04em;text-decoration:none;color:var(--ink)}
+  .faq-pill{background:var(--ink);color:#fff;font-weight:800;font-size:14px;letter-spacing:.06em;padding:10px 22px;border-radius:999px;text-decoration:none;transition:transform .18s var(--ease)}
+  .faq-pill:active{transform:scale(.95)}
 
-  /* Giant promise */
-  h1{
-    font-weight:800;letter-spacing:-.03em;line-height:.94;
-    font-size:clamp(52px,11.5vw,168px);
-    margin:clamp(10px,2.5vh,26px) 0 clamp(8px,2vh,18px);
-    text-wrap:balance;
+  /* Headline */
+  h1{font-family:"Anton",sans-serif;text-transform:uppercase;line-height:.92;margin-top:clamp(14px,3vh,30px)}
+  h1 .l1{display:block;font-size:clamp(38px,7.2vw,84px);letter-spacing:.015em}
+  h1 .l2{display:block;font-size:clamp(84px,16.5vw,188px);letter-spacing:.005em}
+
+  /* Figures strip */
+  .figures{
+    margin-top:clamp(16px,3vh,28px);
+    border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);
+    display:grid;grid-template-columns:repeat(4,1fr);
   }
-  h1 .gone{color:var(--accent)}
+  .figure{padding:10px 14px 9px}
+  .figure + .figure{border-left:1px solid #b9cfdd}
+  .figure:first-child{padding-left:2px}
+  .figure b{display:block;font-size:clamp(19px,3.4vw,30px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+  .figure small{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-soft);font-weight:600}
 
-  /* Demo strip */
-  .demo{border:2px solid var(--ink);border-radius:18px;background:#fff;overflow:hidden}
-  .screen{position:relative;background:var(--sky);aspect-ratio:16/9;width:100%}
+  /* Demo card */
+  .card{
+    margin-top:clamp(16px,3vh,26px);
+    background:var(--cream);border:1.5px solid var(--cream-line);border-radius:22px;
+    padding:clamp(14px,2.4vw,22px);
+  }
+  .card-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .nowplaying{font-size:14px}
+  .nowplaying .np{color:var(--accent);font-weight:800;margin-right:9px}
+  .nowplaying .title{font-weight:800;font-size:16.5px}
+  .givenback{font-size:13.5px;color:var(--ink-soft)}
+  .givenback b{color:var(--ink);font-size:16.5px;font-variant-numeric:tabular-nums;margin-left:7px}
+  .screen{position:relative;background:var(--sky);aspect-ratio:16/9;width:100%;border-radius:15px;overflow:hidden;margin-top:12px}
   .screen video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--sky)}
-  @media (min-width:900px){ .demo{max-width:920px;margin-left:auto;margin-right:auto;width:100%} }
-  .badge{
-    position:absolute;top:12px;left:12px;z-index:3;
-    background:var(--ink);color:#fff;font-weight:700;font-size:13px;
-    padding:6px 12px;border-radius:999px;
+  .chip{
+    position:absolute;left:12px;bottom:12px;z-index:3;
+    background:#fff;color:var(--ink);font-size:10.5px;font-weight:800;letter-spacing:.14em;
+    padding:6px 11px;border-radius:999px;
   }
-  .badge.story{background:var(--accent)}
-  .givenback{
-    position:absolute;top:12px;right:12px;z-index:3;
-    background:#fff;border:2px solid var(--ink);color:var(--ink);
-    font-weight:800;font-size:13px;padding:5px 11px;border-radius:999px;
-    opacity:0;transform:translateY(-4px);
-    transition:opacity .45s var(--ease),transform .45s var(--ease);
+  .caption{margin-top:13px;color:var(--accent);font-weight:800;font-size:15.5px}
+  .seek{position:relative;height:26px;margin-top:2px}
+  .seek .track{position:absolute;left:0;right:0;top:50%;height:10px;transform:translateY(-50%);background:var(--track);border-radius:999px}
+  .seek .zone{position:absolute;top:50%;height:10px;transform:translateY(-50%);left:8%;width:30%;background:var(--accent);border-radius:999px}
+  .seek .fill{position:absolute;top:50%;height:10px;transform:translateY(-50%);left:0;width:0%;background:var(--ink);border-radius:999px}
+  .seek .knob{
+    position:absolute;top:50%;left:0%;width:21px;height:21px;border-radius:50%;
+    background:#fff;border:3.5px solid var(--ink);transform:translate(-50%,-50%);z-index:2;
   }
-  .givenback.show{opacity:1;transform:translateY(0)}
-  .bar{height:12px;background:var(--sky);position:relative}
-  .bar .fill{position:absolute;top:0;bottom:0;left:0;width:0%;background:var(--ink);transition:width .2s linear}
-  .bar .intro-seg{position:absolute;top:0;bottom:0;left:8%;width:30%;background:var(--accent);opacity:.9}
-  .demo-foot{
-    display:flex;justify-content:space-between;align-items:center;gap:12px;
-    padding:9px 14px;border-top:2px solid var(--line);
-    font-size:13.5px;color:var(--ink-soft);flex-wrap:wrap;
+  .card-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px}
+  .clock{color:var(--ink-soft);font-size:15px;font-variant-numeric:tabular-nums}
+  .skipbtn{
+    background:var(--ink);color:#fff;font-weight:800;font-size:15px;
+    padding:11px 20px;border-radius:999px;transition:transform .18s var(--ease),opacity .18s var(--ease);
   }
-  .tally{font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink)}
-  .ticker{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .skipbtn:active{transform:scale(.96)}
+  .skipbtn.done{opacity:.75}
+
+  /* Ticker */
+  .ticker{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:15.5px;min-height:24px}
+  .ticker .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);flex:none}
+  .ticker b{font-weight:800}
 
   /* Platforms */
-  .platforms{margin-top:clamp(12px,2.4vh,22px)}
-  .pills{display:flex;gap:9px;flex-wrap:wrap}
+  .pills{display:flex;gap:8px;margin-top:14px}
   .pill{
-    border:2px solid var(--ink);border-radius:999px;padding:9px 18px;
-    font-weight:700;font-size:15px;background:#fff;
+    flex:1;border:2px solid var(--ink);border-radius:999px;padding:10px 2px;
+    font-weight:700;font-size:clamp(12.5px,2.6vw,15.5px);background:#fff;text-align:center;white-space:nowrap;
     transition:transform .18s var(--ease),background .18s var(--ease),color .18s var(--ease);
   }
-  .pill:active{transform:scale(.96)}
+  .pill:active{transform:scale(.95)}
   .pill[aria-selected="true"]{background:var(--ink);color:#fff}
-  .install{
-    margin-top:11px;border:2px solid var(--line);border-radius:14px;background:#fff;
-    padding:11px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
-    font-size:14.5px;
+  .copybar{
+    margin-top:10px;background:var(--ink);border-radius:14px;
+    display:flex;align-items:center;gap:12px;padding:9px 9px 9px 18px;min-height:58px;
   }
-  .install .what{font-weight:700}
-  .install code{
-    font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13.5px;
-    background:var(--field);border:1px solid var(--line);border-radius:8px;padding:5px 9px;
-    overflow-wrap:anywhere;
+  .copybar .txt{
+    color:#fff;font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13.5px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0;
   }
-  .install .go{
-    margin-left:auto;background:var(--accent);color:#fff;font-weight:800;
-    padding:8px 16px;border-radius:999px;text-decoration:none;font-size:14px;
-    transition:transform .18s var(--ease);white-space:nowrap;
+  .copybar .go{
+    background:var(--accent);color:#fff;font-weight:800;font-size:14.5px;
+    padding:11px 20px;border-radius:10px;text-decoration:none;white-space:nowrap;flex:none;
+    transition:transform .18s var(--ease);
   }
-  .install .go:active{transform:scale(.96)}
-  .install button.go{border:none;cursor:pointer}
+  .copybar .go:active{transform:scale(.95)}
+  button.go{border:none;cursor:pointer}
 
   /* Footer */
   footer{
-    margin-top:auto;padding-top:14px;
-    display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
-    font-size:13px;color:var(--ink-soft);align-items:center;
+    margin-top:auto;padding-top:18px;
+    display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    font-size:12.5px;color:var(--ink-soft);align-items:center;
   }
-  footer nav{display:flex;gap:16px;flex-wrap:wrap}
+  footer nav{display:flex;gap:15px;flex-wrap:wrap}
   footer a{color:var(--ink-soft);text-decoration:none}
   footer a:hover{color:var(--ink);text-decoration:underline}
-  .faq-link{font-weight:800;color:var(--ink);border:2px solid var(--ink);border-radius:999px;padding:6px 14px;background:#fff;text-decoration:none}
 </style>
 </head>
 <body>
 
-<header>
-  <a class="wordmark" href="/">Intro<span>Hater</span></a>
-  <div class="counters" aria-label="Library statistics">
-    <div class="counter"><b id="c-segments">216,351</b><small>Segments</small></div>
-    <div class="counter"><b id="c-episodes">68,482</b><small>Episodes</small></div>
-    <div class="counter"><b id="c-shows">4,316</b><small>Shows</small></div>
-    <div class="counter"><b id="c-skips">406,961</b><small>Skips served</small></div>
+<div class="toprow">
+  <a class="wordmark" href="/">INTROHATER<span class="sq"></span></a>
+  <a class="faq-pill" href="faq.html">FAQ</a>
+</div>
+
+<h1>
+  <span class="l1">Intros are</span>
+  <span class="l2">Gone<span class="sq"></span></span>
+</h1>
+
+<div class="figures" aria-label="Library statistics">
+  <div class="figure"><b id="c-segments">216,353</b><small>Segments</small></div>
+  <div class="figure"><b id="c-episodes">68,483</b><small>Episodes</small></div>
+  <div class="figure"><b id="c-shows">4,316</b><small>Shows</small></div>
+  <div class="figure"><b id="c-skips">406,964</b><small>Skips served</small></div>
+</div>
+
+<section class="card" aria-label="See a skip happen">
+  <div class="card-head">
+    <div class="nowplaying"><span class="np">Now playing</span><span class="title">Waddle!</span></div>
+    <div class="givenback">Given back<b id="tally">0:00</b></div>
   </div>
-</header>
-
-<h1>INTROS<br>ARE <span class="gone">GONE.</span></h1>
-
-<section class="demo" aria-label="See a skip happen">
   <div class="screen">
     <video id="vidA" src="assets/waddle-partA.mp4" poster="assets/waddle-poster.jpg" autoplay muted playsinline preload="auto"></video>
     <video id="vidB" src="assets/waddle-partB.mp4" muted playsinline preload="auto" style="display:none"></video>
-    <div class="badge" id="badge">Now playing…</div>
-    <div class="givenback" id="givenBack">+0:48 given back</div>
+    <div class="chip" id="chip">TITLE SEQUENCE</div>
   </div>
-  <div class="bar" aria-hidden="true">
-    <div class="intro-seg"></div>
-    <div class="fill" id="barFill"></div>
+  <div class="caption" id="caption">Title sequence</div>
+  <div class="seek" aria-hidden="true">
+    <div class="track"></div>
+    <div class="zone"></div>
+    <div class="fill" id="seekFill"></div>
+    <div class="knob" id="seekKnob"></div>
   </div>
-  <div class="demo-foot">
-    <div class="ticker" id="ticker">Waddle! — the cartoon in this demo has a 48-second intro. Watch what happens.</div>
-    <div>Time given back: <span class="tally" id="tally">0:00</span></div>
+  <div class="card-foot">
+    <div class="clock"><span id="clockNow">0:00</span> / 42:00</div>
+    <button class="skipbtn" id="skipBtn">Skip intro »</button>
   </div>
 </section>
 
-<section class="platforms" aria-label="Get IntroHater">
+<div class="ticker"><span class="dot"></span><span id="tickerText"><b>A 94-second intro</b> just vanished mid-binge</span></div>
+
+<section aria-label="Get IntroHater">
   <div class="pills" role="tablist" id="pills">
     <button class="pill" role="tab" data-p="stremio" aria-selected="true">Stremio</button>
-    <button class="pill" role="tab" data-p="enhanced" aria-selected="false">Stremio Enhanced</button>
     <button class="pill" role="tab" data-p="jellyfin" aria-selected="false">Jellyfin</button>
-    <button class="pill" role="tab" data-p="emby" aria-selected="false">Emby</button>
     <button class="pill" role="tab" data-p="kodi" aria-selected="false">Kodi</button>
+    <button class="pill" role="tab" data-p="emby" aria-selected="false">Emby</button>
     <button class="pill" role="tab" data-p="mpv" aria-selected="false">mpv</button>
+    <button class="pill" role="tab" data-p="plex" aria-selected="false">Plex</button>
   </div>
-  <div class="install" id="installBar"></div>
+  <div class="copybar" id="copybar"></div>
 </section>
 
 <footer>
@@ -173,7 +204,6 @@
     <a href="terms.html">Terms</a>
   </nav>
   <div>Segment data is ODbL licensed — attribute IntroHater.</div>
-  <a class="faq-link" href="faq.html">FAQ</a>
 </footer>
 
 <script>
@@ -190,15 +220,17 @@
     if(s.skips) document.getElementById("c-skips").textContent = fmt(s.skips);
   }).catch(function(){});
 
-  /* Demo: two clips, a swap instead of a seek */
+  /* Demo: a couple of seconds in, the playhead hits the intro — and skips it */
   var A = document.getElementById("vidA"), B = document.getElementById("vidB");
-  var badge = document.getElementById("badge"), fill = document.getElementById("barFill");
-  var given = document.getElementById("givenBack"), tallyEl = document.getElementById("tally");
-  var PART_A_S = 2.5, PART_B_S = 6, INTRO_START = 0.08, INTRO_END = 0.38;
+  var chip = document.getElementById("chip"), caption = document.getElementById("caption");
+  var fill = document.getElementById("seekFill"), knob = document.getElementById("seekKnob");
+  var tallyEl = document.getElementById("tally"), clockEl = document.getElementById("clockNow");
+  var skipBtn = document.getElementById("skipBtn");
+  var PART_A_S = 2.5, PART_B_S = 6, INTRO_START = 0.08, INTRO_END = 0.38, EPISODE_S = 2520;
   var tally = 0, phase = "A", phaseStart = performance.now();
 
   function fmtTime(sec){
-    var m = Math.floor(sec/60), s = sec%60;
+    var m = Math.floor(sec/60), s = Math.floor(sec%60);
     return m + ":" + (s<10 ? "0" : "") + s;
   }
   function setPhase(p){
@@ -206,77 +238,78 @@
     if(p === "B"){
       A.style.display = "none"; B.style.display = "block";
       B.currentTime = 0; var bp = B.play(); if(bp) bp.catch(function(){});
-      badge.textContent = "Story time!"; badge.classList.add("story");
+      chip.textContent = "STORY TIME"; caption.textContent = "Story";
       tally += 48; tallyEl.textContent = fmtTime(tally);
-      given.classList.add("show");
+      skipBtn.textContent = "Skipped ✓"; skipBtn.classList.add("done");
     } else {
       B.style.display = "none"; A.style.display = "block";
       A.currentTime = 0; var ap = A.play(); if(ap) ap.catch(function(){});
-      badge.textContent = "Now playing…"; badge.classList.remove("story");
-      given.classList.remove("show");
+      chip.textContent = "TITLE SEQUENCE"; caption.textContent = "Title sequence";
+      skipBtn.textContent = "Skip intro »"; skipBtn.classList.remove("done");
     }
   }
   function tick(now){
     var dur = phase === "A" ? PART_A_S : PART_B_S;
     var t = Math.min((now - phaseStart)/1000, dur);
-    var pct = phase === "A" ? (t/PART_A_S)*INTRO_START*100
-                            : (INTRO_END + (t/PART_B_S)*(1-INTRO_END))*100;
-    fill.style.width = pct + "%";
+    var pct = phase === "A" ? (t/PART_A_S)*INTRO_START
+                            : INTRO_END + (t/PART_B_S)*(1-INTRO_END);
+    fill.style.width = (pct*100) + "%";
+    knob.style.left = (pct*100) + "%";
+    clockEl.textContent = fmtTime(pct*EPISODE_S);
     if(t >= dur) setPhase(phase === "A" ? "B" : "A");
     requestAnimationFrame(tick);
   }
   A.addEventListener("ended", function(){ if(phase === "A") setPhase("B"); });
   B.addEventListener("ended", function(){ if(phase === "B") setPhase("A"); });
+  skipBtn.addEventListener("click", function(){ if(phase === "A") setPhase("B"); });
   var start = A.play(); if(start) start.catch(function(){});
   requestAnimationFrame(tick);
 
   /* Ticker */
   var lines = [
-    "Waddle! — the cartoon in this demo has a 48-second intro. Watch what happens.",
-    "No account. No API key. Pick your app and press play.",
-    "Intros, recaps, and credits — skipped the second they start.",
-    "Every segment is timed by a real person and checked by the community.",
-    "Works on TV, desktop, and mobile — anywhere your app runs."
+    "<b>A 94-second intro</b> just vanished mid-binge",
+    "<b>Recap?</b> Gone before the “previously on” even starts",
+    "<b>Credits roll,</b> the next episode is already playing",
+    "<b>No account. No API key.</b> Pick your app and press play"
   ];
-  var li = 0, ticker = document.getElementById("ticker");
-  setInterval(function(){ li = (li+1)%lines.length; ticker.textContent = lines[li]; }, 4200);
+  var li = 0, tickerText = document.getElementById("tickerText");
+  setInterval(function(){ li = (li+1)%lines.length; tickerText.innerHTML = lines[li]; }, 4500);
 
-  /* Platform install bar */
-  var INSTALL = {
-    stremio:  { what: "Stremio addon", body: "One install page, one click — the addon lands in your Stremio library.", go: "Open the install page", href: "configure.html" },
-    enhanced: { what: "Stremio Enhanced plugin", body: "Download the plugin file, then add it in Stremio Enhanced under Plugins.", go: "Download the plugin", href: "https://github.com/introhaterapp/IntroHater/releases/download/introhater-enhanced-v1.0.0/introhater.plugin.js" },
-    jellyfin: { what: "Jellyfin plugin", body: "Add this repository in Dashboard → Plugins → Repositories, then install IntroHater from the catalog.", copy: "https://introhater.com/jellyfin-repo.json", go: "Plugin guide", href: "https://github.com/introhaterapp/IntroHater/tree/main/jellyfin-provider" },
-    emby:     { what: "Emby plugin", body: "Add this repository in Emby's plugin settings, then install IntroHater from the catalog.", copy: "https://introhater.com/emby-repo.json", go: "Download page", href: "https://github.com/introhaterapp/IntroHater/releases/tag/emby-provider-v1.0.0.0" },
-    kodi:     { what: "Kodi add-on", body: "Download the zip, then in Kodi: Settings → Add-ons → Install from zip file.", go: "Download the add-on", href: "https://github.com/introhaterapp/IntroHater/releases/download/kodi-addon-v1.0.0/plugin.video.introhater-1.0.0.zip" },
-    mpv:      { what: "mpv script", body: "Download the script and drop it in your mpv scripts folder. Done.", go: "Download the script", href: "https://github.com/introhaterapp/IntroHater/releases/download/mpv-script-v1.0.0/introhater.lua" }
+  /* Platform copy bar */
+  var PLATFORMS = {
+    stremio:  { text: "https://introhater.com/configure.html", btn: "Install", href: "configure.html" },
+    jellyfin: { text: "https://introhater.com/jellyfin-repo.json", btn: "Copy", copy: "https://introhater.com/jellyfin-repo.json" },
+    kodi:     { text: "plugin.video.introhater — install from zip", btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/kodi-addon-v1.0.0/plugin.video.introhater-1.0.0.zip" },
+    emby:     { text: "https://introhater.com/emby-repo.json", btn: "Copy", copy: "https://introhater.com/emby-repo.json" },
+    mpv:      { text: "introhater.lua — drop it in your mpv scripts folder", btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/mpv-script-v1.0.0/introhater.lua" },
+    plex:     { text: "Skip data for Plex apps and sync tools — via the API", btn: "API docs", href: "/api-docs" }
   };
-  var bar = document.getElementById("installBar");
-  function renderInstall(key){
-    var d = INSTALL[key]; if(!d) return;
+  var bar = document.getElementById("copybar");
+  function renderBar(key){
+    var d = PLATFORMS[key]; if(!d) return;
     bar.innerHTML = "";
-    var what = document.createElement("span"); what.className = "what"; what.textContent = d.what + " — ";
-    var body = document.createElement("span"); body.textContent = d.body;
-    bar.appendChild(what); bar.appendChild(body);
+    var txt = document.createElement("span"); txt.className = "txt"; txt.textContent = d.text;
+    bar.appendChild(txt);
     if(d.copy){
-      var code = document.createElement("code"); code.textContent = d.copy;
-      var cp = document.createElement("button"); cp.className = "go"; cp.textContent = "Copy";
+      var cp = document.createElement("button"); cp.className = "go"; cp.textContent = d.btn;
       cp.addEventListener("click", function(){
-        var done = function(){ cp.textContent = "Copied"; setTimeout(function(){ cp.textContent = "Copy"; }, 1600); };
+        var done = function(){ cp.textContent = "Copied"; setTimeout(function(){ cp.textContent = d.btn; }, 1600); };
         if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(d.copy).then(done, done); } else { done(); }
       });
-      bar.appendChild(code); bar.appendChild(cp);
+      bar.appendChild(cp);
+    } else {
+      var go = document.createElement("a"); go.className = "go"; go.textContent = d.btn; go.href = d.href;
+      bar.appendChild(go);
     }
-    var go = document.createElement("a"); go.className = "go"; go.textContent = d.go; go.href = d.href;
-    bar.appendChild(go);
   }
   document.getElementById("pills").addEventListener("click", function(e){
     var btn = e.target.closest(".pill"); if(!btn) return;
     var pills = document.querySelectorAll(".pill");
     for(var i=0;i<pills.length;i++) pills[i].setAttribute("aria-selected","false");
     btn.setAttribute("aria-selected","true");
-    renderInstall(btn.getAttribute("data-p"));
+    renderBar(btn.getAttribute("data-p"));
   });
-  renderInstall("stremio");
+  renderBar("stremio");
 })();
 </script>
 </body>
