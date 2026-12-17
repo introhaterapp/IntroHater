@@ -12,7 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 
 
-    <link rel="stylesheet" href="css/style.css?v=14">
+    <link rel="stylesheet" href="css/style.css?v=15">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <meta name="theme-color" content="#6366f1">
     <script src="js/main.js" defer></script>
@@ -284,6 +284,39 @@
         document.addEventListener('DOMContentLoaded', computeMyUserId);
     </script>
 
+    <script>
+        // Dot burst when a leaderboard tab is picked (the navy blob
+        // itself slides via the .tab-indicator transition in CSS).
+        (function () {
+            var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            if (reduce) return;
+            var wrap = document.querySelector(".tabs-premium");
+            if (!wrap) return;
+            var colors = ["#ff7a5c", "#2f4a67", "#ffb59d"];
+            document.querySelectorAll(".tab-btn-premium").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    var wr = wrap.getBoundingClientRect(), br = btn.getBoundingClientRect();
+                    var x = br.left - wr.left + br.width / 2, y = br.top - wr.top + br.height / 2;
+                    for (var i = 0; i < 9; i++) {
+                        var d = document.createElement("span");
+                        d.className = "burst-dot";
+                        d.style.background = colors[i % colors.length];
+                        d.style.left = x + "px";
+                        d.style.top = y + "px";
+                        wrap.appendChild(d);
+                        var ang = Math.random() * Math.PI * 2;
+                        var dist = 24 + Math.random() * 30;
+                        var dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist - 6;
+                        var anim = d.animate([
+                            { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+                            { transform: "translate(calc(-50% + " + dx + "px), calc(-50% + " + dy + "px)) scale(0.25)", opacity: 0 }
+                        ], { duration: 500 + Math.random() * 240, easing: "cubic-bezier(0.17, 0.67, 0.35, 1)" });
+                        (function (el, a) { a.onfinish = function () { el.remove(); }; })(d, anim);
+                    }
+                });
+            });
+        })();
+    </script>
 </body>
 
 </html>

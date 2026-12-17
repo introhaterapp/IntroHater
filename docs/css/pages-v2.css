@@ -417,13 +417,35 @@ tbody tr:last-child td {
     padding: 9px 20px;
 }
 
+.tab-btn-premium {
+    background: transparent;
+    transition: color 0.3s ease;
+}
+
 .tab-btn-premium.active {
-    background: var(--text-main);
+    background: transparent;
     color: var(--cream);
 }
 
+/* The indicator is the liquid blob: a navy pill that springs
+   between tabs (leaderboard.html positions it on click). */
 .tab-indicator {
-    display: none;
+    display: block;
+    background: var(--text-main);
+    border: none;
+    border-radius: 999px;
+    top: 4px;
+    box-shadow: 0 8px 18px rgba(47, 74, 103, 0.28);
+    transition: left 0.5s cubic-bezier(0.34, 1.45, 0.64, 1), width 0.5s cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+.burst-dot {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 5;
 }
 
 .rank-badge {
@@ -619,4 +641,41 @@ tbody tr:last-child td {
     .step-block {
         padding: 22px;
     }
+}
+
+/* ---------- Round-2 fixes ---------- */
+
+.section-head-left {
+    padding-top: 40px;
+}
+
+footer .logo {
+    color: var(--cream);
+}
+
+footer .footer-col a {
+    color: rgba(255, 250, 241, 0.85);
+}
+
+footer .footer-col a:hover {
+    color: #fff;
+}
+
+footer .footer-col p {
+    color: rgba(255, 250, 241, 0.72) !important;
+}
+
+.login-banner {
+    background: var(--cream);
+    border: 1.5px dashed var(--accent);
+    border-radius: var(--radius-md);
+}
+
+.login-banner-title {
+    color: var(--accent-hover);
+    font-weight: 800;
+}
+
+.login-banner-text {
+    color: var(--text-muted);
 }
