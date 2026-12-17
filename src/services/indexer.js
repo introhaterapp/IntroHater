@@ -72,6 +72,27 @@ function isDuplicateSegment(existing, start, end) {
 // destroys the stream. Resolves to the generated_at string, or null
 // when it cannot be determined from the head (caller then falls back
 // to the full download). httpGet is injectable for tests.
+// Resolve the current SkipDB dump download URL from the project's
+// GitHub releases: the daily dump is published there as a release
+// asset, while the api.skipdb.tv redirect endpoint has proven
+// unreliable (it returned 404 on Dec 17, 2026 while the release was
+// live). Returns null on any failure so callers can fall back to
+// SKIPDB.DUMP_URL.
+async function resolveSkipDBDumpUrl(httpGet) {
+    const get = httpGet || ((u, opts) => axios.get(u, opts));
+    try {
+        const res = await get(SKIPDB.RELEASES_API_URL, {
+            timeout: 30000,
+            headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'IntroHater' }
+        });
+        const assets = (res.data && res.data.assets) || [];
+        const asset = assets.find(a => a && a.name === SKIPDB.DUMP_ASSET_NAME);
+        return asset ? asset.browser_download_url : null;
+    } catch (e) {
+        return null;
+    }
+}
+
 async function fetchSkipDBDumpGeneratedAt(url, httpGet) {
     const get = httpGet || ((u, opts) => axios.get(u, opts));
     const res = await get(url, { responseType: 'stream', timeout: 30000 });
@@ -908,6 +929,10 @@ class IndexerService {
         if (!state.stats) state.stats = freshStats();
         state.stats.lastCycleSegments = 0;
 
+        // Prefer the dump's GitHub release asset; the API redirect
+        // endpoint is only a fallback.
+        const dumpUrl = (await resolveSkipDBDumpUrl()) || SKIPDB.DUMP_URL;
+
         // Cheap freshness pre-check: once a full pass has completed
         // (watermark set), read only the head of the dump and compare
         // its generated_at against the dump we last consumed. When
@@ -915,7 +940,7 @@ class IndexerService {
         // entirely. Any doubt falls through to the full download.
         if (state.watermark && state.importDumpAt) {
             try {
-                const headAt = await fetchSkipDBDumpGeneratedAt(SKIPDB.DUMP_URL);
+                const headAt = await fetchSkipDBDumpGeneratedAt(dumpUrl);
                 if (headAt && headAt === state.importDumpAt) {
                     log.info({ dumpAt: headAt }, 'SkipDB dump unchanged since last import, skipping download');
                     state.lastRun = new Date().toISOString();
@@ -931,7 +956,7 @@ class IndexerService {
         const byEpisode = new Map();
         let generatedAt = null;
         try {
-            const res = await axios.get(SKIPDB.DUMP_URL, { responseType: 'stream', timeout: 120000 });
+            const res = await axios.get(dumpUrl, { responseType: 'stream', timeout: 120000 });
             const { StringDecoder } = require('string_decoder');
             const decoder = new StringDecoder('utf8');
             const parser = createDumpObjectParser((raw) => {
@@ -1222,3 +1247,4 @@ module.exports.mapSkipDBSegment = mapSkipDBSegment;
 module.exports.createDumpObjectParser = createDumpObjectParser;
 module.exports.isDuplicateSegment = isDuplicateSegment;
 module.exports.fetchSkipDBDumpGeneratedAt = fetchSkipDBDumpGeneratedAt;
+module.exports.resolveSkipDBDumpUrl = resolveSkipDBDumpUrl;

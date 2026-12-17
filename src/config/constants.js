@@ -215,6 +215,11 @@ const SKIPDB = {
     // dump. The importer is opt-in: it only runs when the env flag is
     // set to 'true', so a deploy never starts an import on its own.
     DUMP_URL: 'https://api.skipdb.tv/api/dump',
+    // The dump is also published as a daily GitHub release asset; the
+    // importer resolves the current asset URL from the Releases API
+    // and only falls back to DUMP_URL when that lookup fails.
+    RELEASES_API_URL: 'https://api.github.com/repos/SkipDB-TV/skipdb/releases/latest',
+    DUMP_ASSET_NAME: 'skipdb-dump.json',
     ENABLED: process.env.SKIPDB_IMPORT_ENABLED === 'true'
 };
 
