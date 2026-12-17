@@ -36,14 +36,31 @@
   footer{padding-top:18px;margin-top:26px;font-size:13.5px;color:var(--navy-soft);display:flex;gap:18px;flex-wrap:wrap}
   footer a{color:var(--navy-soft);text-decoration:none;font-weight:700}
   footer a:hover{color:var(--navy);text-decoration:underline}
+
+  .menu-btn { background:#2f4a67; color:#fffaf1; border:0; border-radius:999px; padding:0 18px; min-height:38px; font-weight:800; font-size:13px; letter-spacing:.12em; text-transform:uppercase; cursor:pointer; font-family:inherit; }
+  .menu-panel { position:fixed; top:64px; right:14px; z-index:300; width:min(272px, calc(100vw - 28px)); background:#fff; border:1.5px solid rgba(47,74,103,.25); border-radius:20px; box-shadow:0 24px 48px rgba(47,74,103,.22); padding:8px; display:none; transform-origin:top right; font-family:'Archivo',sans-serif; }
+  .menu-panel.open { display:block; }
+  .menu-item { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-radius:12px; color:#2f4a67; font-weight:800; font-size:15px; text-decoration:none; }
+  .menu-item:hover { background:#eef6f9; }
+  .menu-arrow { font-family:'JetBrains Mono',monospace; color:#e85d3f; }
 </style>
 </head>
 <body>
 
 <div class="topbar">
   <a class="wordmark" href="/">IntroHater<span>.</span></a>
-  <a class="home-pill" href="/">Home</a>
+  <button class="menu-btn home-pill" id="menuOpen" type="button" aria-haspopup="true" aria-expanded="false">Menu</button>
 </div>
+    <nav class="menu-panel" id="menuPanel" aria-label="Site menu">
+        <a class="menu-item" href="/"><span>Home</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="configure.html"><span>Install</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="catalog.html"><span>Catalog</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="leaderboard.html"><span>Leaderboard</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="contribute.html"><span>Contribute</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="profile.html"><span>Profile</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="api-keys.html"><span>API keys</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="faq.html"><span>FAQ</span><span class="menu-arrow">&#8594;</span></a>
+    </nav>
 
 <h1>Questions<span class="dot">.</span></h1>
 <p class="sub">Everything else lives here, so the front page doesn't have to shout it.</p>
@@ -102,5 +119,40 @@
   <a href="terms.html">Terms</a>
 </footer>
 
+
+<script>
+(function () {
+    var btn = document.getElementById('menuOpen');
+    var panel = document.getElementById('menuPanel');
+    if (!btn || !panel) return;
+    var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var open = false;
+    function openMenu() {
+        open = true;
+        panel.classList.add('open');
+        btn.setAttribute('aria-expanded', 'true');
+        if (!reduceMotion && panel.animate) {
+            panel.animate([
+                { transform: 'scale(0.9) translateY(-8px)', opacity: 0 },
+                { transform: 'scale(1) translateY(0)', opacity: 1 }
+            ], { duration: 320, easing: 'cubic-bezier(0.34, 1.45, 0.64, 1)', fill: 'backwards' });
+            panel.querySelectorAll('.menu-item').forEach(function (item, i) {
+                item.animate([
+                    { transform: 'translateY(10px)', opacity: 0 },
+                    { transform: 'translateY(0)', opacity: 1 }
+                ], { duration: 260, delay: 40 + i * 35, easing: 'ease-out', fill: 'backwards' });
+            });
+        }
+    }
+    function closeMenu() {
+        open = false;
+        panel.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+    }
+    btn.addEventListener('click', function (e) { e.stopPropagation(); if (open) { closeMenu(); } else { openMenu(); } });
+    document.addEventListener('click', function (e) { if (open && !panel.contains(e.target)) closeMenu(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && open) { closeMenu(); btn.focus(); } });
+})();
+</script>
 </body>
 </html>

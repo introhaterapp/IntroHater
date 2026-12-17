@@ -796,3 +796,60 @@ table.dataTable thead th {
         display: table-cell;
     }
 }
+
+/* ---------- Springy site menu (shared pages) ---------- */
+.menu-btn {
+    background: var(--text-main);
+    color: var(--cream);
+    border: 0;
+    border-radius: 999px;
+    padding: 0 18px;
+    min-height: 38px;
+    font-family: var(--font-sans);
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    margin-right: 10px;
+}
+
+.menu-panel {
+    position: fixed;
+    top: 76px;
+    right: 16px;
+    z-index: 300;
+    width: min(272px, calc(100vw - 28px));
+    background: #fff;
+    border: 1.5px solid rgba(47, 74, 103, 0.25);
+    border-radius: 20px;
+    box-shadow: 0 24px 48px rgba(47, 74, 103, 0.22);
+    padding: 8px;
+    display: none;
+    transform-origin: top right;
+}
+
+.menu-panel.open {
+    display: block;
+}
+
+.menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-radius: 12px;
+    color: var(--text-main);
+    font-weight: 800;
+    font-size: 15px;
+    text-decoration: none;
+}
+
+.menu-item:hover {
+    background: var(--bg-main);
+}
+
+.menu-arrow {
+    font-family: var(--font-mono);
+    color: var(--accent-hover);
+}

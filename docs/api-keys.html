@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=21">
+    <link rel="stylesheet" href="css/style.css?v=22">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <style>
         .api-key-item {
@@ -120,6 +120,7 @@
                 </ul>
             </nav>
             <div class="header-actions">
+                <button class="menu-btn" id="menuOpen" type="button" aria-haspopup="true" aria-expanded="false">Menu</button>
                 <div id="user-info" class="hidden">
                     <span id="user-name" class="text-sm font-semibold mr-10"></span>
                     <a href="/logout" class="btn btn-secondary btn-header-install">Logout</a>
@@ -130,6 +131,16 @@
             </div>
         </div>
     </header>
+    <nav class="menu-panel" id="menuPanel" aria-label="Site menu">
+        <a class="menu-item" href="/"><span>Home</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="configure.html"><span>Install</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="catalog.html"><span>Catalog</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="leaderboard.html"><span>Leaderboard</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="contribute.html"><span>Contribute</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="profile.html"><span>Profile</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="api-keys.html"><span>API keys</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="faq.html"><span>FAQ</span><span class="menu-arrow">&#8594;</span></a>
+    </nav>
 
     <main class="container pt-100">
         <div id="auth-check" class="text-center p-40">
@@ -516,6 +527,41 @@
         </div>
     </footer>
 
+
+<script>
+(function () {
+    var btn = document.getElementById('menuOpen');
+    var panel = document.getElementById('menuPanel');
+    if (!btn || !panel) return;
+    var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var open = false;
+    function openMenu() {
+        open = true;
+        panel.classList.add('open');
+        btn.setAttribute('aria-expanded', 'true');
+        if (!reduceMotion && panel.animate) {
+            panel.animate([
+                { transform: 'scale(0.9) translateY(-8px)', opacity: 0 },
+                { transform: 'scale(1) translateY(0)', opacity: 1 }
+            ], { duration: 320, easing: 'cubic-bezier(0.34, 1.45, 0.64, 1)', fill: 'backwards' });
+            panel.querySelectorAll('.menu-item').forEach(function (item, i) {
+                item.animate([
+                    { transform: 'translateY(10px)', opacity: 0 },
+                    { transform: 'translateY(0)', opacity: 1 }
+                ], { duration: 260, delay: 40 + i * 35, easing: 'ease-out', fill: 'backwards' });
+            });
+        }
+    }
+    function closeMenu() {
+        open = false;
+        panel.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+    }
+    btn.addEventListener('click', function (e) { e.stopPropagation(); if (open) { closeMenu(); } else { openMenu(); } });
+    document.addEventListener('click', function (e) { if (open && !panel.contains(e.target)) closeMenu(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && open) { closeMenu(); btn.focus(); } });
+})();
+</script>
 </body>
 
 </html>

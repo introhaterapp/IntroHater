@@ -5,12 +5,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (header) {
         window.addEventListener('scroll', () => {
             if (window.scrollY > 20) {
-                header.style.background = 'rgba(9, 9, 11, 0.85)';
-                header.style.borderBottom = '1px solid rgba(255, 255, 255, 0.1)';
+                header.style.background = 'rgba(255, 255, 255, 0.92)';
+                header.style.borderBottom = '1px solid rgba(47, 74, 103, 0.14)';
                 header.style.boxShadow = '0 10px 30px -10px rgba(0, 0, 0, 0.5)';
             } else {
-                header.style.background = 'rgba(9, 9, 11, 0.8)';
-                header.style.borderBottom = '1px solid rgba(255, 255, 255, 0.08)';
+                header.style.background = 'rgba(255, 255, 255, 0.88)';
+                header.style.borderBottom = '1px solid rgba(47, 74, 103, 0.1)';
                 header.style.boxShadow = 'none';
             }
         });
@@ -453,3 +453,37 @@ async function initServiceStatus() {
     fetchStatus();
     setInterval(fetchStatus, 60000);
 }
+
+/* Springy site menu (shared pages) */
+document.addEventListener('DOMContentLoaded', () => {
+    const btn = document.getElementById('menuOpen');
+    const panel = document.getElementById('menuPanel');
+    if (!btn || !panel) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let open = false;
+    function openMenu() {
+        open = true;
+        panel.classList.add('open');
+        btn.setAttribute('aria-expanded', 'true');
+        if (!reduceMotion && panel.animate) {
+            panel.animate([
+                { transform: 'scale(0.9) translateY(-8px)', opacity: 0 },
+                { transform: 'scale(1) translateY(0)', opacity: 1 }
+            ], { duration: 320, easing: 'cubic-bezier(0.34, 1.45, 0.64, 1)', fill: 'backwards' });
+            panel.querySelectorAll('.menu-item').forEach((item, i) => {
+                item.animate([
+                    { transform: 'translateY(10px)', opacity: 0 },
+                    { transform: 'translateY(0)', opacity: 1 }
+                ], { duration: 260, delay: 40 + i * 35, easing: 'ease-out', fill: 'backwards' });
+            });
+        }
+    }
+    function closeMenu() {
+        open = false;
+        panel.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+    }
+    btn.addEventListener('click', (e) => { e.stopPropagation(); if (open) { closeMenu(); } else { openMenu(); } });
+    document.addEventListener('click', (e) => { if (open && !panel.contains(e.target)) closeMenu(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { closeMenu(); btn.focus(); } });
+});
