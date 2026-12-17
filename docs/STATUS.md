@@ -31,7 +31,6 @@ Intro skip uses **HLS byte-range manifests only** (`/hls/manifest.m3u8` → ffpr
 | MP4 file preference from debrid | ✅ New |
 | Proxy URL resolution (StremThru/Comet) | ✅ Fixed (#10) |
 | AIOStreams config (base64url) | ✅ Fixed (#11) |
-| TheIntroDB segment source | ✅ New (#14) |
 | TorBox/Android TV crash/loop | ✅ Fixed (#5, #18) |
 | Desktop libVLC fallback | ✅ Fixed (#13) |
 
@@ -50,10 +49,6 @@ Select **Direct** on Android TV / Fire Stick for MKV torrents.
 - Most debrid content is MKV — dual-stream is the honest workaround
 - MP4 torrents may get full skip on TV (requires device validation)
 
-## Segment Sources
+## Segment Data
 
-1. Community database (MongoDB)
-2. IntroDB (`api.introdb.app/intro`)
-3. TheIntroDB (`api.introdb.app/segments`) — intro, recap, credits, preview
-4. Ani-Skip / Anime-Skip (anime)
-5. FFprobe chapter discovery (fallback)
+All skip segments live in the IntroHater database (MongoDB) — intros, recaps, credits, and previews. FFprobe chapter discovery fills gaps as a fallback.

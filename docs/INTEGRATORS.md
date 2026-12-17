@@ -136,9 +136,8 @@ Both return the native flat shape in an envelope
 `(videoId, start)`; page by feeding `nextCursor` back as `cursor` until
 it comes back `null`. Each segment is
 `{ videoId, start, end, label, votes, verified, seriesSkip, source, createdAt }`,
-where `source` names the upstream the segment came from (`theintrodb`,
-`introdb`, `aniskip`, `anime-skip`) or `community` for native
-submissions.
+where `source` records how the segment entered the database
+(`community` for native submissions).
 
 Sync notes:
 
@@ -184,9 +183,7 @@ SponsorBlock endpoint, and the export/changes feeds — is available
 under the **Open Database License (ODbL) v1.0**
 (<https://opendatacommons.org/licenses/odbl/1-0/>). You may use,
 share, and adapt the data, including commercially, provided you
-attribute IntroHater and the upstream source recorded on each
-segment (`theintrodb`, `introdb`, `aniskip`, `anime-skip`, or the
-community contributors) and keep derived databases open under the
+attribute IntroHater and keep derived databases open under the
 same license, as the ODbL requires.
 
 The ODbL covers the **data only**. The IntroHater code in this

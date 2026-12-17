@@ -89,11 +89,11 @@ Our proprietary HLS proxy converts streams and stitches content in real-time to 
 </td>
 <td width="50%">
 
-### 🧠 Multi-Source Skip Detection
+### 🧠 Skip Detection
 ```
-Priority: Community DB → Ani-Skip → Chapter Detection
+Priority: IntroHater DB → Chapter Detection
 ```
-Three-tier fallback system ensures skip data for virtually any content.
+One database, with chapter detection as a fallback, ensures skip data for virtually any content.
 
 </td>
 </tr>
@@ -191,21 +191,20 @@ flowchart LR
 
 1. **📥 Request** — Stremio requests streams from IntroHater
 2. **🔄 Fetch** — IntroHater queries your configured scraper (AIOstreams/Comet) — **rate limits handled by external service, not IntroHater!**
-3. **🎯 Lookup** — Checks Community DB → Ani-Skip → Video Chapters for skip timestamps
+3. **🎯 Lookup** — Checks the IntroHater database, then video chapters, for skip timestamps
 4. **✂️ Route** — 
    - **With skip data**: Generates HLS manifest that cuts out intros
    - **Without skip data**: Passes stream directly (zero overhead)
 
 ---
 
-## 🔌 Skip Data Sources
+## 🔌 Skip Data
 
 <div align="center">
 
 | Source | Coverage | Description |
 |:------:|:--------:|:------------|
-| 📚 **Community Database** | Growing Daily | User-submitted skip segments with voting and verification |
-| 🎌 **Ani-Skip Integration** | **150,000+** Episodes | Massive anime skip database covering most popular series |
+| 📚 **IntroHater Database** | **200,000+** Segments | Skip segments for 65,000+ episodes across 4,300+ shows, growing daily |
 | 📼 **Chapter Detection** | Automatic | FFprobe analysis of embedded video chapters (fallback) |
 
 </div>
