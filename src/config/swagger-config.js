@@ -8,7 +8,7 @@ const options = {
         info: {
             title: 'IntroHater API',
             version: '2.1.0',
-            description: 'API for managing intro skip segments for videos. IntroHater automatically skips intros, outros, and recaps in Stremio. The Stremio addon/playback protocol surface (manifest, stream, HLS, subtitle endpoints) is documented separately in docs/STREMIO_PROTOCOL.md.\n\n**Data license:** the segment data served by this API, including the export and changes feeds, is available under the Open Database License (ODbL) v1.0 (https://opendatacommons.org/licenses/odbl/1-0/). Attribute IntroHater and the per-segment upstream source where one is recorded (`source`: theintrodb, introdb, aniskip, anime-skip, or community contributors). The ODbL covers the data only; the IntroHater code is under the license in the repository (see `license` below).',
+            description: 'API for managing intro skip segments for videos. IntroHater automatically skips intros, outros, and recaps in Stremio. The Stremio addon/playback protocol surface (manifest, stream, HLS, subtitle endpoints) is documented separately in docs/STREMIO_PROTOCOL.md.\n\n**Data license:** the segment data served by this API is available under the Open Database License (ODbL) v1.0 (https://opendatacommons.org/licenses/odbl/1-0/). Attribute IntroHater. The ODbL covers the data only; the IntroHater code is under the license in the repository (see `license` below).',
             contact: {
                 name: 'IntroHater',
                 url: 'https://github.com/introhaterapp/IntroHater'
@@ -34,7 +34,7 @@ const options = {
                     type: 'apiKey',
                     in: 'header',
                     name: 'X-API-Key',
-                    description: 'API key for the versioned /api/v1 endpoints. Keys carry permissions (read:segments, write:segments, read:stats). Segment reads (GET /api/v1/segments/{videoId} and GET /api/v1/skipSegments) are public and need no key; a key is required for writes, the export and changes feeds, and stats, and is optional on reads, where it gives the request its own rate-limit budget. Create one in the API console (session login required).'
+                    description: 'API key for the versioned /api/v1 endpoints. Keys carry permissions (read:segments, write:segments, read:stats). Segment reads (GET /api/v1/segments/{videoId} and GET /api/v1/skipSegments) are public and need no key; a key is required for writes and stats, and is optional on reads, where it gives the request its own rate-limit budget. Create one in the API console (session login required).'
                 },
                 SessionAuth: {
                     type: 'apiKey',

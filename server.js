@@ -226,7 +226,31 @@ app.use('/api/', globalLimiter);
 // wins even if a stray api.html ever reappears in docs/.
 app.get('/api.html', (req, res) => res.redirect(301, '/api-docs'));
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
-    customSiteTitle: 'IntroHater API Docs'
+    customSiteTitle: 'IntroHater API Docs',
+    customCss: '.swagger-ui .topbar-wrapper { display: flex; align-items: center; }'
+        + ' .swagger-ui .ih-back { margin-left: auto; color: #ffffff; font-weight: 600;'
+        + ' text-decoration: none; font-size: 14px; white-space: nowrap; }'
+        + ' .swagger-ui .ih-back:hover { text-decoration: underline; }',
+    customJsStr: '(function () {'
+        + ' function addChrome() {'
+        + '   var wrapper = document.querySelector(".swagger-ui .topbar-wrapper");'
+        + '   if (!wrapper) { setTimeout(addChrome, 300); return; }'
+        + '   if (!document.querySelector(".ih-back")) {'
+        + '     var a = document.createElement("a");'
+        + '     a.className = "ih-back";'
+        + '     a.href = "/";'
+        + '     a.textContent = "\\u2190 Back to IntroHater";'
+        + '     wrapper.appendChild(a);'
+        + '   }'
+        + '   if (!document.querySelector("meta[name=\\"description\\"]")) {'
+        + '     var m = document.createElement("meta");'
+        + '     m.name = "description";'
+        + '     m.content = "The IntroHater API reference: look up intro, recap, and credit skip segments for TV episodes, and submit new timings.";'
+        + '     document.head.appendChild(m);'
+        + '   }'
+        + ' }'
+        + ' if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", addChrome); } else { addChrome(); }'
+        + '})();'
 }));
 
 app.use(express.static(path.join(__dirname, 'docs')));
