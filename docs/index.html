@@ -372,6 +372,23 @@
         gap: clamp(6px, 1.2vw, 10px);
         position: relative;
       }
+      .pill-goo {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        filter: url(#ih-goo);
+      }
+      .pill-trail {
+        position: absolute;
+        top: 50%;
+        width: 26px;
+        height: 26px;
+        margin-top: -13px;
+        background: var(--navy);
+        border-radius: 50%;
+        transition: left 0.85s cubic-bezier(0.34, 1.3, 0.64, 1);
+      }
       .pill-blob {
         position: absolute;
         top: 0;
@@ -628,6 +645,7 @@
       </div>
 
       <div class="picker">
+        <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="ih-goo"><feGaussianBlur in="SourceGraphic" stdDeviation="6" result="b" /><feColorMatrix in="b" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -8" /></filter></defs></svg>
         <div class="pills" role="group" aria-label="Pick your player" id="pills"></div>
         <div class="install-bar">
           <div class="install-link" id="installLink"></div>
@@ -877,21 +895,32 @@
           if (current.href) { copyBtn.setAttribute("href", current.href); }
           else { copyBtn.removeAttribute("href"); }
         }
+        var pillGoo = document.createElement("div");
+        pillGoo.className = "pill-goo";
+        pillGoo.setAttribute("aria-hidden", "true");
         var pillBlob = document.createElement("div");
         pillBlob.className = "pill-blob";
-        pillBlob.setAttribute("aria-hidden", "true");
-        pillsWrap.appendChild(pillBlob);
+        var pillTrail = document.createElement("div");
+        pillTrail.className = "pill-trail";
+        pillGoo.appendChild(pillBlob);
+        pillGoo.appendChild(pillTrail);
+        pillsWrap.appendChild(pillGoo);
         function moveBlob(btn, instant) {
           if (!btn) return;
+          var cx = btn.offsetLeft + btn.offsetWidth / 2 - 13;
           if (instant) {
             pillBlob.style.transition = "none";
+            pillTrail.style.transition = "none";
             pillBlob.style.left = btn.offsetLeft + "px";
             pillBlob.style.width = btn.offsetWidth + "px";
+            pillTrail.style.left = cx + "px";
             void pillBlob.offsetWidth;
             pillBlob.style.transition = "";
+            pillTrail.style.transition = "";
           } else {
             pillBlob.style.left = btn.offsetLeft + "px";
             pillBlob.style.width = btn.offsetWidth + "px";
+            pillTrail.style.left = cx + "px";
             if (!reduceMotion && pillBlob.animate) {
               pillBlob.animate([{ transform: "scaleY(1)" }, { transform: "scaleY(0.86)" }, { transform: "scaleY(1)" }], { duration: 380, easing: "ease-out" });
             }
@@ -913,7 +942,7 @@
             });
             moveBlob(b, false);
             var wr = pillsWrap.getBoundingClientRect(), br = b.getBoundingClientRect();
-            ihBurst(pillsWrap, br.left - wr.left + br.width / 2, br.top - wr.top + br.height / 2, ["#ff7a5c", "#2f4a67", "#ffb59d"], 9);
+            ihBurst(pillsWrap, br.left - wr.left + br.width / 2, br.top - wr.top + br.height / 2, ["#ff7a5c", "#2f4a67", "#ffb59d"], 12);
           });
           pillsWrap.appendChild(b);
         });

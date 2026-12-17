@@ -679,3 +679,51 @@ footer .footer-col p {
 .login-banner-text {
     color: var(--text-muted);
 }
+
+/* ---------- Round-3 fixes (from real-phone QA) ---------- */
+
+/* DataTables (catalog): navy header must beat the CDN sheet,
+   controls stack cleanly, table scrolls inside its card. */
+.dataTables_wrapper table thead th,
+table.dataTable thead th {
+    background: var(--text-main) !important;
+    color: var(--cream) !important;
+}
+
+.table-container {
+    overflow-x: auto;
+}
+
+.dataTables_wrapper .dataTables_length,
+.dataTables_wrapper .dataTables_filter {
+    float: none;
+    text-align: left;
+    margin-bottom: 12px;
+}
+
+.dataTables_wrapper .dataTables_filter input {
+    width: min(300px, 62vw);
+    margin-left: 8px;
+}
+
+@media (max-width: 640px) {
+    .dataTables_wrapper .dataTables_filter label {
+        display: block;
+    }
+
+    .dataTables_wrapper .dataTables_filter input {
+        width: 100%;
+        margin-left: 0;
+        margin-top: 6px;
+    }
+
+    .login-banner {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+
+    .login-banner .btn {
+        justify-content: center;
+    }
+}
