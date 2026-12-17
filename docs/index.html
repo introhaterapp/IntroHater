@@ -55,12 +55,12 @@
     border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);
     display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
   }
-  .figure{padding:10px 12px 9px;min-width:0}
+  .figure{padding:10px 8px 9px;min-width:0;overflow:hidden}
   .figure + .figure{border-left:1px solid #b9cfdd}
   .figure:first-child{padding-left:2px}
-  .figure b{display:block;font-size:clamp(16px,5.6vw,30px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
+  .figure b{display:block;font-size:clamp(15px,4.9vw,26px);font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
   .figure small{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-soft);font-weight:600;white-space:nowrap}
-  @media (max-width:430px){ .figure{padding:9px 7px 8px} .figure small{font-size:9px;letter-spacing:.08em} }
+  @media (max-width:430px){ .figure{padding:9px 6px 8px} .figure small{font-size:9px;letter-spacing:.08em} }
 
   /* Demo card */
   .card{
@@ -269,10 +269,10 @@
 
   /* Ticker */
   var lines = [
-    "<b>A 94-second intro</b> just vanished mid-binge",
-    "<b>Recap?</b> Skipped before it even starts",
-    "<b>Credits roll,</b> next episode is playing",
-    "<b>No account. No key.</b> Just press play"
+    "A 94-second intro just vanished mid-binge",
+    "Recap? Skipped before it even starts",
+    "Credits roll, next episode is playing",
+    "No account. No key. Just press play"
   ];
   var li = 0, tickerText = document.getElementById("tickerText");
   setInterval(function(){ li = (li+1)%lines.length; tickerText.innerHTML = lines[li]; }, 4500);
