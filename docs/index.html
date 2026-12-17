@@ -510,6 +510,40 @@
         text-transform: uppercase;
         color: var(--sky);
       }
+      .menu-panel {
+        position: fixed;
+        top: 60px;
+        right: 14px;
+        z-index: 70;
+        width: min(272px, calc(100vw - 28px));
+        background: #fff;
+        border: 1.5px solid rgba(47, 74, 103, 0.25);
+        border-radius: 20px;
+        box-shadow: 0 24px 48px rgba(47, 74, 103, 0.22);
+        padding: 8px;
+        display: none;
+        transform-origin: top right;
+      }
+      .menu-panel.open { display: block; }
+      .menu-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding: 12px 14px;
+        border: 0;
+        border-radius: 12px;
+        background: none;
+        color: var(--navy);
+        font: inherit;
+        font-weight: 800;
+        font-size: 15px;
+        text-align: left;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .menu-item:hover, .menu-item:focus-visible { background: var(--sky); }
+      .menu-arrow { font-family: "JetBrains Mono", monospace; color: var(--coral-deep); }
       .faq-close {
         flex: 0 0 auto;
         width: 48px; height: 48px;
@@ -590,8 +624,18 @@
       <header class="topbar">
         <div class="wordmark">IntroHater<span class="dot">.</span></div>
         <div class="live-tag"><span class="pulse"></span> Skipping now</div>
-        <button class="faq-link" id="faqOpen" type="button">FAQ</button>
+        <button class="faq-link" id="menuOpen" type="button" aria-haspopup="true" aria-expanded="false">Menu</button>
       </header>
+
+      <nav class="menu-panel" id="menuPanel" aria-label="Site menu">
+        <a class="menu-item" href="configure.html"><span>Install</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="catalog.html"><span>Catalog</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="leaderboard.html"><span>Leaderboard</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="contribute.html"><span>Contribute</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="profile.html"><span>Profile</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="api-keys.html"><span>API keys</span><span class="menu-arrow">&#8594;</span></a>
+        <button class="menu-item" id="menuFaq" type="button"><span>FAQ</span><span class="menu-arrow">&#8594;</span></button>
+      </nav>
 
       <h1 class="mega" id="mega" aria-label="Intros are gone.">
         <span class="mega-line" data-line>Intros are</span>
@@ -977,20 +1021,56 @@
           }
         });
 
-        /* ---------- FAQ overlay ---------- */
+        /* ---------- Springy menu + FAQ overlay ---------- */
         var faq = $("faq");
-        $("faqOpen").addEventListener("click", function () {
+        var menuPanel = $("menuPanel");
+        var menuBtn = $("menuOpen");
+        var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        var menuIsOpen = false;
+        function openMenu() {
+          menuIsOpen = true;
+          menuPanel.classList.add("open");
+          menuBtn.setAttribute("aria-expanded", "true");
+          if (!reduceMotion && menuPanel.animate) {
+            menuPanel.animate([
+              { transform: "scale(0.9) translateY(-8px)", opacity: 0 },
+              { transform: "scale(1) translateY(0)", opacity: 1 }
+            ], { duration: 320, easing: "cubic-bezier(0.34, 1.45, 0.64, 1)", fill: "backwards" });
+            menuPanel.querySelectorAll(".menu-item").forEach(function (item, i) {
+              item.animate([
+                { transform: "translateY(10px)", opacity: 0 },
+                { transform: "translateY(0)", opacity: 1 }
+              ], { duration: 260, delay: 40 + i * 35, easing: "ease-out", fill: "backwards" });
+            });
+          }
+        }
+        function closeMenu() {
+          menuIsOpen = false;
+          menuPanel.classList.remove("open");
+          menuBtn.setAttribute("aria-expanded", "false");
+        }
+        menuBtn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          if (menuIsOpen) { closeMenu(); } else { openMenu(); }
+        });
+        document.addEventListener("click", function (e) {
+          if (menuIsOpen && !menuPanel.contains(e.target)) closeMenu();
+        });
+        $("menuFaq").addEventListener("click", function () {
+          closeMenu();
           faq.classList.add("open");
           $("faqClose").focus();
         });
         $("faqClose").addEventListener("click", function () {
           faq.classList.remove("open");
-          $("faqOpen").focus();
+          menuBtn.focus();
         });
         document.addEventListener("keydown", function (e) {
-          if (e.key === "Escape" && faq.classList.contains("open")) {
+          if (e.key !== "Escape") return;
+          if (menuIsOpen) { closeMenu(); menuBtn.focus(); return; }
+          if (faq.classList.contains("open")) {
             faq.classList.remove("open");
-            $("faqOpen").focus();
+            menuBtn.focus();
           }
         });
       })();

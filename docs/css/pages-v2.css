@@ -769,3 +769,30 @@ table.dataTable thead th {
         padding: 9px 4px;
     }
 }
+
+/* ---------- Leaderboard table sizing ---------- */
+.leaderboard-table {
+    width: 100%;
+}
+
+@media (max-width: 768px) {
+    .leaderboard-table th:first-child,
+    .leaderboard-table td:first-child {
+        width: 60px !important;
+    }
+
+    /* Phones show only the active tab's metric column */
+    .leaderboard-table[data-metric="segments"] :is(th, td):nth-child(4),
+    .leaderboard-table[data-metric="segments"] :is(th, td):nth-child(5),
+    .leaderboard-table[data-metric="votes"] :is(th, td):nth-child(3),
+    .leaderboard-table[data-metric="votes"] :is(th, td):nth-child(5),
+    .leaderboard-table[data-metric="saved"] :is(th, td):nth-child(3),
+    .leaderboard-table[data-metric="saved"] :is(th, td):nth-child(4) {
+        display: none;
+    }
+
+    .leaderboard-table[data-metric="votes"] :is(th, td):nth-child(4),
+    .leaderboard-table[data-metric="saved"] :is(th, td):nth-child(5) {
+        display: table-cell;
+    }
+}
