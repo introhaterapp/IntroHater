@@ -369,8 +369,13 @@
       /* ---------- platform picker ---------- */
       .pills {
         display: flex;
-        gap: clamp(6px, 1.2vw, 10px);
+        gap: 2px;
         position: relative;
+        background: #fff;
+        border: 1.5px solid rgba(47, 74, 103, 0.28);
+        border-radius: 999px;
+        padding: 5px;
+        box-shadow: 0 10px 24px rgba(47, 74, 103, 0.1);
       }
       .pill-goo {
         position: absolute;
@@ -391,9 +396,9 @@
       }
       .pill-blob {
         position: absolute;
-        top: 0;
+        top: 5px;
         left: 0;
-        height: 100%;
+        height: calc(100% - 10px);
         background: var(--navy);
         border-radius: 999px;
         z-index: 0;
@@ -414,9 +419,9 @@
       .pill {
         flex: 1 1 0;
         min-width: 0;
-        min-height: 46px;
-        border: 1.5px solid var(--navy);
-        background: rgba(255,255,255,0.55);
+        min-height: 44px;
+        border: none;
+        background: transparent;
         color: var(--navy);
         border-radius: 999px;
         font-weight: 800;
