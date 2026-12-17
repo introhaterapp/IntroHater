@@ -47,18 +47,20 @@
                     <p class="eyebrow">Install</p>
                     <h1 class="page-hero-title" style="font-size: 2.4rem;">Install IntroHater</h1>
                     <p>
-                        Five short steps, top to bottom. Most people finish in about five minutes,
-                        and you only do this once. IntroHater adds intro skip on top of the Stremio
-                        setup you already have — it is not a streaming service and finds no videos
-                        by itself.
+                        Four short steps, top to bottom. Most people finish in about two minutes,
+                        and you only do this once. All you need is Stremio and a debrid account —
+                        the stream sources are built into IntroHater, so there is nothing else to
+                        install first. (Advanced users with their own scraper setup: there is an
+                        optional field for it in step 2.) IntroHater is not a streaming service
+                        and finds no videos by itself.
                     </p>
                 </div>
 
                 <div class="glass-panel p-40 mt-24">
                     <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Before you start</h2>
                     <p class="hint-line" style="margin-bottom: 16px;">
-                        You need all three of these. Missing one? Get it first — setup will not
-                        work without them, and step 3 checks them for you before anything is installed.
+                        You need both of these. Missing one? Get it first — setup will not
+                        work without them, and step 2 checks them for you before anything is installed.
                     </p>
                     <div class="flex-stack">
                         <p><strong>1. Stremio</strong> — the free app you watch in.
@@ -66,10 +68,8 @@
                         <p><strong>2. A debrid account</strong> — the subscription service that fetches
                             your streams in Stremio (Real-Debrid, TorBox, Premiumize, or AllDebrid).
                             It gives you a personal <strong>API key</strong>: a long code from your
-                            account page on that service. You'll paste it in step 3.
+                            account page on that service. You'll paste it in step 2.
                             No account yet? <a href="https://real-debrid.com" target="_blank" rel="noopener noreferrer" class="text-link">Real-Debrid</a> is the most common choice.</p>
-                        <p><strong>3. AIOstreams</strong> — a free add-on that finds streams for your
-                            debrid account. You set it up in step 1, right below.</p>
                     </div>
                     <table class="compat-table">
                         <thead>
@@ -98,27 +98,10 @@
                 <div class="step-block">
                     <div class="step-num-lg">1</div>
                     <div class="step-body">
-                        <h3>Set up AIOstreams</h3>
-                        <p>
-                            AIOstreams is the add-on that finds your streams. Open its setup page,
-                            connect your debrid account, choose <strong>Comet</strong> when it asks
-                            which stream finder to use, and install it to Stremio.
-                        </p>
-                        <p>
-                            <a href="https://aiostreams.elfhosted.com/stremio/configure" target="_blank" rel="noopener noreferrer" class="btn btn-secondary mt-10">Open AIOstreams setup</a>
-                        </p>
-                        <img class="step-shot" src="CopyAioStreamsURL.png" alt="Copying the AIOstreams manifest link">
-                        <p class="step-done">✓ Done when: AIOstreams gives you a link that ends in /manifest.json. Keep it handy for step 3.</p>
-                    </div>
-                </div>
-
-                <div class="step-block">
-                    <div class="step-num-lg">2</div>
-                    <div class="step-body">
                         <h3>Find your debrid API key</h3>
                         <p>
                             Your API key is a long code on your debrid service's account page — it is
-                            how that service knows the streams are yours. In step 3, pick your service
+                            how that service knows the streams are yours. In step 2, pick your service
                             and use the <strong>Get Key</strong> button: it opens the exact page where
                             your key is shown. Copy the whole key.
                         </p>
@@ -131,19 +114,20 @@
                 </div>
 
                 <div class="step-block">
-                    <div class="step-num-lg">3</div>
+                    <div class="step-num-lg">2</div>
                     <div class="step-body">
                         <h3>Fill in your details — we check them for you</h3>
                         <p>
-                            Paste your key. If you already use AIOstreams, paste your link too —
-                            otherwise leave that box blank and we use built-in stream sources.
-                            When you press the button we test what you entered, and tell you in
-                            plain words if something is wrong and how to fix it.
+                            Paste your key — for most people that is the only box that matters,
+                            because the stream sources are built in. When you press the button we
+                            test what you entered, and tell you in plain words if something is
+                            wrong and how to fix it. The optional fields below are for advanced
+                            users who run their own scraper or proxy.
                         </p>
                         <div class="glass-panel p-40 mt-16">
                             <form id="config-form">
                                 <div class="form-group">
-                                    <label class="form-label" for="provider">Step 3a — Your debrid service</label>
+                                    <label class="form-label" for="provider">Your debrid service</label>
                                     <select id="provider" class="form-input mb-16">
                                         <option value="realdebrid">Real-Debrid</option>
                                         <option value="torbox">TorBox</option>
@@ -171,21 +155,23 @@
                                     broken; it's a limit of the converted files.
                                 </div>
                                 <div class="form-group mb-16 mt-24">
-                                    <label class="form-label" for="externalScraper">Step 3b (optional) — Your AIOstreams link</label>
+                                    <label class="form-label" for="externalScraper">Optional (advanced) — Your own stream source</label>
                                     <input type="text" id="externalScraper" class="form-input"
                                         placeholder="https://aiostreams.../manifest.json">
                                     <p id="scraper-error" class="field-error d-none"></p>
                                     <p class="hint-line">
-                                        Already use AIOStreams? Paste your manifest URL — otherwise leave blank and we use built-in sources.
-                                        If you do paste it, the link ends with <strong>/manifest.json</strong>
-                                        (the stremio:// install link works too; we'll sort it out).
+                                        Only if you run your own scraper add-on, like AIOStreams or a self-hosted
+                                        setup, and want IntroHater to use it as the stream source. Paste its manifest
+                                        URL — it ends with <strong>/manifest.json</strong> (the stremio:// install link
+                                        works too; we'll sort it out). Everyone else: leave this blank, the built-in
+                                        sources have you covered.
                                     </p>
                                 </div>
                                 <details class="form-section mb-16">
-                                    <summary>My AIOstreams uses more than one debrid service</summary>
+                                    <summary>I use more than one debrid service</summary>
                                     <div class="form-section-body">
                                         <p>
-                                            Only needed if AIOstreams is set up with several debrid services
+                                            Only needed if you use several debrid services at once
                                             (for example TorBox <em>and</em> Real-Debrid). Add each extra
                                             service here so IntroHater can pick the right key for each stream.
                                             Most people skip this.
@@ -197,11 +183,11 @@
                                     </div>
                                 </details>
                                 <details id="advancedSection" class="form-section mb-16">
-                                    <summary>Advanced — self-hosted AIOstreams / StremThru proxy</summary>
+                                    <summary>Advanced — proxy (StremThru)</summary>
                                     <div class="form-section-body">
                                         <p>
-                                            Only needed if you host AIOstreams yourself and route streams
-                                            through StremThru or a similar proxy. Most people skip this.
+                                            Only needed if you route streams through StremThru or a similar
+                                            proxy, for example alongside a self-hosted scraper. Most people skip this.
                                         </p>
                                         <div class="form-group mb-16">
                                             <label class="form-label" for="proxyUrl">Proxy URL</label>
@@ -233,11 +219,11 @@
                 </div>
 
                 <div class="step-block">
-                    <div class="step-num-lg">4</div>
+                    <div class="step-num-lg">3</div>
                     <div class="step-body">
                         <h3>Add it to Stremio</h3>
                         <p>
-                            Once step 3 checks out, your personal install link appears here. Press
+                            Once step 2 checks out, your personal install link appears here. Press
                             <strong>Install on Stremio</strong> and Stremio opens and adds IntroHater.
                         </p>
                         <div id="result-section" class="d-none mt-16">
@@ -268,7 +254,7 @@
                 </div>
 
                 <div class="step-block">
-                    <div class="step-num-lg">5</div>
+                    <div class="step-num-lg">4</div>
                     <div class="step-body">
                         <h3>Watch something</h3>
                         <p>

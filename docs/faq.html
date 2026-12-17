@@ -1,38 +1,51 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="color-scheme" content="light only">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light only" />
 <title>FAQ — IntroHater</title>
-<meta name="description" content="Questions and answers about IntroHater: what it does, which apps it works with, and how the skip times get made.">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Public+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<meta name="description" content="Questions and answers about IntroHater: what it does, which apps it works with, and how the skip times get made." />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&display=swap" rel="stylesheet" />
 <style>
-  :root{ color-scheme: light only; --field:#eef6f9; --ink:#2f4a67; --ink-soft:#5b7a99; --accent:#ff6b4a; --line:#c9dde8; }
+  :root{ color-scheme: light only;
+    --sky:#eef6f9; --navy:#2f4a67; --navy-soft:rgba(47,74,103,.58);
+    --coral:#ff7a5c; --coral-deep:#e85d3f; --cream:#fffaf1;
+    --line:rgba(47,74,103,.28); --ease:cubic-bezier(.22,1,.36,1);
+  }
   *{margin:0;padding:0;box-sizing:border-box}
-  body{background:var(--field);color:var(--ink);font-family:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;padding:22px clamp(16px,4vw,44px) 40px;max-width:860px;margin:0 auto}
-  a{color:var(--ink)}
-  .wordmark{font-family:"Anton",sans-serif;font-size:21px;letter-spacing:.04em;text-decoration:none;text-transform:uppercase}
-  .wordmark span{color:var(--accent)}
-  h1{font-size:clamp(34px,6vw,54px);font-weight:800;letter-spacing:-.02em;margin:26px 0 6px}
-  .sub{color:var(--ink-soft);margin-bottom:28px}
-  section{border-top:2px solid var(--line);padding:20px 0}
-  h2{font-size:19px;font-weight:800;margin-bottom:7px}
+  body{background:var(--sky);color:var(--navy);font-family:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;padding:20px clamp(16px,4vw,44px) 44px;max-width:860px;margin:0 auto}
+  a{color:var(--navy)}
+  .topbar{display:flex;align-items:center;justify-content:space-between}
+  .wordmark{font-weight:900;font-size:19px;letter-spacing:.04em;text-decoration:none;text-transform:uppercase}
+  .wordmark span{color:var(--coral)}
+  .home-pill{background:var(--navy);color:var(--sky);border-radius:999px;padding:0 18px;min-height:38px;display:inline-flex;align-items:center;font-weight:800;font-size:13px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none;transition:transform .18s var(--ease),opacity .18s var(--ease)}
+  .home-pill:active{transform:scale(.97);opacity:.88}
+  h1{font-family:"Anton","Archivo",sans-serif;text-transform:uppercase;font-size:clamp(44px,9vw,84px);line-height:.95;margin:30px 0 8px}
+  h1 .dot{color:var(--coral)}
+  .sub{color:var(--navy-soft);font-size:17px;margin-bottom:30px}
+  section{border-top:1.5px solid var(--line);padding:20px 0}
+  section:last-of-type{border-bottom:1.5px solid var(--line)}
+  h2{font-size:19px;font-weight:900;margin-bottom:7px}
   p{line-height:1.55;color:#3d5a76}
   p + p{margin-top:8px}
-  footer{border-top:2px solid var(--line);padding-top:16px;margin-top:10px;font-size:13.5px;color:var(--ink-soft);display:flex;gap:16px;flex-wrap:wrap}
-  footer a{color:var(--ink-soft);text-decoration:none}
-  footer a:hover{color:var(--ink);text-decoration:underline}
+  p a{font-weight:700}
+  footer{padding-top:18px;margin-top:26px;font-size:13.5px;color:var(--navy-soft);display:flex;gap:18px;flex-wrap:wrap}
+  footer a{color:var(--navy-soft);text-decoration:none;font-weight:700}
+  footer a:hover{color:var(--navy);text-decoration:underline}
 </style>
 </head>
 <body>
 
-<a class="wordmark" href="/">IntroHater<span style="color:var(--accent)">.</span></a>
+<div class="topbar">
+  <a class="wordmark" href="/">IntroHater<span>.</span></a>
+  <a class="home-pill" href="/">Home</a>
+</div>
 
-<h1>Questions &amp; Answers</h1>
+<h1>Questions<span class="dot">.</span></h1>
 <p class="sub">Everything else lives here, so the front page doesn't have to shout it.</p>
 
 <section>
@@ -84,6 +97,7 @@
   <a href="/">Home</a>
   <a href="/api-docs">API Docs</a>
   <a href="contribute.html">Contribute</a>
+  <a href="catalog.html">Catalog</a>
   <a href="privacy.html">Privacy</a>
   <a href="terms.html">Terms</a>
 </footer>
