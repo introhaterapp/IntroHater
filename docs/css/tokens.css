@@ -21,6 +21,12 @@
     --primary-glow: rgba(255, 122, 92, 0.14);
     --primary-dim: rgba(255, 122, 92, 0.09);
 
+    /* Aliases used by pages-v2.css */
+    --cream: #fffaf1;
+    --accent-hover: #e85d3f;
+    --font-sans: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --radius-md: 14px;
+
     --text-dim: #7d99b4;
 
     --border: rgba(47, 74, 103, 0.18);
