@@ -912,3 +912,40 @@ table.dataTable thead th {
         padding-top: 100px;
     }
 }
+
+/* ---------- Audit fix: header actions stay on one row ---------- */
+/* The Menu pill and the header CTA used to wrap onto two lines and burst
+   out of the fixed header. Keep them on a single row at every width. */
+header .container .header-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: nowrap;
+}
+
+header .container .header-actions .menu-btn {
+    margin-right: 0;
+    flex: 0 0 auto;
+}
+
+header .container .header-actions .btn-header-install {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+@media (max-width: 1150px) and (min-width: 901px) {
+    .nav-links {
+        gap: 20px;
+    }
+
+    .nav-links a {
+        font-size: 0.9rem;
+    }
+}
+
+/* Profile: the first section must clear the fixed header, or the
+   signed-out card slides underneath it at scrollY 0. */
+.profile-top-section {
+    padding-top: calc(var(--header-height) + 28px);
+}
