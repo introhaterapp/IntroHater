@@ -23,6 +23,7 @@
     --ease:cubic-bezier(.22,1,.36,1);
   }
   *{margin:0;padding:0;box-sizing:border-box}
+  html{overflow-x:clip}
   body{
     background:var(--field);color:var(--ink);
     font-family:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -52,13 +53,14 @@
   .figures{
     margin-top:clamp(16px,3vh,28px);
     border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);
-    display:grid;grid-template-columns:repeat(4,1fr);
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
   }
-  .figure{padding:10px 14px 9px}
+  .figure{padding:10px 12px 9px;min-width:0}
   .figure + .figure{border-left:1px solid #b9cfdd}
   .figure:first-child{padding-left:2px}
-  .figure b{display:block;font-size:clamp(19px,3.4vw,30px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
-  .figure small{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-soft);font-weight:600}
+  .figure b{display:block;font-size:clamp(16px,5.6vw,30px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
+  .figure small{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-soft);font-weight:600;white-space:nowrap}
+  @media (max-width:430px){ .figure{padding:9px 7px 8px} .figure small{font-size:9px;letter-spacing:.08em} }
 
   /* Demo card */
   .card{
@@ -82,7 +84,7 @@
   .caption{margin-top:13px;color:var(--accent);font-weight:800;font-size:15.5px}
   .seek{position:relative;height:26px;margin-top:2px}
   .seek .track{position:absolute;left:0;right:0;top:50%;height:10px;transform:translateY(-50%);background:var(--track);border-radius:999px}
-  .seek .zone{position:absolute;top:50%;height:10px;transform:translateY(-50%);left:8%;width:30%;background:var(--accent);border-radius:999px}
+  .seek .zone{position:absolute;top:50%;height:10px;transform:translateY(-50%);left:8%;width:30%;background:var(--accent);border-radius:999px;z-index:1}
   .seek .fill{position:absolute;top:50%;height:10px;transform:translateY(-50%);left:0;width:0%;background:var(--ink);border-radius:999px}
   .seek .knob{
     position:absolute;top:50%;left:0%;width:21px;height:21px;border-radius:50%;
@@ -268,19 +270,19 @@
   /* Ticker */
   var lines = [
     "<b>A 94-second intro</b> just vanished mid-binge",
-    "<b>Recap?</b> Gone before the “previously on” even starts",
-    "<b>Credits roll,</b> the next episode is already playing",
-    "<b>No account. No API key.</b> Pick your app and press play"
+    "<b>Recap?</b> Skipped before it even starts",
+    "<b>Credits roll,</b> next episode is playing",
+    "<b>No account. No key.</b> Just press play"
   ];
   var li = 0, tickerText = document.getElementById("tickerText");
   setInterval(function(){ li = (li+1)%lines.length; tickerText.innerHTML = lines[li]; }, 4500);
 
   /* Platform copy bar */
   var PLATFORMS = {
-    stremio:  { text: "https://introhater.com/configure.html", btn: "Install", href: "configure.html" },
-    jellyfin: { text: "https://introhater.com/jellyfin-repo.json", btn: "Copy", copy: "https://introhater.com/jellyfin-repo.json" },
+    stremio:  { text: "introhater.com/configure.html", btn: "Install", href: "configure.html" },
+    jellyfin: { text: "introhater.com/jellyfin-repo.json", btn: "Copy", copy: "https://introhater.com/jellyfin-repo.json" },
     kodi:     { text: "plugin.video.introhater — install from zip", btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/kodi-addon-v1.0.0/plugin.video.introhater-1.0.0.zip" },
-    emby:     { text: "https://introhater.com/emby-repo.json", btn: "Copy", copy: "https://introhater.com/emby-repo.json" },
+    emby:     { text: "introhater.com/emby-repo.json", btn: "Copy", copy: "https://introhater.com/emby-repo.json" },
     mpv:      { text: "introhater.lua — drop it in your mpv scripts folder", btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/mpv-script-v1.0.0/introhater.lua" },
     plex:     { text: "Skip data for Plex apps and sync tools — via the API", btn: "API docs", href: "/api-docs" }
   };
