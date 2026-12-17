@@ -144,7 +144,13 @@ app.use(morgan(':remote-addr :method :url :status :response-time ms - :res[conte
 // (fire-and-forget; see src/services/daily-stats.js).
 const dailyStatsService = require('./src/services/daily-stats');
 app.use((req, res, next) => {
-    res.on('finish', () => dailyStatsService.recordRequest(req.method, req.path));
+    // Capture method + path NOW: Express routers rewrite req.path as
+    // the request descends into a mount, so reading it at 'finish'
+    // would see the stripped remainder (e.g. '/stats', not
+    // '/api/stats') and misclassify the request.
+    const method = req.method;
+    const path = req.path;
+    res.on('finish', () => dailyStatsService.recordRequest(method, path));
     next();
 });
 

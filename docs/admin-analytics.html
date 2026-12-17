@@ -120,11 +120,11 @@
             const cu = an.connectedUsers || {};
             const au = an.apiUsage || {};
             cards($('usageCards'), [
-                { num: fmt(cu.total), lbl: 'Connected users (tokens)' },
-                { num: fmt(cu.active24h), lbl: 'Active last 24 h' },
-                { num: fmt(cu.active7d), lbl: 'Active last 7 days' },
-                { num: fmt(cu.active30d), lbl: 'Active last 30 days' },
+                { num: fmt(cu.total), lbl: 'Connected users (tokens issued)' },
+                { num: fmt(au.activeKeys7d), lbl: 'API keys active 7 days' },
+                { num: fmt(au.activeKeys30d), lbl: 'API keys active 30 days' },
                 { num: fmt(au.last24h), lbl: 'API key calls 24 h' },
+                { num: fmt(au.last7d), lbl: 'API key calls 7 days' },
                 { num: fmt(au.total), lbl: 'API key calls all time' }
             ]);
 

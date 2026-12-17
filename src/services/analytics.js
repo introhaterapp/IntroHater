@@ -53,11 +53,26 @@ async function getApiUsageSummary() {
         ]).toArray()
     ]);
 
+    const distinctKeys = async since => {
+        const rows = await col.aggregate([
+            { $match: { timestamp: { $gte: since } } },
+            { $group: { _id: '$apiKeyId' } },
+            { $count: 'n' }
+        ]).toArray();
+        return rows.length ? rows[0].n : 0;
+    };
+    const [activeKeys7d, activeKeys30d] = await Promise.all([
+        distinctKeys(new Date(now - 7 * DAY_MS)),
+        distinctKeys(since30)
+    ]);
+
     return {
         total,
         last24h,
         last7d,
         last30d,
+        activeKeys7d,
+        activeKeys30d,
         perDay: perDay.map(d => ({ date: d._id, calls: d.calls })),
         topEndpoints: topEndpoints.map(d => ({ endpoint: d._id, calls: d.calls })),
         topKeys
@@ -67,17 +82,12 @@ async function getApiUsageSummary() {
 async function getConnectedUsers() {
     const col = await mongoService.getCollection('tokens');
     if (!col) return null;
-    // lastUsed is stored as an ISO string; ISO strings sort and
-    // compare chronologically, so string thresholds are correct.
-    const iso = ms => new Date(ms).toISOString();
-    const now = Date.now();
-    const [total, active24h, active7d, active30d] = await Promise.all([
-        col.countDocuments({}),
-        col.countDocuments({ lastUsed: { $gte: iso(now - DAY_MS) } }),
-        col.countDocuments({ lastUsed: { $gte: iso(now - 7 * DAY_MS) } }),
-        col.countDocuments({ lastUsed: { $gte: iso(now - 30 * DAY_MS) } })
-    ]);
-    return { total, active24h, active7d, active30d };
+    // NOTE: the tokens collection's lastUsed only stamps token
+    // creation/refresh, not addon activity, so it cannot support
+    // "active user" windows. The honest signals are the token count
+    // itself and, going forward, the daily addonRequests counter.
+    const total = await col.countDocuments({});
+    return { total };
 }
 
 async function getAnalytics() {
