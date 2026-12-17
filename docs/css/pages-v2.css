@@ -905,4 +905,10 @@ table.dataTable thead th {
     #login-actions {
         display: none !important;
     }
+
+    /* components.css zeroes .container padding-top on phones, which kills
+       api-keys' pt-100 and slides its first card under the fixed header. */
+    .pt-100 {
+        padding-top: 100px;
+    }
 }

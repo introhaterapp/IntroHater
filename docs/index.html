@@ -228,6 +228,10 @@
          over the strip's pale-blue (which matches the video's own backdrop). */
       @media (min-width: 561px) {
         .cartoon video { object-fit: contain; background: var(--sky-cartoon); }
+        /* Bigger screens: the strip grows with the window instead of staying
+           a 148px ribbon; the headline block gives up the space (fitMega
+           rescales the type) and phones keep the compact strip. */
+        .cartoon { height: clamp(148px, 34vh, 420px); }
       }
       .scene-badge {
         position: absolute;
