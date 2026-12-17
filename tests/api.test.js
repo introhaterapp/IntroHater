@@ -74,7 +74,7 @@ async function runTests() {
         assertType(data.skips, 'number', 'skips should be a number');
         assertType(data.showCount, 'number', 'showCount should be a number');
         assertType(data.episodeCount, 'number', 'episodeCount should be a number');
-        assert(data.sources !== undefined, 'sources should exist');
+        assert(data.sources === undefined, 'sources should not be exposed');
     });
 
     
