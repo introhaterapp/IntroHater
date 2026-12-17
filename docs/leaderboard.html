@@ -6,6 +6,7 @@
     <meta name="color-scheme" content="light only">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>IntroHater - Leaderboard</title>
+    <meta name="description" content="The IntroHater leaderboard: the community members who have contributed the most skip segments and saved viewers the most time.">
 
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -211,9 +212,7 @@
         }
 
         function formatDuration(seconds) {
-            if (!seconds) return '0s';
-            if (seconds < 60) return Math.round(seconds) + 's';
-            if (seconds < 3600) return Math.round(seconds / 60) + 'm';
+            if (!seconds) return '0.0h';
             return (seconds / 3600).toFixed(1) + 'h';
         }
 
@@ -239,11 +238,11 @@
             tbody.innerHTML = users.slice(0, 50).map((user, index) => {
                 let rankDisplay = '';
                 if (index === 0) {
-                    rankDisplay = '<span class="rank-badge rank-badge-1">1</span>';
+                    rankDisplay = '<span class="rank-badge rank-badge-1">#1</span>';
                 } else if (index === 1) {
-                    rankDisplay = '<span class="rank-badge rank-badge-2">2</span>';
+                    rankDisplay = '<span class="rank-badge rank-badge-2">#2</span>';
                 } else if (index === 2) {
-                    rankDisplay = '<span class="rank-badge rank-badge-3">3</span>';
+                    rankDisplay = '<span class="rank-badge rank-badge-3">#3</span>';
                 } else {
                     rankDisplay = `<span style="font-weight: 600; color: var(--text-muted);">#${index + 1}</span>`;
                 }
