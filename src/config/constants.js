@@ -210,6 +210,14 @@ const THE_INTRO_DB = {
     API_KEY: process.env.THEINTRODB_API_KEY || null
 };
 
+const SKIPDB = {
+    // SkipDB (skipdb.tv) publishes its whole database as a daily JSON
+    // dump. The importer is opt-in: it only runs when the env flag is
+    // set to 'true', so a deploy never starts an import on its own.
+    DUMP_URL: 'https://api.skipdb.tv/api/dump',
+    ENABLED: process.env.SKIPDB_IMPORT_ENABLED === 'true'
+};
+
 const SERVER = {
     PORT: process.env.PORT || 7005,
     PUBLIC_URL: process.env.PUBLIC_URL
@@ -253,6 +261,7 @@ module.exports = {
     ANIME_SKIP,
     INTRO_DB,
     THE_INTRO_DB,
+    SKIPDB,
     SERVER,
     STATS,
     MANIFEST,

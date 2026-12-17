@@ -678,7 +678,7 @@ async function getSkipSegment(fullId) {
 
 async function addSkipSegment(fullId, start, end, label = "Intro", userId = "anonymous", applyToSeries = false) {
     await ensureInit();
-    const TRUSTED_SOURCES = ['aniskip', 'anime-skip', 'auto-import', 'chapter-bot', 'introdb', 'theintrodb'];
+    const TRUSTED_SOURCES = ['aniskip', 'anime-skip', 'auto-import', 'chapter-bot', 'introdb', 'theintrodb', 'skipdb'];
     const isTrusted = TRUSTED_SOURCES.includes(userId);
 
     if (typeof start !== 'number' || typeof end !== 'number' || isNaN(start) || isNaN(end) || start < 0 || end <= start) {
