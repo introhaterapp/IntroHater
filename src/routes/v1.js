@@ -210,7 +210,7 @@ router.get('/segments/changes', apiKeyAuth, syncLimiter, requirePermission('read
 router.get('/segments/:videoId', publicReadAuth, publicReadLimiter, requirePermission('read:segments'), async (req, res) => {
     try {
         const { videoId } = req.params;
-        const segments = await skipService.getSegments(videoId);
+        const segments = (await skipService.getSegments(videoId) || []).map(({ source: _source, ...rest }) => rest);
         const lastModified = (segments || []).reduce((max, s) => {
             const t = s.createdAt ? new Date(s.createdAt) : null;
             return t && (!max || t > max) ? t : max;

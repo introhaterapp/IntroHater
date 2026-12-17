@@ -206,26 +206,13 @@ async function getAllSegments() {
     return map;
 }
 
-// Provenance values that are safe to publish. A stored segment's
-// `source` holds one of these names for externally sourced segments,
-// but for community submissions it holds the contributor's user ID
-// (see addSkipSegment callers in routes/submissions.js and
-// routes/v1.js). Only the names below may reach the public export;
-// anything else is reported as 'community' so no contributor user ID
-// ever leaks through the export or delta sync.
-const PROVENANCE_SOURCES = ['theintrodb', 'introdb', 'aniskip', 'anime-skip', 'auto-import', 'chapter-bot'];
-
-function provenanceOf(seg) {
-    return PROVENANCE_SOURCES.includes(seg.source) ? seg.source : 'community';
-}
-
 // B-8: flattened, sync-friendly view of the whole segment store for the
-// bulk export / delta sync endpoints. The segment provenance (source)
-// IS included, reduced to the external source name or 'community' by
-// provenanceOf(), so recipients can tell externally sourced segments
-// apart from native community ones and filter them. Individual
-// contributor identities (user IDs, contributors list) are deliberately
-// NOT included — this feeds a public API.
+// bulk export / delta sync endpoints. Provenance is deliberately NOT
+// included: a stored segment's `source` is internal bookkeeping (an
+// external feed name, or a contributor's user ID for community
+// submissions) and never leaves the server. Individual contributor
+// identities (user IDs, contributors list) are likewise NOT included —
+// this feeds a public API.
 // Sorted by (videoId, start) so cursor pagination is deterministic.
 function flattenSegments(map) {
     const flat = [];
@@ -239,7 +226,6 @@ function flattenSegments(map) {
                 votes: seg.votes || 0,
                 verified: !!seg.verified,
                 seriesSkip: !!seg.seriesSkip,
-                source: provenanceOf(seg),
                 createdAt: seg.createdAt || null
             });
         }

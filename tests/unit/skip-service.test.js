@@ -257,7 +257,7 @@ describe('Skip Service', () => {
         });
     });
 
-    describe('getAllSegmentsFlat / getSegmentsSince provenance (D)', () => {
+    describe('getAllSegmentsFlat / getSegmentsSince shape (D)', () => {
         const docs = [
             {
                 fullId: 'tt111:1:1',
@@ -275,38 +275,41 @@ describe('Skip Service', () => {
             }
         ];
 
-        it('includes the external source name in the flat export', async () => {
+        it('flat export carries no source field', async () => {
             skipService = await loadService();
             skipRepository.find.mockResolvedValue(docs);
 
             const flat = await skipService.getAllSegmentsFlat();
-            const byLabel = Object.fromEntries(flat.map(s => [`${s.videoId}:${s.label}`, s.source]));
-            expect(byLabel['tt111:1:1:Intro']).toBe('theintrodb');
-            expect(byLabel['tt111:1:1:Credits']).toBe('introdb');
+            expect(flat.length).toBe(3);
+            for (const seg of flat) {
+                expect(seg.source).toBeUndefined();
+                expect(seg.contributors).toBeUndefined();
+            }
+            expect(JSON.stringify(flat)).not.toContain('theintrodb');
         });
 
-        it('never leaks a contributor user ID as the source', async () => {
+        it('never leaks a contributor user ID', async () => {
             skipService = await loadService();
             skipRepository.find.mockResolvedValue(docs);
 
             const flat = await skipService.getAllSegmentsFlat();
             const community = flat.find(s => s.videoId === 'tt222:1:1');
-            expect(community.source).toBe('community');
+            expect(community.source).toBeUndefined();
             expect(JSON.stringify(flat)).not.toContain('user-abc-123');
             expect(community.contributors).toBeUndefined();
         });
 
-        it('carries source through the delta sync as well', async () => {
+        it('delta sync carries no source either', async () => {
             skipService = await loadService();
             skipRepository.find.mockResolvedValue(docs);
 
             const since = await skipService.getSegmentsSince(new Date('2026-03-01T00:00:00.000Z'));
             expect(since).toHaveLength(1);
             expect(since[0].videoId).toBe('tt222:1:1');
-            expect(since[0].source).toBe('community');
+            expect(since[0].source).toBeUndefined();
 
             const all = await skipService.getSegmentsSince(new Date('2025-01-01T00:00:00.000Z'));
-            expect(all.find(s => s.label === 'Intro' && s.videoId === 'tt111:1:1').source).toBe('theintrodb');
+            expect(all.find(s => s.label === 'Intro' && s.videoId === 'tt111:1:1').source).toBeUndefined();
         });
     });
 

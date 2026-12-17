@@ -19,8 +19,7 @@ let globalStats = {
     votes: 0,
     segments: 0,
     showCount: 0,
-    episodeCount: 0,
-    sources: { local: 0, aniskip: STATS.ANISKIP_ESTIMATE, animeSkip: 0 }
+    episodeCount: 0
 };
 
 const { performance } = require('perf_hooks');
@@ -61,11 +60,6 @@ async function refreshGlobalStats() {
             segments: localSegmentCount || 0,
             showCount: (catalogStats.showCount || 0) + animeSkipShows,
             episodeCount: (catalogStats.episodeCount || 0) + animeSkipEpisodes,
-            sources: {
-                local: localSegmentCount || 0,
-                aniskip: STATS.ANISKIP_ESTIMATE,
-                animeSkip: animeSkipCount
-            },
             lastUpdated: new Date().toISOString()
         };
         console.log(`[Stats] Global stats updated successfully. Total time: ${Math.round(performance.now() - start)}ms`);
@@ -193,7 +187,7 @@ router.get('/activity', async (req, res) => {
  * /api/stats:
  *   get:
  *     summary: Global statistics (integrator endpoint)
- *     description: Totals for the whole service — registered users, skips served, seconds of viewing time saved, segment counts, catalog size, and per-source segment counts.
+ *     description: Totals for the whole service — registered users, skips served, seconds of viewing time saved, segment counts, and catalog size.
  *     tags: [Public]
  *     responses:
  *       200:
@@ -216,7 +210,6 @@ router.get('/activity', async (req, res) => {
  *               segments: 160800
  *               showCount: 4249
  *               episodeCount: 51227
- *               sources: { local: 160800, aniskip: 145000, animeSkip: 45608 }
  */
 router.get('/stats', (req, res) => {
     res.json(globalStats);
