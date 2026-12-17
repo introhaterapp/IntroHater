@@ -63,7 +63,7 @@ const apiKeyAuth = async (req, res, next) => {
                 res.statusCode
             ).catch(err => console.error('Error tracking API usage:', err));
 
-            try { harvestGuard.observe(String(keyDetails._id), req.originalUrl); } catch (e) { /* guard must never break a request */ }
+            try { harvestGuard.observe(String(keyDetails._id), req.originalUrl); } catch { /* guard must never break a request */ }
 
             return oldSend.apply(this, arguments);
         };

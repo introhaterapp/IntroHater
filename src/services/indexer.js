@@ -88,7 +88,7 @@ async function resolveSkipDBDumpUrl(httpGet) {
         const assets = (res.data && res.data.assets) || [];
         const asset = assets.find(a => a && a.name === SKIPDB.DUMP_ASSET_NAME);
         return asset ? asset.browser_download_url : null;
-    } catch (e) {
+    } catch {
         return null;
     }
 }
@@ -165,7 +165,7 @@ function createDumpObjectParser(onObject) {
                         depth--;
                         if (depth === 0 && objectStart !== -1) {
                             try { onObject(JSON.parse(buffer.slice(objectStart, pos + 1))); }
-                            catch (e) { parser.parseErrors++; }
+                            catch { parser.parseErrors++; }
                             objectStart = -1;
                         }
                     }

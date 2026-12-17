@@ -51,7 +51,7 @@ function snapshot(now = Date.now()) {
     let wsConnections = 0;
     try {
         wsConnections = require('./ws-ticker').getConnectionCount() || 0;
-    } catch (e) {
+    } catch {
         // Ticker not started (e.g. tests); report zero.
     }
 

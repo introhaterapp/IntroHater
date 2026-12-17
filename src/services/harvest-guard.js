@@ -24,7 +24,7 @@ function extractShowId(url) {
     const m = path.match(/\/segments\/([^/]+)/);
     if (!m) return null;
     let seg = m[1];
-    try { seg = decodeURIComponent(seg); } catch (e) { /* keep raw */ }
+    try { seg = decodeURIComponent(seg); } catch { /* keep raw */ }
     const imdb = seg.match(/^(tt\d+)/);
     if (imdb) return imdb[1];
     const prefixed = seg.match(/^((?:kitsu|mal|anidb|tvdb):\d+)/);

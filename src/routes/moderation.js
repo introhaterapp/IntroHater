@@ -143,7 +143,7 @@ router.post('/admin/keys/:id/harvest-reset', async (req, res) => {
     try {
         await harvestGuard.reset(req.params.id);
         res.json({ ok: true });
-    } catch (e) {
+    } catch {
         res.status(500).json({ error: 'Harvest reset failed' });
     }
 });
