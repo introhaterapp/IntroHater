@@ -228,18 +228,23 @@
          over the strip's pale-blue (which matches the video's own backdrop). */
       @media (min-width: 561px) {
         .cartoon video { object-fit: contain; background: var(--sky-cartoon); }
-        /* Bigger screens: the player grows with the window instead of staying
-           a 148px ribbon, and it stays locked to the video's own 16:9 shape —
-           width follows the same clamp as the old height, centered in the
-           card, so the picture always fills the player exactly with no
-           empty bars. The headline block gives up the space (fitMega
-           rescales the type) and phones keep the compact strip. */
+        /* Bigger screens: the whole player component is sized BY the video.
+           The card shrink-wraps the cartoon (fit-content, centered on the
+           page) instead of spanning the full width with the video lost
+           inside it; the cartoon stays locked to the video's own 16:9 shape
+           and its width follows the same clamp as the old height, so the
+           picture always fills the player exactly with no empty bars. The
+           headline block gives up the space (fitMega rescales the type)
+           and phones keep the compact strip. */
+        .demo {
+          width: fit-content;
+          max-width: 100%;
+          align-self: center;
+        }
         .cartoon {
           height: auto;
           aspect-ratio: 16 / 9;
-          width: min(100%, calc(clamp(148px, 34vh, 420px) * 16 / 9));
-          margin-left: auto;
-          margin-right: auto;
+          width: min(88vw, calc(clamp(148px, 34vh, 420px) * 16 / 9));
         }
       }
       .scene-badge {
