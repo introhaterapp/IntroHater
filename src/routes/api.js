@@ -519,10 +519,9 @@ router.get('/catalog', async (req, res) => {
  *                 label: Intro
  *                 votes: 3
  *                 verified: false
- *                 source: community
  */
 router.get('/segments/:videoId', async (req, res) => {
-    const list = await skipService.getSegments(req.params.videoId);
+    const list = (await skipService.getSegments(req.params.videoId) || []).map(({ source: _source, ...rest }) => rest);
     // B-8: ETag/Last-Modified so integrators can poll cheaply (304s).
     const lastModified = (list || []).reduce((max, s) => {
         const t = s.createdAt ? new Date(s.createdAt) : null;

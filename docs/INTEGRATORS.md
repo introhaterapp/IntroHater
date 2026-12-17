@@ -135,9 +135,7 @@ Both return the native flat shape in an envelope
 `{ generatedAt, total, count, nextCursor, segments: [...] }`, sorted by
 `(videoId, start)`; page by feeding `nextCursor` back as `cursor` until
 it comes back `null`. Each segment is
-`{ videoId, start, end, label, votes, verified, seriesSkip, source, createdAt }`,
-where `source` records how the segment entered the database
-(`community` for native submissions).
+`{ videoId, start, end, label, votes, verified, seriesSkip, createdAt }`.
 
 Sync notes:
 
