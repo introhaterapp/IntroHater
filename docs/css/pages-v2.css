@@ -727,3 +727,18 @@ table.dataTable thead th {
         justify-content: center;
     }
 }
+
+/* Mobile: widen the working column inside nested panels */
+@media (max-width: 640px) {
+    .p-40 {
+        padding: 22px;
+    }
+
+    .step-block {
+        gap: 14px;
+    }
+
+    .step-num-lg {
+        font-size: 2.6rem;
+    }
+}
