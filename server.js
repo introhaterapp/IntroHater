@@ -358,6 +358,10 @@ if (require.main === module) {
 
 
     try {
+        require('./src/services/harvest-guard').seed();
+    } catch (e) { log.error({ err: e }, 'Failed to seed harvest guard'); }
+
+    try {
         indexerService.start();
     } catch (e) { log.error({ err: e }, 'Failed to start indexer'); }
 

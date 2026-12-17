@@ -1,14 +1,9 @@
 const express = require('express');
 const request = require('supertest');
 
-// B-8: bulk export + delta sync endpoints for external services, plus
-// ETag/Last-Modified conditional responses on segment reads.
-
-const SEGMENTS = [
-    { videoId: 'tt0000001:1:1', start: 0, end: 90, label: 'Intro', votes: 2, verified: false, seriesSkip: false, createdAt: '2026-01-01T00:00:00.000Z' },
-    { videoId: 'tt0000001:1:2', start: 0, end: 85, label: 'Intro', votes: 1, verified: false, seriesSkip: false, createdAt: '2026-06-01T00:00:00.000Z' },
-    { videoId: 'tt0000002', start: 300, end: 330, label: 'Outro', votes: 0, verified: true, seriesSkip: false, createdAt: '2026-12-01T00:00:00.000Z' }
-];
+// ETag/Last-Modified conditional responses on segment reads, plus the
+// removal of the B-8 bulk export / delta sync endpoints (owner decision
+// Dec 17, 2026: no bulk export of the database).
 
 jest.mock('../../src/services/apiKey', () => ({
     validateApiKey: jest.fn(),
@@ -20,9 +15,7 @@ jest.mock('../../src/services/skip-service', () => ({
         { start: 0, end: 90, label: 'Intro', votes: 2, verified: false, createdAt: '2026-01-01T00:00:00.000Z' }
     ]),
     addSkipSegment: jest.fn().mockResolvedValue({ videoId: 'tt0000001', start: 0, end: 10 }),
-    getSegmentCount: jest.fn().mockResolvedValue(3),
-    getAllSegmentsFlat: jest.fn().mockResolvedValue(SEGMENTS),
-    getSegmentsSince: jest.fn(async (since) => SEGMENTS.filter(s => new Date(s.createdAt) >= since))
+    getSegmentCount: jest.fn().mockResolvedValue(3)
 }));
 
 const apiKeyService = require('../../src/services/apiKey');
@@ -39,71 +32,30 @@ beforeEach(() => {
     apiKeyService.validateApiKey.mockImplementation(async (key) => key === 'read-key' ? READ_KEY : null);
 });
 
-describe('GET /api/v1/segments/export (B-8)', () => {
-    it('returns the full store in an envelope with pagination', async () => {
-        const res = await request(app)
-            .get('/api/v1/segments/export?limit=2')
-            .set('x-api-key', 'read-key');
-        expect(res.statusCode).toBe(200);
-        expect(res.body.total).toBe(3);
-        expect(res.body.count).toBe(2);
-        expect(res.body.nextCursor).toBe(2);
-        expect(res.body.segments[0].videoId).toBe('tt0000001:1:1');
-
-        const page2 = await request(app)
-            .get('/api/v1/segments/export?limit=2&cursor=2')
-            .set('x-api-key', 'read-key');
-        expect(page2.body.count).toBe(1);
-        expect(page2.body.nextCursor).toBeNull();
-    });
-
-    it('requires authentication and the read permission', async () => {
-        const res = await request(app).get('/api/v1/segments/export');
-        expect(res.statusCode).toBe(401);
-    });
-
-    it('is not shadowed by /segments/:videoId', async () => {
-        const res = await request(app)
+describe('bulk export / delta sync endpoints are removed', () => {
+    // With the routes gone, /segments/export and /segments/changes fall
+    // through to the per-show lookup as if "export"/"changes" were a
+    // show id: no envelope, no store dump, nothing to page through.
+    it('GET /api/v1/segments/export no longer returns the store envelope', async () => {
+        const keyed = await request(app)
             .get('/api/v1/segments/export')
             .set('x-api-key', 'read-key');
-        expect(res.statusCode).toBe(200);
-        expect(res.body.segments).toBeDefined();
+        expect(keyed.body.total).toBeUndefined();
+        expect(keyed.body.nextCursor).toBeUndefined();
+
+        const keyless = await request(app).get('/api/v1/segments/export');
+        expect(keyless.statusCode).toBe(401);
     });
 
-    it('sends an ETag and honors If-None-Match with 304', async () => {
-        const first = await request(app)
-            .get('/api/v1/segments/export')
-            .set('x-api-key', 'read-key');
-        expect(first.headers.etag).toBeTruthy();
-
-        const second = await request(app)
-            .get('/api/v1/segments/export')
-            .set('x-api-key', 'read-key')
-            .set('if-none-match', first.headers.etag);
-        expect(second.statusCode).toBe(304);
-    });
-});
-
-describe('GET /api/v1/segments/changes (B-8)', () => {
-    it('returns only segments created at/after `since`', async () => {
-        const res = await request(app)
+    it('GET /api/v1/segments/changes no longer returns the store envelope', async () => {
+        const keyed = await request(app)
             .get('/api/v1/segments/changes?since=2026-06-01T00:00:00.000Z')
             .set('x-api-key', 'read-key');
-        expect(res.statusCode).toBe(200);
-        expect(res.body.total).toBe(2);
-        expect(res.body.segments.every(s => s.createdAt >= '2026-06-01')).toBe(true);
-    });
+        expect(keyed.body.total).toBeUndefined();
+        expect(keyed.body.nextCursor).toBeUndefined();
 
-    it('rejects a missing or invalid `since` with 400', async () => {
-        const missing = await request(app)
-            .get('/api/v1/segments/changes')
-            .set('x-api-key', 'read-key');
-        expect(missing.statusCode).toBe(400);
-
-        const invalid = await request(app)
-            .get('/api/v1/segments/changes?since=not-a-date')
-            .set('x-api-key', 'read-key');
-        expect(invalid.statusCode).toBe(400);
+        const keyless = await request(app).get('/api/v1/segments/changes?since=2026-06-01T00:00:00.000Z');
+        expect(keyless.statusCode).toBe(401);
     });
 });
 

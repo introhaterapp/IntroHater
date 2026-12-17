@@ -5,6 +5,7 @@ const rateLimit = require('express-rate-limit');
 
 const skipService = require('../services/skip-service');
 const analyticsService = require('../services/analytics');
+const harvestGuard = require('../services/harvest-guard');
 const cacheService = require('../services/cache-service');
 const { SECURITY } = require('../config/constants');
 const {
@@ -138,6 +139,15 @@ router.get('/admin/analytics', async (req, res) => {
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
+router.post('/admin/keys/:id/harvest-reset', async (req, res) => {
+    try {
+        await harvestGuard.reset(req.params.id);
+        res.json({ ok: true });
+    } catch (e) {
+        res.status(500).json({ error: 'Harvest reset failed' });
+    }
+});
+
 router.post('/admin/pending', async (req, res) => {
     const data = await skipService.getPendingModeration();
 

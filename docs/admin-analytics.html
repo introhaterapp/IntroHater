@@ -151,6 +151,9 @@
                 '<div class="an-mini"><div class="cap">Calls by hour (UTC)</div>' + miniBars(k.hourHistogramUTC, k.hourHistogramUTC.map((_, h) => h + ':00')) + '</div>' +
                 '<p class="an-note" style="margin-top:10px">Responses: ' + statusLine + '</p>' +
                 '<p class="an-read">' + k.read + '</p>' +
+                (k.harvest && k.harvest.blocked
+                    ? '<p class="an-read" style="border-left-color:#c0392b;background:#fdecea"><b>Harvest guard: this key is BLOCKED.</b> ' + (k.harvest.reason || '') + '<br><button class="an-btn" style="margin-top:8px" onclick="unblockKey(\'' + k.id + '\')">Unblock key</button></p>'
+                    : '') +
                 '</div>';
         }
 
@@ -203,6 +206,13 @@
                 ['<th>#</th>', '<th>User</th>', '<th class="n">Votes</th>', '<th class="n">Time saved</th>'],
                 an.leaderboard.map(u => '<tr><td>' + u.rank + '</td><td>' + u.userId + '</td><td class="n">' + fmt(u.votes) + '</td><td class="n">' + hours(u.savedTimeSeconds) + '</td></tr>')
             );
+        }
+
+        async function unblockKey(id) {
+            if (!id) return;
+            const res = await fetch('/api/admin/keys/' + encodeURIComponent(id) + '/harvest-reset', { method: 'POST' });
+            if (res.ok) load();
+            else alert('Unblock failed (' + res.status + ')');
         }
 
         $('loginBtn').addEventListener('click', async () => {

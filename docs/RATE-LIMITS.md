@@ -11,7 +11,6 @@ no route actually enforced (called out explicitly below).
 | All `/api/*` (global) | 5000 / hour | IP | `server.js` |
 | `/api/v1/*` reads + segment writes | 100 / 15 min | API key (fallback IP) | `src/routes/v1.js` (`apiLimiter`) |
 | `GET /api/v1/segments/:videoId`, `GET /api/v1/skipSegments` | 300 / 15 min (env `PUBLIC_READ_RATE_LIMIT`) | API key, or IP for anonymous reads | `src/routes/v1.js` (`publicReadLimiter`) — Phase 0 |
-| `/api/v1/segments/export`, `/changes` | 600 / 15 min (env `API_SYNC_RATE_LIMIT`) | API key | `src/routes/v1.js` (`syncLimiter`) |
 | `POST /api/admin/login` | **5 / 15 min** (env `ADMIN_LOGIN_MAX`, `ADMIN_LOGIN_WINDOW_MS`) | IP | `src/routes/moderation.js` — arch item 5 |
 | `/api/admin/*` (other) | global limit + session cookie required | IP | `server.js`, `src/middleware/adminAuth.js` |
 | `/api/keys/*` (API-key console) | 120 / 15 min + OIDC session required | IP | `server.js` — arch item 5 |

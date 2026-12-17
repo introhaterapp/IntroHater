@@ -5,6 +5,7 @@
 // counters. Nothing is written by this service.
 
 const mongoService = require('./mongodb');
+const harvestGuard = require('./harvest-guard');
 const userService = require('./user-service');
 const dailyStats = require('./daily-stats');
 const liveActivity = require('./live-activity');
@@ -155,6 +156,7 @@ async function getKeyDeepDive(limit = 5) {
         for (const s of statusRows) statuses[s._id] = s.n;
 
         const dive = {
+            id: keyDoc ? String(keyDoc._id) : null,
             name: (keyDoc && keyDoc.name) || 'Unnamed key',
             keyCreated: keyDoc && keyDoc.createdAt ? new Date(keyDoc.createdAt).toISOString().slice(0, 10) : null,
             scopes: (keyDoc && (keyDoc.scopes || keyDoc.permissions)) || [],
@@ -171,6 +173,7 @@ async function getKeyDeepDive(limit = 5) {
             topEndpoints: endpointRows.map(d => ({ endpoint: d._id, calls: d.calls }))
         };
         dive.read = readPattern(dive);
+        dive.harvest = keyDoc ? harvestGuard.status(String(keyDoc._id)) : { blocked: false, stats: null };
         out.push(dive);
     }
     return out;

@@ -206,61 +206,6 @@ async function getAllSegments() {
     return map;
 }
 
-// Provenance values that are safe to publish. A stored segment's
-// `source` holds one of these names for externally sourced segments,
-// but for community submissions it holds the contributor's user ID
-// (see addSkipSegment callers in routes/submissions.js and
-// routes/v1.js). Only the names below may reach the public export;
-// anything else is reported as 'community' so no contributor user ID
-// ever leaks through the export or delta sync.
-const PROVENANCE_SOURCES = ['theintrodb', 'introdb', 'aniskip', 'anime-skip', 'auto-import', 'chapter-bot'];
-
-function provenanceOf(seg) {
-    return PROVENANCE_SOURCES.includes(seg.source) ? seg.source : 'community';
-}
-
-// B-8: flattened, sync-friendly view of the whole segment store for the
-// bulk export / delta sync endpoints. The segment provenance (source)
-// IS included, reduced to the external source name or 'community' by
-// provenanceOf(), so recipients can tell externally sourced segments
-// apart from native community ones and filter them. Individual
-// contributor identities (user IDs, contributors list) are deliberately
-// NOT included — this feeds a public API.
-// Sorted by (videoId, start) so cursor pagination is deterministic.
-function flattenSegments(map) {
-    const flat = [];
-    for (const [videoId, segments] of Object.entries(map)) {
-        for (const seg of segments || []) {
-            flat.push({
-                videoId,
-                start: seg.start,
-                end: seg.end,
-                label: seg.label || 'Intro',
-                votes: seg.votes || 0,
-                verified: !!seg.verified,
-                seriesSkip: !!seg.seriesSkip,
-                source: provenanceOf(seg),
-                createdAt: seg.createdAt || null
-            });
-        }
-    }
-    flat.sort((a, b) => a.videoId === b.videoId ? a.start - b.start : (a.videoId < b.videoId ? -1 : 1));
-    return flat;
-}
-
-async function getAllSegmentsFlat() {
-    return flattenSegments(await getAllSegments());
-}
-
-// Delta sync: segments CREATED at or after `since` (a Date). Note segments
-// carry no per-segment updatedAt, so vote/moderation edits to older
-// segments are not visible here — clients reconcile via the full export.
-async function getSegmentsSince(since) {
-    const all = await getAllSegmentsFlat();
-    return all.filter(s => s.createdAt && new Date(s.createdAt) >= since);
-}
-
-
 async function getRecentSegments(limit = 20) {
     await ensureInit();
     try {
@@ -872,8 +817,6 @@ module.exports = {
     fetchTheIntroDB,
     fetchTheIntroDBDetailed,
     getAllSegments,
-    getAllSegmentsFlat,
-    getSegmentsSince,
     getRecentSegments,
     getSegmentCount,
     getContributorBreakdown,

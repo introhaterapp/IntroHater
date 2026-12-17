@@ -144,11 +144,19 @@ describe('v1 API keyless reads (PUBLIC_READ_ENABLED=true)', () => {
         expect(res.statusCode).toBe(401);
     });
 
-    it('still rejects keyless bulk export and changes', async () => {
+    it('bulk export and changes are gone: the paths are plain per-show reads now', async () => {
+        // The export/changes routes were removed (Dec 17, 2026). The
+        // paths fall through to the public per-show lookup, where
+        // "export"/"changes" are just show ids that do not exist:
+        // an ordinary read response, no store envelope, nothing bulk.
         const exp = await request(app).get('/api/v1/segments/export');
-        expect(exp.statusCode).toBe(401);
+        expect(exp.statusCode).toBe(200);
+        expect(exp.body.total).toBeUndefined();
+        expect(exp.body.nextCursor).toBeUndefined();
         const chg = await request(app).get('/api/v1/segments/changes?since=2026-01-01T00:00:00Z');
-        expect(chg.statusCode).toBe(401);
+        expect(chg.statusCode).toBe(200);
+        expect(chg.body.total).toBeUndefined();
+        expect(chg.body.nextCursor).toBeUndefined();
     });
 
     it('still rejects keyless stats', async () => {
