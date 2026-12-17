@@ -1,37 +1,38 @@
 :root {
-    /* Design system: "Cinema editorial" — warm charcoal surfaces, paper-cream
-       text, ONE accent (projector orange). Flat only: no gradients, no glass,
-       no glow shadows. Type: Fraunces (display) / Public Sans (body) /
-       IBM Plex Mono (labels, step numbers, keys). */
-    --surface: #16120e;
-    --surface-elevated: #1f1a14;
-    --accent: #f95d1e;
-    --accent-ink: #22130a;
-    --text-main: #f4eee2;
-    --text-muted: #b8ac97;
+    /* Design system: "One Screen, Alive" — the homepage language carried
+       site-wide. Pale sky surfaces, navy ink, ONE accent (coral), cream
+       cards. Flat only: no gradients, no glass, no glow shadows.
+       Type: Anton (display) / Archivo (body) / JetBrains Mono (numbers,
+       labels, keys, URLs). */
+    --surface: #eef6f9;
+    --surface-elevated: #fffaf1;
+    --accent: #ff7a5c;
+    --accent-ink: #ffffff;
+    --text-main: #2f4a67;
+    --text-muted: #5b7a99;
 
     /* Legacy aliases (keep theme compatibility) */
     --bg-dark: var(--surface);
     --bg-card: var(--surface-elevated);
-    --bg-elevated: #2a231a;
+    --bg-elevated: #ffffff;
 
     --primary: var(--accent);
-    --primary-hover: #e04e12;
-    --primary-glow: rgba(249, 93, 30, 0.12);
-    --primary-dim: rgba(249, 93, 30, 0.08);
+    --primary-hover: #e85d3f;
+    --primary-glow: rgba(255, 122, 92, 0.14);
+    --primary-dim: rgba(255, 122, 92, 0.09);
 
-    --text-dim: #8a7e68;
+    --text-dim: #7d99b4;
 
-    --border: #372c1f;
-    --border-bright: #54432c;
+    --border: rgba(47, 74, 103, 0.18);
+    --border-bright: rgba(47, 74, 103, 0.45);
 
-    --success: #a3c585;
-    --danger: #e05d4d;
-    --warning: #e3b341;
+    --success: #1d9e4b;
+    --danger: #d64541;
+    --warning: #b45309;
 
-    --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
-    --font-body: 'Public Sans', system-ui, -apple-system, sans-serif;
-    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+    --font-display: 'Anton', 'Archivo', sans-serif;
+    --font-body: 'Archivo', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
     /* Spacing scale */
     --space-1: 4px;
@@ -57,26 +58,26 @@
     --header-height: 72px;
     --header-height-mobile: 64px;
 
-    --radius: 10px;
-    --radius-sm: 6px;
-    --radius-lg: 14px;
+    --radius: 14px;
+    --radius-sm: 8px;
+    --radius-lg: 20px;
     --radius-pill: 9999px;
-    --shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.35);
-    --shadow-md: 0 1px 0 rgba(0, 0, 0, 0.35);
-    --shadow-lg: 0 2px 0 rgba(0, 0, 0, 0.35);
-    --shadow-premium: 0 2px 0 rgba(0, 0, 0, 0.35);
+    --shadow-sm: 0 1px 2px rgba(47, 74, 103, 0.07);
+    --shadow-md: 0 2px 8px rgba(47, 74, 103, 0.08);
+    --shadow-lg: 0 6px 20px rgba(47, 74, 103, 0.10);
+    --shadow-premium: 0 6px 20px rgba(47, 74, 103, 0.10);
 
     --transition-fast: 0.15s ease;
     --transition-normal: 0.25s ease;
-    --transition-slow: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-slow: 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 
     /* Callout colors — flat tints with a strong left rule, no glass */
-    --callout-info-bg: rgba(244, 238, 226, 0.04);
+    --callout-info-bg: rgba(47, 74, 103, 0.05);
     --callout-info-border: var(--border-bright);
     --callout-info-accent: var(--accent);
-    --callout-warning-bg: rgba(227, 179, 65, 0.1);
-    --callout-warning-border: #8a6d1f;
+    --callout-warning-bg: rgba(227, 179, 65, 0.12);
+    --callout-warning-border: #b45309;
     --callout-warning-accent: var(--warning);
-    --callout-blue-bg: rgba(244, 238, 226, 0.04);
+    --callout-blue-bg: rgba(47, 74, 103, 0.05);
     --callout-blue-border: var(--border-bright);
 }
