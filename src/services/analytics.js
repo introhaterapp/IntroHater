@@ -7,6 +7,7 @@
 const mongoService = require('./mongodb');
 const userService = require('./user-service');
 const dailyStats = require('./daily-stats');
+const liveActivity = require('./live-activity');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -90,17 +91,104 @@ async function getConnectedUsers() {
     return { total };
 }
 
+// Plain-language read of a key's usage shape. Facts only: the
+// thresholds separate "swept the catalog once" from "steady service".
+function readPattern(d) {
+    if (d.exportCalls > 0) {
+        return 'Uses the bulk export endpoint as well as per-show lookups.';
+    }
+    const sweepRatio = d.calls ? d.distinctPaths / d.calls : 0;
+    if (sweepRatio > 0.85 && d.activeDays <= 60) {
+        return 'One-pass sweep pattern: almost every call is a new show, compressed into a short window. Looks like a catalog harvest rather than an ongoing service.';
+    }
+    if (d.activeDays >= 90) {
+        return 'Steady long-running usage over many days with repeat lookups. Looks like a live service integration serving its own users.';
+    }
+    return 'Light or mixed usage; no strong pattern either way.';
+}
+
+async function getKeyDeepDive(limit = 5) {
+    const col = await mongoService.getCollection('apiUsage');
+    if (!col) return [];
+    const keysCol = await mongoService.getCollection('apiKeys');
+    const top = await col.aggregate([
+        { $group: { _id: '$apiKeyId', calls: { $sum: 1 } } },
+        { $sort: { calls: -1 } },
+        { $limit: limit }
+    ]).toArray();
+
+    const out = [];
+    for (const t of top) {
+        const match = { apiKeyId: t._id };
+        const [rangeRows, statusRows, pathRows, dayRows, exportCalls, avgRows, perDayRows, hourRows, endpointRows, keyDoc] = await Promise.all([
+            col.aggregate([{ $match: match }, { $group: { _id: null, first: { $min: '$timestamp' }, last: { $max: '$timestamp' } } }]).toArray(),
+            col.aggregate([{ $match: match }, { $group: { _id: '$statusCode', n: { $sum: 1 } } }]).toArray(),
+            col.aggregate([{ $match: match }, { $group: { _id: '$endpoint' } }, { $count: 'n' }]).toArray(),
+            col.aggregate([
+                { $match: match },
+                { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp' } } } },
+                { $count: 'n' }
+            ]).toArray(),
+            col.countDocuments({ apiKeyId: t._id, endpoint: /export|\/changes/ }),
+            col.aggregate([{ $match: match }, { $group: { _id: null, avg: { $avg: '$responseTime' } } }]).toArray(),
+            col.aggregate([
+                { $match: { apiKeyId: t._id, timestamp: { $gte: new Date(Date.now() - 14 * DAY_MS) } } },
+                { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp' } }, calls: { $sum: 1 } } },
+                { $sort: { _id: 1 } }
+            ]).toArray(),
+            col.aggregate([
+                { $match: match },
+                { $group: { _id: { $hour: '$timestamp' }, n: { $sum: 1 } } }
+            ]).toArray(),
+            col.aggregate([
+                { $match: match },
+                { $group: { _id: '$endpoint', calls: { $sum: 1 } } },
+                { $sort: { calls: -1 } },
+                { $limit: 5 }
+            ]).toArray(),
+            keysCol ? keysCol.findOne({ _id: t._id }).catch(() => null) : Promise.resolve(null)
+        ]);
+
+        const hours = new Array(24).fill(0);
+        for (const h of hourRows) hours[h._id] = h.n;
+        const statuses = {};
+        for (const s of statusRows) statuses[s._id] = s.n;
+
+        const dive = {
+            name: (keyDoc && keyDoc.name) || 'Unnamed key',
+            keyCreated: keyDoc && keyDoc.createdAt ? new Date(keyDoc.createdAt).toISOString().slice(0, 10) : null,
+            scopes: (keyDoc && (keyDoc.scopes || keyDoc.permissions)) || [],
+            calls: t.calls,
+            firstSeen: rangeRows.length ? rangeRows[0].first : null,
+            lastSeen: rangeRows.length ? rangeRows[0].last : null,
+            activeDays: dayRows.length ? dayRows[0].n : 0,
+            distinctPaths: pathRows.length ? pathRows[0].n : 0,
+            exportCalls,
+            avgResponseMs: avgRows.length && avgRows[0].avg ? Math.round(avgRows[0].avg) : null,
+            statuses,
+            perDay14: perDayRows.map(d => ({ date: d._id, calls: d.calls })),
+            hourHistogramUTC: hours,
+            topEndpoints: endpointRows.map(d => ({ endpoint: d._id, calls: d.calls }))
+        };
+        dive.read = readPattern(dive);
+        out.push(dive);
+    }
+    return out;
+}
+
 async function getAnalytics() {
-    const [totals, daily, apiUsage, connectedUsers, board] = await Promise.all([
+    const [totals, daily, apiUsage, connectedUsers, board, keyDeepDive] = await Promise.all([
         userService.getStats().catch(() => ({})),
         dailyStats.getDailyStats(30).catch(() => []),
         getApiUsageSummary().catch(() => null),
         getConnectedUsers().catch(() => null),
-        userService.getLeaderboard(10).catch(() => [])
+        userService.getLeaderboard(10).catch(() => []),
+        getKeyDeepDive(5).catch(() => [])
     ]);
 
     return {
         generatedAt: new Date().toISOString(),
+        live: liveActivity.snapshot(),
         totals: {
             users: totals.userCount || 0,
             votes: totals.voteCount || 0,
@@ -115,6 +203,7 @@ async function getAnalytics() {
         })),
         apiUsage,
         connectedUsers,
+        keyDeepDive,
         leaderboard: board.map((u, i) => ({
             rank: i + 1,
             userId: u.userId ? u.userId.substring(0, 8) + '...' : 'anonymous',
@@ -125,4 +214,4 @@ async function getAnalytics() {
     };
 }
 
-module.exports = { getAnalytics, getApiUsageSummary, getConnectedUsers };
+module.exports = { getAnalytics, getApiUsageSummary, getConnectedUsers, getKeyDeepDive, readPattern };

@@ -143,6 +143,7 @@ app.use(morgan(':remote-addr :method :url :status :response-time ms - :res[conte
 // Daily usage counters for the admin analytics dashboard
 // (fire-and-forget; see src/services/daily-stats.js).
 const dailyStatsService = require('./src/services/daily-stats');
+const liveActivityService = require('./src/services/live-activity');
 app.use((req, res, next) => {
     // Capture method + path NOW: Express routers rewrite req.path as
     // the request descends into a mount, so reading it at 'finish'
@@ -150,7 +151,10 @@ app.use((req, res, next) => {
     // '/api/stats') and misclassify the request.
     const method = req.method;
     const path = req.path;
-    res.on('finish', () => dailyStatsService.recordRequest(method, path));
+    res.on('finish', () => {
+        dailyStatsService.recordRequest(method, path);
+        liveActivityService.record(method, path, req);
+    });
     next();
 });
 
