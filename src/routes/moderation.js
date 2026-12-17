@@ -466,6 +466,78 @@ router.post('/admin/indexer/theintrodb/reset', async (req, res) => {
 });
 
 
+/**
+ * @swagger
+ * /api/admin/indexer/skipdb/status:
+ *   post:
+ *     summary: Get SkipDB indexer status
+ *     tags: [Admin]
+ *     security:
+ *       - AdminSession: []
+ *     responses:
+ *       200:
+ *         description: Operation result
+ *       401:
+ *         description: No valid admin session
+ */
+router.post('/admin/indexer/skipdb/status', async (req, res) => {
+    try {
+        const state = await indexerService.getSkipDBState();
+        res.json(state);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+
+/**
+ * @swagger
+ * /api/admin/indexer/skipdb/trigger:
+ *   post:
+ *     summary: Trigger a SkipDB indexer run
+ *     tags: [Admin]
+ *     security:
+ *       - AdminSession: []
+ *     responses:
+ *       200:
+ *         description: Operation result
+ *       401:
+ *         description: No valid admin session
+ */
+router.post('/admin/indexer/skipdb/trigger', async (req, res) => {
+    try {
+        const result = await indexerService.triggerSkipDBIndex();
+        res.json(result);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+
+/**
+ * @swagger
+ * /api/admin/indexer/skipdb/reset:
+ *   post:
+ *     summary: Reset SkipDB indexer state
+ *     tags: [Admin]
+ *     security:
+ *       - AdminSession: []
+ *     responses:
+ *       200:
+ *         description: Operation result
+ *       401:
+ *         description: No valid admin session
+ */
+router.post('/admin/indexer/skipdb/reset', async (req, res) => {
+    try {
+        const result = await indexerService.resetSkipDBState();
+        res.json(result);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+
 const bannerRepository = require('../repositories/banner.repository');
 
 /**
