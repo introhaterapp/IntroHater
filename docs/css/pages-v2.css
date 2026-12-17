@@ -853,3 +853,20 @@ table.dataTable thead th {
     font-family: var(--font-mono);
     color: var(--accent-hover);
 }
+
+/* Phones: the actions block was display:none with the old hamburger as the
+   only nav — bring it back for the Menu button, keep the header clean. */
+@media (max-width: 768px) {
+    header .container .header-actions {
+        display: flex;
+        align-items: center;
+    }
+
+    .header-actions a.btn-header-install[href="configure.html"] {
+        display: none;
+    }
+
+    .menu-btn {
+        margin-right: 0;
+    }
+}
