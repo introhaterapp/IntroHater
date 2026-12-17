@@ -742,3 +742,30 @@ table.dataTable thead th {
         font-size: 2.6rem;
     }
 }
+
+/* ---------- Leaderboard tabs: fit any width ---------- */
+.tabs-premium {
+    width: 100%;
+    max-width: 560px;
+}
+
+.tab-btn-premium {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-left: 8px;
+    padding-right: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+    .tabs-premium {
+        gap: 4px;
+    }
+
+    .tab-btn-premium {
+        font-size: 13px;
+        padding: 9px 4px;
+    }
+}
