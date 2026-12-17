@@ -370,6 +370,29 @@
       .pills {
         display: flex;
         gap: clamp(6px, 1.2vw, 10px);
+        position: relative;
+      }
+      .pill-blob {
+        position: absolute;
+        top: 0;
+        left: 0;
+        height: 100%;
+        background: var(--navy);
+        border-radius: 999px;
+        z-index: 0;
+        pointer-events: none;
+        transition: left 0.55s cubic-bezier(0.34, 1.35, 0.64, 1), width 0.55s cubic-bezier(0.34, 1.35, 0.64, 1);
+      }
+      .burst-dot {
+        position: absolute;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        pointer-events: none;
+        z-index: 6;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .pill-blob { transition: none; }
       }
       .pill {
         flex: 1 1 0;
@@ -388,8 +411,9 @@
         text-overflow: ellipsis;
         transition: background 0.25s var(--ease-out), color 0.25s var(--ease-out), transform 0.18s var(--ease-out);
       }
+      .pill { position: relative; z-index: 1; }
       .pill:active { transform: scale(0.97); }
-      .pill[aria-pressed="true"] { background: var(--navy); color: var(--sky); }
+      .pill[aria-pressed="true"] { background: transparent; color: var(--cream); }
       .install-bar {
         margin-top: clamp(7px, 1.4vh, 12px);
         display: flex;
@@ -715,6 +739,28 @@
            playhead reaches it, the skip fires, and the cartoon swaps from
            the intro clip to the finale clip while the bar jumps past the
            segment and runs to the end. Then it loops. */
+        var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        function ihBurst(container, x, y, colors, count) {
+          if (reduceMotion || !container || !container.getBoundingClientRect) return;
+          var host = container;
+          if (getComputedStyle(host).position === "static") host.style.position = "relative";
+          for (var i = 0; i < (count || 10); i++) {
+            var d = document.createElement("span");
+            d.className = "burst-dot";
+            d.style.background = colors[i % colors.length];
+            d.style.left = x + "px";
+            d.style.top = y + "px";
+            host.appendChild(d);
+            var ang = Math.random() * Math.PI * 2;
+            var dist = 26 + Math.random() * 34;
+            var dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist - 8;
+            var anim = d.animate([
+              { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+              { transform: "translate(calc(-50% + " + dx + "px), calc(-50% + " + dy + "px)) scale(0.25)", opacity: 0 }
+            ], { duration: 520 + Math.random() * 260, easing: "cubic-bezier(0.17, 0.67, 0.35, 1)" });
+            (function (el, a) { a.onfinish = function () { el.remove(); }; })(d, anim);
+          }
+        }
         var PART_A_S = 2.5, PART_B_S = 6, INTRO_LEN_S = 48;
         var EPISODE_S = 42 * 60;
         var INTRO_START = 0.08, INTRO_END = 0.38;
@@ -751,6 +797,12 @@
           sceneBadge.textContent = "Story time!";
           pill.textContent = "Skipped \u2713";
           pill.classList.add("show");
+          var trackEl = head.parentElement;
+          var tr = trackEl.getBoundingClientRect(), hr = head.getBoundingClientRect();
+          ihBurst(trackEl, hr.left - tr.left + hr.width / 2, tr.height / 2, ["#ff7a5c", "#2f4a67", "#ffb59d", "#fffaf1"], 12);
+          if (!reduceMotion && pill.animate) {
+            pill.animate([{ transform: "scale(1)" }, { transform: "scale(1.12)" }, { transform: "scale(1)" }], { duration: 320, easing: "ease-out" });
+          }
           pop.classList.remove("pop");
           void pop.offsetWidth;
           pop.classList.add("pop");
@@ -825,22 +877,50 @@
           if (current.href) { copyBtn.setAttribute("href", current.href); }
           else { copyBtn.removeAttribute("href"); }
         }
+        var pillBlob = document.createElement("div");
+        pillBlob.className = "pill-blob";
+        pillBlob.setAttribute("aria-hidden", "true");
+        pillsWrap.appendChild(pillBlob);
+        function moveBlob(btn, instant) {
+          if (!btn) return;
+          if (instant) {
+            pillBlob.style.transition = "none";
+            pillBlob.style.left = btn.offsetLeft + "px";
+            pillBlob.style.width = btn.offsetWidth + "px";
+            void pillBlob.offsetWidth;
+            pillBlob.style.transition = "";
+          } else {
+            pillBlob.style.left = btn.offsetLeft + "px";
+            pillBlob.style.width = btn.offsetWidth + "px";
+            if (!reduceMotion && pillBlob.animate) {
+              pillBlob.animate([{ transform: "scaleY(1)" }, { transform: "scaleY(0.86)" }, { transform: "scaleY(1)" }], { duration: 380, easing: "ease-out" });
+            }
+          }
+        }
+        var firstPill = null;
         platforms.forEach(function (pl, i) {
           var b = document.createElement("button");
           b.type = "button";
           b.className = "pill";
           b.textContent = pl.name;
           b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+          if (i === 0) firstPill = b;
           b.addEventListener("click", function () {
             current = pl;
             renderBar();
             pillsWrap.querySelectorAll(".pill").forEach(function (x) {
               x.setAttribute("aria-pressed", x === b ? "true" : "false");
             });
+            moveBlob(b, false);
+            var wr = pillsWrap.getBoundingClientRect(), br = b.getBoundingClientRect();
+            ihBurst(pillsWrap, br.left - wr.left + br.width / 2, br.top - wr.top + br.height / 2, ["#ff7a5c", "#2f4a67", "#ffb59d"], 9);
           });
           pillsWrap.appendChild(b);
         });
         renderBar();
+        moveBlob(firstPill, true);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { moveBlob(pillsWrap.querySelector('.pill[aria-pressed="true"]'), true); });
+        window.addEventListener("resize", function () { moveBlob(pillsWrap.querySelector('.pill[aria-pressed="true"]'), true); });
         copyBtn.addEventListener("click", function (ev) {
           if (!current.copy) return; /* link buttons navigate on their own */
           ev.preventDefault();
