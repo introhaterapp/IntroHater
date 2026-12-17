@@ -140,6 +140,14 @@ app.set('trust proxy', 1);
 
 app.use(morgan(':remote-addr :method :url :status :response-time ms - :res[content-length]'));
 
+// Daily usage counters for the admin analytics dashboard
+// (fire-and-forget; see src/services/daily-stats.js).
+const dailyStatsService = require('./src/services/daily-stats');
+app.use((req, res, next) => {
+    res.on('finish', () => dailyStatsService.recordRequest(req.method, req.path));
+    next();
+});
+
 
 app.use(helmet({
     contentSecurityPolicy: {

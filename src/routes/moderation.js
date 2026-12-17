@@ -4,6 +4,7 @@ const axios = require('axios');
 const rateLimit = require('express-rate-limit');
 
 const skipService = require('../services/skip-service');
+const analyticsService = require('../services/analytics');
 const cacheService = require('../services/cache-service');
 const { SECURITY } = require('../config/constants');
 const {
@@ -103,6 +104,15 @@ router.get('/admin/session', (req, res) => {
 // Everything under /admin beyond this point requires the session
 // cookie (or the OIDC ADMIN_EMAILS path — see adminAuth.js).
 router.use('/admin', requireAdminSession);
+
+router.get('/admin/analytics', async (req, res) => {
+    try {
+        res.json(await analyticsService.getAnalytics());
+    } catch (error) {
+        console.error('Error loading analytics:', error);
+        res.status(500).json({ error: 'Failed to load analytics' });
+    }
+});
 
 
 /**

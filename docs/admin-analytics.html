@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light only">
+    <title>Usage Analytics — IntroHater Admin</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css?v=26">
+    <style>
+        .an-wrap { max-width: 1080px; margin: 0 auto; padding: 110px 20px 60px; }
+        .an-head { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 6px; }
+        .an-head h1 { font-family: 'Anton', sans-serif; font-size: 2rem; letter-spacing: .02em; margin: 0; }
+        .an-updated { color: #5b7186; font-family: 'JetBrains Mono', monospace; font-size: .8rem; }
+        .an-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 18px 0 8px; }
+        .an-card { background: #fff; border: 2px solid #2f4a67; border-radius: 14px; padding: 14px 16px; box-shadow: 4px 4px 0 #2f4a67; }
+        .an-card .num { font-family: 'Anton', sans-serif; font-size: 1.7rem; line-height: 1.05; color: #2f4a67; }
+        .an-card .lbl { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #5b7186; margin-top: 4px; }
+        .an-section { margin-top: 34px; }
+        .an-section h2 { font-family: 'Anton', sans-serif; font-size: 1.25rem; margin: 0 0 4px; }
+        .an-note { color: #5b7186; font-size: .85rem; margin: 0 0 10px; }
+        table.an-table { width: 100%; border-collapse: collapse; background: #fff; border: 2px solid #2f4a67; border-radius: 12px; overflow: hidden; font-size: .92rem; }
+        .an-table th, .an-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid #e3ecf2; }
+        .an-table th { background: #eef6f9; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: #2f4a67; }
+        .an-table td.n, .an-table th.n { text-align: right; font-variant-numeric: tabular-nums; }
+        .an-bar { height: 8px; background: #ff7a5c; border-radius: 4px; min-width: 2px; }
+        .an-bar-cell { width: 22%; }
+        .an-login { max-width: 420px; margin: 60px auto; background: #fff; border: 2px solid #2f4a67; border-radius: 14px; padding: 24px; box-shadow: 5px 5px 0 #2f4a67; }
+        .an-login input { width: 100%; padding: 10px 12px; border: 2px solid #2f4a67; border-radius: 10px; font-size: 1rem; margin: 10px 0; box-sizing: border-box; }
+        .an-btn { background: #ff7a5c; color: #fff; border: 2px solid #2f4a67; border-radius: 10px; padding: 9px 18px; font-weight: 800; cursor: pointer; box-shadow: 3px 3px 0 #2f4a67; }
+        .an-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #2f4a67; }
+        .an-btn.ghost { background: #fff; color: #2f4a67; }
+    </style>
+</head>
+<body>
+    <main class="an-wrap">
+        <div id="login-panel" class="an-login" style="display:none">
+            <h1 style="font-family:'Anton',sans-serif;margin:0">Admin login</h1>
+            <p class="an-note">Usage analytics are admin-only.</p>
+            <input type="password" id="adminPass" placeholder="Admin password" autocomplete="current-password">
+            <button class="an-btn" id="loginBtn">Log in</button>
+        </div>
+
+        <div id="panel" style="display:none">
+            <div class="an-head">
+                <h1>Usage analytics</h1>
+                <span class="an-updated" id="updatedAt"></span>
+                <span style="flex:1"></span>
+                <button class="an-btn ghost" id="refreshBtn">Refresh</button>
+                <button class="an-btn ghost" id="logoutBtn">Log out</button>
+            </div>
+            <p class="an-note">Back to <a href="/admin.html">moderation</a>. All dates are Hawaii time.</p>
+
+            <div class="an-cards" id="dbCards"></div>
+            <div class="an-cards" id="usageCards"></div>
+
+            <div class="an-section">
+                <h2>Daily traffic</h2>
+                <p class="an-note">Page views, API requests and addon (Stremio) requests per day. Counting started the day this dashboard shipped, so earlier days do not appear.</p>
+                <div id="dailyTable"></div>
+            </div>
+
+            <div class="an-section">
+                <h2>API key usage</h2>
+                <p class="an-note">Every request made with an API key is logged. This is developer/integration traffic, separate from the addon traffic above.</p>
+                <div id="apiDailyTable" style="margin-bottom:16px"></div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">
+                    <div id="endpointTable"></div>
+                    <div id="keyTable"></div>
+                </div>
+            </div>
+
+            <div class="an-section">
+                <h2>Top contributors</h2>
+                <p class="an-note">The same data as the public leaderboard.</p>
+                <div id="leaderTable"></div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const $ = id => document.getElementById(id);
+        const fmt = n => (n == null ? '—' : Number(n).toLocaleString('en-US'));
+        const hours = s => (s == null ? '—' : (Number(s) / 3600).toLocaleString('en-US', { maximumFractionDigits: 1 }) + ' h');
+
+        function showLogin() { $('panel').style.display = 'none'; $('login-panel').style.display = 'block'; }
+        function showPanel() { $('login-panel').style.display = 'none'; $('panel').style.display = 'block'; }
+
+        function cards(el, items) {
+            el.innerHTML = items.map(i =>
+                '<div class="an-card"><div class="num">' + i.num + '</div><div class="lbl">' + i.lbl + '</div></div>'
+            ).join('');
+        }
+
+        function table(headers, rows) {
+            if (!rows.length) return '<p class="an-note">No data yet.</p>';
+            return '<table class="an-table"><thead><tr>' + headers.join('') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table>';
+        }
+
+        async function load() {
+            const [statsRes, anRes] = await Promise.all([fetch('/api/stats'), fetch('/api/admin/analytics')]);
+            if (anRes.status === 401 || anRes.status === 403) { showLogin(); return; }
+            const stats = await statsRes.json();
+            const an = await anRes.json();
+            showPanel();
+            $('updatedAt').textContent = 'Updated ' + new Date(an.generatedAt).toLocaleString();
+
+            cards($('dbCards'), [
+                { num: fmt(stats.segments), lbl: 'Segments in DB' },
+                { num: fmt(stats.episodeCount), lbl: 'Episodes covered' },
+                { num: fmt(stats.showCount), lbl: 'Shows covered' },
+                { num: fmt(stats.users), lbl: 'Registered users' },
+                { num: fmt(stats.skips), lbl: 'Skips served (est.)' },
+                { num: hours(stats.savedTime), lbl: 'Viewer time saved' }
+            ]);
+
+            const cu = an.connectedUsers || {};
+            const au = an.apiUsage || {};
+            cards($('usageCards'), [
+                { num: fmt(cu.total), lbl: 'Connected users (tokens)' },
+                { num: fmt(cu.active24h), lbl: 'Active last 24 h' },
+                { num: fmt(cu.active7d), lbl: 'Active last 7 days' },
+                { num: fmt(cu.active30d), lbl: 'Active last 30 days' },
+                { num: fmt(au.last24h), lbl: 'API key calls 24 h' },
+                { num: fmt(au.total), lbl: 'API key calls all time' }
+            ]);
+
+            const maxDaily = Math.max(1, ...an.daily.map(d => d.pageViews + d.apiRequests + d.addonRequests));
+            $('dailyTable').innerHTML = table(
+                ['<th>Date</th>', '<th class="n">Page views</th>', '<th class="n">API requests</th>', '<th class="n">Addon requests</th>', '<th class="n">Segment serves</th>', '<th>Total</th>'],
+                an.daily.map(d => {
+                    const total = d.pageViews + d.apiRequests + d.addonRequests;
+                    return '<tr><td>' + d.date + '</td><td class="n">' + fmt(d.pageViews) + '</td><td class="n">' + fmt(d.apiRequests) +
+                        '</td><td class="n">' + fmt(d.addonRequests) + '</td><td class="n">' + fmt(d.segmentServes) +
+                        '</td><td class="an-bar-cell"><div class="an-bar" style="width:' + Math.round(total / maxDaily * 100) + '%"></div></td></tr>';
+                })
+            );
+
+            if (an.apiUsage) {
+                const maxApi = Math.max(1, ...an.apiUsage.perDay.map(d => d.calls));
+                $('apiDailyTable').innerHTML = table(
+                    ['<th>Date (UTC)</th>', '<th class="n">API key calls</th>', '<th></th>'],
+                    an.apiUsage.perDay.map(d =>
+                        '<tr><td>' + d.date + '</td><td class="n">' + fmt(d.calls) + '</td><td class="an-bar-cell"><div class="an-bar" style="width:' + Math.round(d.calls / maxApi * 100) + '%"></div></td></tr>')
+                );
+                $('endpointTable').innerHTML = table(
+                    ['<th>Endpoint</th>', '<th class="n">Calls</th>'],
+                    an.apiUsage.topEndpoints.map(e => '<tr><td>' + e.endpoint + '</td><td class="n">' + fmt(e.calls) + '</td></tr>')
+                );
+                $('keyTable').innerHTML = table(
+                    ['<th>API key</th>', '<th class="n">Calls</th>', '<th>Last call</th>'],
+                    an.apiUsage.topKeys.map(k => '<tr><td>' + k.name + '</td><td class="n">' + fmt(k.calls) + '</td><td>' + (k.lastCall ? new Date(k.lastCall).toLocaleDateString() : '—') + '</td></tr>')
+                );
+            }
+
+            $('leaderTable').innerHTML = table(
+                ['<th>#</th>', '<th>User</th>', '<th class="n">Segments</th>', '<th class="n">Votes</th>', '<th class="n">Time saved</th>'],
+                an.leaderboard.map(u => '<tr><td>' + u.rank + '</td><td>' + u.userId + '</td><td class="n">' + fmt(u.segments) + '</td><td class="n">' + fmt(u.votes) + '</td><td class="n">' + hours(u.savedTimeSeconds) + '</td></tr>')
+            );
+        }
+
+        $('loginBtn').addEventListener('click', async () => {
+            const input = $('adminPass');
+            const password = input.value.trim();
+            if (!password) return;
+            const res = await fetch('/api/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password })
+            });
+            if (res.ok) { input.value = ''; load(); }
+            else if (res.status === 429) alert('Too many login attempts. Wait a few minutes and try again.');
+            else alert('Wrong password!');
+        });
+        $('adminPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); });
+        $('logoutBtn').addEventListener('click', async () => { await fetch('/api/admin/logout', { method: 'POST' }); showLogin(); });
+        $('refreshBtn').addEventListener('click', load);
+
+        (async function restoreSession() {
+            try {
+                const res = await fetch('/api/admin/session');
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.authenticated) { load(); return; }
+                }
+            } catch (e) { console.error(e); }
+            showLogin();
+        })();
+    </script>
+</body>
+</html>
