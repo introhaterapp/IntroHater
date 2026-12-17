@@ -617,7 +617,7 @@ h6 {
         display: none;
     }
 }footer {
-    background: rgba(0, 0, 0, 0.3);
+    background: transparent;
     padding: 40px 20px;
     border-top: 1px solid var(--border);
     margin-top: 40px;
@@ -1306,11 +1306,11 @@ td {
 }.banner-success {
     background: rgba(16, 185, 129, 0.1);
     border-color: rgba(16, 185, 129, 0.3);
-    color: #34d399;
+    color: #14703a;
 }.banner-error {
     background: rgba(239, 68, 68, 0.1);
     border-color: rgba(239, 68, 68, 0.3);
-    color: #f87171;
+    color: #b3261e;
 }.setup-guide-modal {
     display: none;
     position: fixed;
