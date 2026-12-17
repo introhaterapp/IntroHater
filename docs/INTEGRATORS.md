@@ -14,10 +14,9 @@ All endpoints below are under `/api/v1`. Auth depends on the surface:
   requests are rate-limited per IP. Sending an API key
   (`X-API-Key` header, `read:segments` permission) on a read is
   optional and gives your client its own rate-limit budget.
-- **Writes, stats, and the bulk surfaces stay keyed.** Submitting
-  segments, `GET /api/v1/stats`, and the export/changes feeds below
-  require an API key with the matching permission; get one from the
-  API console.
+- **Writes and stats stay keyed.** Submitting segments and
+  `GET /api/v1/stats` require an API key with the matching
+  permission; get one from the API console.
 - **IDs:** segments are keyed by IMDb-style video IDs — `tt0903747:1:1`
   is series `tt0903747`, season 1, episode 1. Movies/series roots are the
   bare IMDb ID (`tt0903747`). Kitsu IDs (`kitsu:<id>:<episode>`) also work
@@ -31,17 +30,16 @@ All endpoints below are under `/api/v1`. Auth depends on the surface:
 |---|---|---|
 | Already speaks **SponsorBlock** (plugin, fork, script) | `GET /api/v1/skipSegments` | Drop-in wire format; only the base URL and the ID scheme differ from upstream SponsorBlock. No key needed, same as upstream. |
 | Player/plugin doing **live per-episode lookup** in IntroHater's native shape (Jellyfin, Kodi, mpv, Emby, alternative Stremio clients) | `GET /api/v1/segments/{videoId}` | Full native segment data (label, votes, verified, seriesSkip), ETag/Last-Modified so polling is cheap (304s). |
-| Service **mirroring the whole database** locally | `GET /api/v1/segments/export` once, then `GET /api/v1/segments/changes` to stay current | No per-episode request storm; cursor pagination; see the sync notes below. |
+| Service checking **many episodes for its users** | `GET /api/v1/segments/{videoId}` per episode, cached on your side | There is no bulk export; see the note below. Repeat lookups are cheap and expected. |
 | One-off / no key | `GET /api/segments/{videoId}` (unversioned) | Unauthenticated native lookup. Fine for scripts; versioned endpoints are the stable contract for real integrations. |
 
 Rule of thumb: **seek-based clients** (anything that controls its own
-player) should use one of the lookup endpoints; **mirrors** should use
-export + changes.
+player) should use one of the lookup endpoints.
 
 **Jellyfin:** a ready-made Media Segments provider plugin ships in this
 repository — see the [`jellyfin-provider/`](../jellyfin-provider/) folder
-(IMDb-id lookup against the endpoints above, optional local sync via
-export + changes, native client Skip button on Jellyfin ≥ 10.10).
+(IMDb-id lookup against the endpoints above, native client Skip
+button on Jellyfin ≥ 10.10).
 Released as v1.0.0.0 (GitHub Release tag `jellyfin-provider-v1.0.0.0`);
 end users install it from the Jellyfin plugin Catalog via the IntroHater
 plugin repository manifest served at
@@ -106,7 +104,7 @@ request its own rate-limit budget.
 - `locked` is `1` for verified segments, else `0`.
 - **Not present:** `videoDuration` (IntroHater does not store episode
   runtimes) and `userID` (contributor identities are never exposed, same
-  as the bulk export).
+)
 
 ### Category mapping
 
@@ -119,65 +117,20 @@ IntroHater stores a `label`; the endpoint translates it:
 | `Recap`, `Preview` | `preview` | SponsorBlock's `preview` category explicitly covers recaps and previews. A recap is **not** mapped to `intro`. |
 | anything else | — | Omitted from this endpoint; still available via the native endpoints. |
 
-## Bulk export + delta sync
+## No bulk export
 
-Unlike the per-item reads, these two endpoints **require an API key**
-(`read:segments` permission) — they hand over the whole database, so
-they are not part of the public read surface.
-
-```
-GET /api/v1/segments/export?limit=1000&cursor=0
-GET /api/v1/segments/changes?since=2026-12-01T00:00:00.000Z&limit=1000&cursor=0
-X-API-Key: <key with read:segments>
-```
-
-Both return the native flat shape in an envelope
-`{ generatedAt, total, count, nextCursor, segments: [...] }`, sorted by
-`(videoId, start)`; page by feeding `nextCursor` back as `cursor` until
-it comes back `null`. Each segment is
-`{ videoId, start, end, label, votes, verified, seriesSkip, createdAt }`.
-
-Sync notes:
-
-- `changes` is **creation-time only**: segments carry no per-segment
-  `updatedAt`, so votes/edits to older segments do not appear. Reconcile
-  with a full `export` periodically.
-- Both endpoints send ETags — send `If-None-Match` and take the `304`.
-- The sync endpoints have a larger rate budget than the per-item
-  endpoints (default 600 requests / 15 min per key vs 100), sized for
-  paging through the full store.
-
-## Per-item native lookup
-
-```
-GET /api/v1/segments/tt0903747:1:1
-```
-
-Returns the merged native segments for one episode as a bare JSON array
-(`[]` when none — unlike the SponsorBlock endpoint, this one does not
-404). Series-root IDs return every episode's segments. Supports
-ETag/Last-Modified conditional requests.
-
-## JavaScript client
-
-```bash
-npm install introhater
-```
-
-```js
-import { createIntroHaterClient } from 'introhater';
-const client = createIntroHaterClient(); // no key needed for reads
-const segments = await client.getSegments('tt0903747:1:1');
-```
-
-The client wraps the per-item lookup, the SponsorBlock endpoint, and
-stats, with types included. Pass `{ apiKey }` only if you want your
-own rate-limit budget on reads or need the keyed surfaces.
+There is no endpoint that hands over the whole database, and no
+delta feed. Clients look segments up per episode and cache on their
+side. API keys are monitored for harvest patterns: a key whose
+lookups are almost always a brand-new show that is never queried
+again is suspended automatically. Serving viewers looks nothing
+like that — the same shows come back constantly — so normal
+integrations never trip it.
 
 ## Data license
 
-The segment data served by this API — per-item reads, the
-SponsorBlock endpoint, and the export/changes feeds — is available
+The segment data served by this API — per-item reads and the
+SponsorBlock endpoint — is available
 under the **Open Database License (ODbL) v1.0**
 (<https://opendatacommons.org/licenses/odbl/1-0/>). You may use,
 share, and adapt the data, including commercially, provided you

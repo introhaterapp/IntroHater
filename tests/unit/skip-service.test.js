@@ -257,62 +257,6 @@ describe('Skip Service', () => {
         });
     });
 
-    describe('getAllSegmentsFlat / getSegmentsSince shape (D)', () => {
-        const docs = [
-            {
-                fullId: 'tt111:1:1',
-                segments: [
-                    { start: 10, end: 90, label: 'Intro', votes: 1, verified: true, source: 'theintrodb', createdAt: '2026-01-01T00:00:00.000Z' },
-                    { start: 2000, end: 2100, label: 'Credits', votes: 0, verified: true, source: 'introdb', createdAt: '2026-01-01T00:00:00.000Z' }
-                ]
-            },
-            {
-                fullId: 'tt222:1:1',
-                segments: [
-                    // Community submission: stored source is the contributor user ID.
-                    { start: 5, end: 80, label: 'Intro', votes: 3, verified: false, source: 'user-abc-123', contributors: ['user-abc-123'], createdAt: '2026-06-01T00:00:00.000Z' }
-                ]
-            }
-        ];
-
-        it('flat export carries no source field', async () => {
-            skipService = await loadService();
-            skipRepository.find.mockResolvedValue(docs);
-
-            const flat = await skipService.getAllSegmentsFlat();
-            expect(flat.length).toBe(3);
-            for (const seg of flat) {
-                expect(seg.source).toBeUndefined();
-                expect(seg.contributors).toBeUndefined();
-            }
-            expect(JSON.stringify(flat)).not.toContain('theintrodb');
-        });
-
-        it('never leaks a contributor user ID', async () => {
-            skipService = await loadService();
-            skipRepository.find.mockResolvedValue(docs);
-
-            const flat = await skipService.getAllSegmentsFlat();
-            const community = flat.find(s => s.videoId === 'tt222:1:1');
-            expect(community.source).toBeUndefined();
-            expect(JSON.stringify(flat)).not.toContain('user-abc-123');
-            expect(community.contributors).toBeUndefined();
-        });
-
-        it('delta sync carries no source either', async () => {
-            skipService = await loadService();
-            skipRepository.find.mockResolvedValue(docs);
-
-            const since = await skipService.getSegmentsSince(new Date('2026-03-01T00:00:00.000Z'));
-            expect(since).toHaveLength(1);
-            expect(since[0].videoId).toBe('tt222:1:1');
-            expect(since[0].source).toBeUndefined();
-
-            const all = await skipService.getSegmentsSince(new Date('2025-01-01T00:00:00.000Z'));
-            expect(all.find(s => s.label === 'Intro' && s.videoId === 'tt111:1:1').source).toBeUndefined();
-        });
-    });
-
     describe('getSegmentCount', () => {
         it('should return segment count from repository', async () => {
             skipService = await loadService();

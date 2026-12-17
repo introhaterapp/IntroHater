@@ -184,3 +184,32 @@ describe('fetchSkipDBDumpGeneratedAt', () => {
         expect(out).toBeNull();
     });
 });
+
+describe('resolveSkipDBDumpUrl', () => {
+    const { resolveSkipDBDumpUrl } = indexer;
+
+    it('returns the download URL of the dump asset from the latest release', async () => {
+        const fakeGet = async () => ({
+            data: {
+                assets: [
+                    { name: 'checksums.txt', browser_download_url: 'https://example.invalid/checksums' },
+                    { name: 'skipdb-dump.json', browser_download_url: 'https://example.invalid/skipdb-dump.json' }
+                ]
+            }
+        });
+        const out = await resolveSkipDBDumpUrl(fakeGet);
+        expect(out).toBe('https://example.invalid/skipdb-dump.json');
+    });
+
+    it('returns null when the release has no dump asset', async () => {
+        const fakeGet = async () => ({ data: { assets: [{ name: 'other.json', browser_download_url: 'https://example.invalid/x' }] } });
+        const out = await resolveSkipDBDumpUrl(fakeGet);
+        expect(out).toBeNull();
+    });
+
+    it('returns null when the releases API call fails', async () => {
+        const fakeGet = async () => { throw new Error('boom'); };
+        const out = await resolveSkipDBDumpUrl(fakeGet);
+        expect(out).toBeNull();
+    });
+});

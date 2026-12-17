@@ -1,5 +1,6 @@
 const rateLimit = require('express-rate-limit');
 const apiKeyService = require('../services/apiKey');
+const harvestGuard = require('../services/harvest-guard');
 
 
 const ALLOWED_PUBLIC_KEYS = {
@@ -45,7 +46,11 @@ const apiKeyAuth = async (req, res, next) => {
 
         req.apiKey = keyDetails;
 
-        
+        if (harvestGuard.isBlocked(String(keyDetails._id))) {
+            return res.status(429).json({ error: 'API key suspended: bulk harvesting pattern detected. If this is a mistake, contact the IntroHater team.' });
+        }
+
+
         const oldSend = res.send;
         res.send = function () {
             const responseTime = Date.now() - startTime;
@@ -57,6 +62,8 @@ const apiKeyAuth = async (req, res, next) => {
                 responseTime,
                 res.statusCode
             ).catch(err => console.error('Error tracking API usage:', err));
+
+            try { harvestGuard.observe(String(keyDetails._id), req.originalUrl); } catch { /* guard must never break a request */ }
 
             return oldSend.apply(this, arguments);
         };

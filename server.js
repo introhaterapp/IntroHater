@@ -140,6 +140,24 @@ app.set('trust proxy', 1);
 
 app.use(morgan(':remote-addr :method :url :status :response-time ms - :res[content-length]'));
 
+// Daily usage counters for the admin analytics dashboard
+// (fire-and-forget; see src/services/daily-stats.js).
+const dailyStatsService = require('./src/services/daily-stats');
+const liveActivityService = require('./src/services/live-activity');
+app.use((req, res, next) => {
+    // Capture method + path NOW: Express routers rewrite req.path as
+    // the request descends into a mount, so reading it at 'finish'
+    // would see the stripped remainder (e.g. '/stats', not
+    // '/api/stats') and misclassify the request.
+    const method = req.method;
+    const path = req.path;
+    res.on('finish', () => {
+        dailyStatsService.recordRequest(method, path);
+        liveActivityService.record(method, path, req);
+    });
+    next();
+});
+
 
 app.use(helmet({
     contentSecurityPolicy: {
@@ -338,6 +356,10 @@ if (require.main === module) {
 
     validateEnv();
 
+
+    try {
+        require('./src/services/harvest-guard').seed();
+    } catch (e) { log.error({ err: e }, 'Failed to seed harvest guard'); }
 
     try {
         indexerService.start();

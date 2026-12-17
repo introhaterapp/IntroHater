@@ -4,6 +4,8 @@ const axios = require('axios');
 const rateLimit = require('express-rate-limit');
 
 const skipService = require('../services/skip-service');
+const analyticsService = require('../services/analytics');
+const harvestGuard = require('../services/harvest-guard');
 const cacheService = require('../services/cache-service');
 const { SECURITY } = require('../config/constants');
 const {
@@ -104,6 +106,15 @@ router.get('/admin/session', (req, res) => {
 // cookie (or the OIDC ADMIN_EMAILS path — see adminAuth.js).
 router.use('/admin', requireAdminSession);
 
+router.get('/admin/analytics', async (req, res) => {
+    try {
+        res.json(await analyticsService.getAnalytics());
+    } catch (error) {
+        console.error('Error loading analytics:', error);
+        res.status(500).json({ error: 'Failed to load analytics' });
+    }
+});
+
 
 /**
  * @swagger
@@ -128,6 +139,15 @@ router.use('/admin', requireAdminSession);
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
+router.post('/admin/keys/:id/harvest-reset', async (req, res) => {
+    try {
+        await harvestGuard.reset(req.params.id);
+        res.json({ ok: true });
+    } catch {
+        res.status(500).json({ error: 'Harvest reset failed' });
+    }
+});
+
 router.post('/admin/pending', async (req, res) => {
     const data = await skipService.getPendingModeration();
 
