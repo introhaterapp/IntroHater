@@ -70,7 +70,7 @@
   .givenback.show{opacity:1;transform:translateY(0)}
   .bar{height:12px;background:var(--sky);position:relative}
   .bar .fill{position:absolute;top:0;bottom:0;left:0;width:0%;background:var(--ink);transition:width .2s linear}
-  .bar .intro-seg{position:absolute;top:0;bottom:0;left:0;width:40%;background:var(--accent);opacity:.9}
+  .bar .intro-seg{position:absolute;top:0;bottom:0;left:8%;width:30%;background:var(--accent);opacity:.9}
   .demo-foot{
     display:flex;justify-content:space-between;align-items:center;gap:12px;
     padding:9px 14px;border-top:2px solid var(--line);
@@ -138,7 +138,7 @@
   <div class="screen">
     <video id="vidA" src="assets/waddle-partA.mp4" poster="assets/waddle-poster.jpg" autoplay muted playsinline preload="auto"></video>
     <video id="vidB" src="assets/waddle-partB.mp4" muted playsinline preload="auto" style="display:none"></video>
-    <div class="badge" id="badge">Intro playing…</div>
+    <div class="badge" id="badge">Now playing…</div>
     <div class="givenback" id="givenBack">+0:48 given back</div>
   </div>
   <div class="bar" aria-hidden="true">
@@ -194,7 +194,7 @@
   var A = document.getElementById("vidA"), B = document.getElementById("vidB");
   var badge = document.getElementById("badge"), fill = document.getElementById("barFill");
   var given = document.getElementById("givenBack"), tallyEl = document.getElementById("tally");
-  var PART_A_S = 10, PART_B_S = 6, INTRO_FRACTION = 0.4;
+  var PART_A_S = 2.5, PART_B_S = 6, INTRO_START = 0.08, INTRO_END = 0.38;
   var tally = 0, phase = "A", phaseStart = performance.now();
 
   function fmtTime(sec){
@@ -212,15 +212,15 @@
     } else {
       B.style.display = "none"; A.style.display = "block";
       A.currentTime = 0; var ap = A.play(); if(ap) ap.catch(function(){});
-      badge.textContent = "Intro playing…"; badge.classList.remove("story");
+      badge.textContent = "Now playing…"; badge.classList.remove("story");
       given.classList.remove("show");
     }
   }
   function tick(now){
     var dur = phase === "A" ? PART_A_S : PART_B_S;
     var t = Math.min((now - phaseStart)/1000, dur);
-    var pct = phase === "A" ? (t/PART_A_S)*INTRO_FRACTION*100
-                            : (0.8 + (t/PART_B_S)*0.2)*100;
+    var pct = phase === "A" ? (t/PART_A_S)*INTRO_START*100
+                            : (INTRO_END + (t/PART_B_S)*(1-INTRO_END))*100;
     fill.style.width = pct + "%";
     if(t >= dur) setPhase(phase === "A" ? "B" : "A");
     requestAnimationFrame(tick);
