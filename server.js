@@ -219,12 +219,10 @@ app.use('/api/', globalLimiter);
 
 
 
-// Arch plan item 5: stock Swagger UI at /api-docs (defaults, no
-// custom CSS or site chrome) replaces the old hand-wrapped
-// docs/api.html, which is deleted; the redirect keeps old links and
-// bookmarks working. Mounted before express.static so the redirect
-// wins even if a stray api.html ever reappears in docs/.
-app.get('/api.html', (req, res) => res.redirect(301, '/api-docs'));
+// Arch plan item 5: stock Swagger UI at /api-docs replaced the old
+// hand-wrapped docs page. The /api.html URL now serves the API
+// landing page (docs/api.html, static) again; it links onward to
+// /api-docs for the full reference, so no redirect is needed.
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
     customSiteTitle: 'IntroHater API Docs',
     customCss: '.swagger-ui .topbar-wrapper { display: flex; align-items: center; }'
