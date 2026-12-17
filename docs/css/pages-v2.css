@@ -876,6 +876,11 @@ table.dataTable thead th {
    never runs under the Menu button, and let api-keys' in-page login card
    do the work instead of the header pill. */
 @media (max-width: 768px) {
+    header .container {
+        display: flex;
+        justify-content: space-between;
+    }
+
     .header-actions {
         flex-direction: row !important;
         gap: 10px !important;
