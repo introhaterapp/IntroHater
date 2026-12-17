@@ -228,10 +228,19 @@
          over the strip's pale-blue (which matches the video's own backdrop). */
       @media (min-width: 561px) {
         .cartoon video { object-fit: contain; background: var(--sky-cartoon); }
-        /* Bigger screens: the strip grows with the window instead of staying
-           a 148px ribbon; the headline block gives up the space (fitMega
+        /* Bigger screens: the player grows with the window instead of staying
+           a 148px ribbon, and it stays locked to the video's own 16:9 shape —
+           width follows the same clamp as the old height, centered in the
+           card, so the picture always fills the player exactly with no
+           empty bars. The headline block gives up the space (fitMega
            rescales the type) and phones keep the compact strip. */
-        .cartoon { height: clamp(148px, 34vh, 420px); }
+        .cartoon {
+          height: auto;
+          aspect-ratio: 16 / 9;
+          width: min(100%, calc(clamp(148px, 34vh, 420px) * 16 / 9));
+          margin-left: auto;
+          margin-right: auto;
+        }
       }
       .scene-badge {
         position: absolute;
