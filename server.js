@@ -7,7 +7,6 @@ const cors = require('cors');
 const path = require('path');
 const helmet = require('helmet');
 const hpp = require('hpp');
-const morgan = require('morgan');
 const { auth } = require('express-openid-connect');
 
 const rateLimit = require('express-rate-limit');
@@ -138,7 +137,14 @@ if (config.clientID && config.issuerBaseURL) {
 app.set('trust proxy', 1);
 
 
-app.use(morgan(':remote-addr :method :url :status :response-time ms - :res[content-length]'));
+// Request log line via the pino logger (replaces morgan).
+app.use((req, res, next) => {
+    const startedAt = Date.now();
+    res.on('finish', () => {
+        log.info(`${req.ip || '-'} ${req.method} ${req.originalUrl} ${res.statusCode} ${Date.now() - startedAt} ms - ${res.getHeader('content-length') || '-'}`);
+    });
+    next();
+});
 
 // Daily usage counters for the admin analytics dashboard
 // (fire-and-forget; see src/services/daily-stats.js).
