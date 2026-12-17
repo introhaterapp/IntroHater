@@ -870,3 +870,34 @@ table.dataTable thead th {
         margin-right: 0;
     }
 }
+
+/* Phones: keep header actions in a row (an old rule stacks them into a
+   column that bursts out of the 64px header), shrink the wordmark so it
+   never runs under the Menu button, and let api-keys' in-page login card
+   do the work instead of the header pill. */
+@media (max-width: 768px) {
+    .header-actions {
+        flex-direction: row !important;
+        gap: 10px !important;
+    }
+
+    .logo {
+        font-size: 1.22rem;
+        gap: 8px;
+        white-space: nowrap;
+    }
+
+    .logo img {
+        width: 30px;
+        height: 30px;
+    }
+
+    .menu-btn {
+        padding: 9px 16px;
+        font-size: 13px;
+    }
+
+    #login-actions {
+        display: none !important;
+    }
+}
