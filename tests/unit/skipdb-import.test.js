@@ -153,3 +153,34 @@ describe('createDumpObjectParser', () => {
         expect(parser.generatedAt).toBe('2026-01-01T00:00:00Z');
     });
 });
+
+describe('fetchSkipDBDumpGeneratedAt', () => {
+    const { Readable } = require('stream');
+    const { fetchSkipDBDumpGeneratedAt } = indexer;
+    const fakeGet = (chunks) => async () => ({ data: Readable.from(chunks.map(c => Buffer.from(c))) });
+
+    it('extracts generated_at from the head and stops early', async () => {
+        const stream = Readable.from([Buffer.from('{"generated_at":"2026-12-16T16:03:06.270Z","segments":[{"id":1}')]);
+        const out = await fetchSkipDBDumpGeneratedAt('https://example.invalid/dump', async () => ({ data: stream }));
+        expect(out).toBe('2026-12-16T16:03:06.270Z');
+        expect(stream.destroyed).toBe(true);
+    });
+
+    it('survives generated_at split across chunks', async () => {
+        const out = await fetchSkipDBDumpGeneratedAt('https://example.invalid/dump',
+            fakeGet(['{"generated', '_at":"2026-12', '-16T16:03:06.270Z","segments":[]}']));
+        expect(out).toBe('2026-12-16T16:03:06.270Z');
+    });
+
+    it('returns null when the head has no generated_at within 64 KB', async () => {
+        const big = '{"segments":[' + 'x'.repeat(70000);
+        const out = await fetchSkipDBDumpGeneratedAt('https://example.invalid/dump', fakeGet([big]));
+        expect(out).toBeNull();
+    });
+
+    it('returns null when the stream errors', async () => {
+        const stream = new Readable({ read() { this.destroy(new Error('boom')); } });
+        const out = await fetchSkipDBDumpGeneratedAt('https://example.invalid/dump', async () => ({ data: stream }));
+        expect(out).toBeNull();
+    });
+});

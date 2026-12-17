@@ -67,6 +67,39 @@ function isDuplicateSegment(existing, start, end) {
 // anywhere, including inside strings. Objects whose JSON fails to
 // parse are counted, never thrown. Each character is scanned exactly
 // once, so parser state stays consistent across feeds.
+// Read just the head of the SkipDB dump and extract its generated_at
+// without downloading the whole file. Streams at most ~64 KB, then
+// destroys the stream. Resolves to the generated_at string, or null
+// when it cannot be determined from the head (caller then falls back
+// to the full download). httpGet is injectable for tests.
+async function fetchSkipDBDumpGeneratedAt(url, httpGet) {
+    const get = httpGet || ((u, opts) => axios.get(u, opts));
+    const res = await get(url, { responseType: 'stream', timeout: 30000 });
+    return await new Promise((resolve) => {
+        const { StringDecoder } = require('string_decoder');
+        const decoder = new StringDecoder('utf8');
+        let head = '';
+        let settled = false;
+        const finish = (value) => {
+            if (settled) return;
+            settled = true;
+            if (res.data && typeof res.data.destroy === 'function') res.data.destroy();
+            resolve(value);
+        };
+        res.data.on('data', (chunk) => {
+            head += decoder.write(chunk);
+            const match = head.match(/"generated_at"\s*:\s*"([^"]+)"/);
+            if (match) finish(match[1]);
+            else if (head.length > 65536) finish(null);
+        });
+        res.data.on('end', () => {
+            const match = head.match(/"generated_at"\s*:\s*"([^"]+)"/);
+            finish(match ? match[1] : null);
+        });
+        res.data.on('error', () => finish(null));
+    });
+}
+
 function createDumpObjectParser(onObject) {
     let buffer = '';
     let pos = 0;
@@ -875,6 +908,25 @@ class IndexerService {
         if (!state.stats) state.stats = freshStats();
         state.stats.lastCycleSegments = 0;
 
+        // Cheap freshness pre-check: once a full pass has completed
+        // (watermark set), read only the head of the dump and compare
+        // its generated_at against the dump we last consumed. When
+        // SkipDB has not regenerated it, skip the ~40 MB download
+        // entirely. Any doubt falls through to the full download.
+        if (state.watermark && state.importDumpAt) {
+            try {
+                const headAt = await fetchSkipDBDumpGeneratedAt(SKIPDB.DUMP_URL);
+                if (headAt && headAt === state.importDumpAt) {
+                    log.info({ dumpAt: headAt }, 'SkipDB dump unchanged since last import, skipping download');
+                    state.lastRun = new Date().toISOString();
+                    await cacheRepository.setCache(SKIPDB_STATE_KEY, state);
+                    return;
+                }
+            } catch (e) {
+                log.warn({ err: e.message }, 'SkipDB dump head check failed, falling back to full download');
+            }
+        }
+
         // Download and stream-parse the dump, grouping by episode.
         const byEpisode = new Map();
         let generatedAt = null;
@@ -1169,3 +1221,4 @@ module.exports = new IndexerService();
 module.exports.mapSkipDBSegment = mapSkipDBSegment;
 module.exports.createDumpObjectParser = createDumpObjectParser;
 module.exports.isDuplicateSegment = isDuplicateSegment;
+module.exports.fetchSkipDBDumpGeneratedAt = fetchSkipDBDumpGeneratedAt;
