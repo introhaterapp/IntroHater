@@ -24,9 +24,9 @@ function makeCollection() {
     };
 }
 
-const collections = { apiKeys: makeCollection(), apiUsage: makeCollection() };
+const mockCollections = { apiKeys: makeCollection(), apiUsage: makeCollection() };
 jest.mock('../../src/services/mongodb', () => ({
-    getCollection: jest.fn(async (name) => collections[name])
+    getCollection: jest.fn(async (name) => mockCollections[name])
 }));
 
 const apiKeyService = require('../../src/services/apiKey');
@@ -34,13 +34,13 @@ const { hashApiKey } = apiKeyService;
 
 describe('API key hashing', () => {
     beforeEach(() => {
-        collections.apiKeys.docs.length = 0;
+        mockCollections.apiKeys.docs.length = 0;
     });
 
     it('stores only the hash and prefix, never the plaintext', async () => {
         const created = await apiKeyService.generateApiKey('user-1', 'Test key');
         expect(created.key).toMatch(/^[0-9a-f]{64}$/);
-        const stored = collections.apiKeys.docs[0];
+        const stored = mockCollections.apiKeys.docs[0];
         expect(stored.key).toBeUndefined();
         expect(stored.keyHash).toBe(hashApiKey(created.key));
         expect(stored.keyPrefix).toBe(created.key.slice(0, 8));
@@ -57,14 +57,14 @@ describe('API key hashing', () => {
 
     it('migrates a legacy plaintext row on first validation', async () => {
         const legacyKey = 'a'.repeat(64);
-        collections.apiKeys.docs.push({
+        mockCollections.apiKeys.docs.push({
             userId: 'legacy-user', name: 'Old', key: legacyKey,
             permissions: [], isActive: true, createdAt: new Date()
         });
         const found = await apiKeyService.validateApiKey(legacyKey);
         expect(found).not.toBeNull();
         expect(found.userId).toBe('legacy-user');
-        const stored = collections.apiKeys.docs[0];
+        const stored = mockCollections.apiKeys.docs[0];
         expect(stored.key).toBeUndefined();
         expect(stored.keyHash).toBe(hashApiKey(legacyKey));
         // Second validation takes the hash path and still works.
