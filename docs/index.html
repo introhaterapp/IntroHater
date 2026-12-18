@@ -1017,7 +1017,7 @@
         /* ---------- platform picker + install bar ---------- */
         var platforms = [
           { name: "Stremio",  text: "introhater.com/stremio.html",          btn: "Install",  href: "stremio.html" },
-          { name: "Browser",  text: "Chrome & Firefox extension",            btn: "Get the extension", href: "https://chromewebstore.google.com/detail/intro-hater/jmcpbmieghlpjknnafoaejjodiefhppf" },
+          { name: "Browser",  text: "Chrome & Firefox extension",            btn: "Get the extension", href: "https://chromewebstore.google.com/detail/intro-hater/jmcpbmieghlpjknnafoaejjodiefhppf", hrefFirefox: "https://addons.mozilla.org/en-US/firefox/addon/intro-hater/" },
           { name: "Jellyfin", text: "introhater.com/jellyfin-repo.json",   btn: "Copy",     copy: "https://introhater.com/jellyfin-repo.json" },
           { name: "Enhanced", text: "Stremio Enhanced plugin",             btn: "Get the plugin", href: "https://github.com/introhaterapp/IntroHater/releases/tag/introhater-enhanced-v1.0.0" },
           { name: "Kodi",     text: "Kodi add-on (.zip)",                  btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/kodi-addon-v1.0.0/plugin.video.introhater-1.0.0.zip" },
@@ -1030,8 +1030,10 @@
           installLink.textContent = current.text;
           copyBtn.textContent = current.btn;
           copyBtn.classList.remove("copied");
-          if (current.href) {
-            copyBtn.setAttribute("href", current.href);
+          var href = current.href;
+          if (current.hrefFirefox && /Firefox\//.test(navigator.userAgent)) href = current.hrefFirefox;
+          if (href) {
+            copyBtn.setAttribute("href", href);
             copyBtn.removeAttribute("role");
             copyBtn.removeAttribute("tabindex");
           } else {
