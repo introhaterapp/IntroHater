@@ -68,14 +68,15 @@
             <div class="container">
                 <div class="section-header section-header-lg text-center">
                     <h1>Privacy Policy</h1>
-                    <p>Last updated: December 17, 2026</p>
+                    <p>Last updated: December 18, 2026</p>
                 </div>
 
                 <div class="card legal-content">
                     <h2>1. Introduction</h2>
                     <p>IntroHater ("we," "our," or "us") is committed to protecting your privacy. This Privacy Policy
                         explains how we collect, use, and safeguard your information when you use IntroHater with
-                        Stremio, Stremio Enhanced, Jellyfin, Emby, Kodi, or mpv, or visit our website.</p>
+                        Stremio, Stremio Enhanced, Jellyfin, Emby, Kodi, or mpv, use the IntroHater browser
+                        extension for Chrome or Firefox, or visit our website.</p>
 
                     <h2>2. Information We Collect</h2>
                     <h3>2.1 Information You Provide</h3>
@@ -106,6 +107,27 @@
                             or removing the add-on does not delete it; email us and we will delete it for you.</li>
                     </ul>
 
+                    <h3>2.3 The Browser Extension</h3>
+                    <ul>
+                        <li><strong>Settings:</strong> Your extension preferences (per-type skip modes, per-site
+                            choices, whether markers and the skip button are shown) are stored in your browser's
+                            own storage and, if you are signed in to your browser, synced by the browser vendor.
+                            They are not sent to our servers.</li>
+                        <li><strong>Device ID:</strong> The extension generates a random identifier on your device.
+                            It is sent to IntroHater only when you submit a skip segment, so submissions can be
+                            attributed and moderated without an account. It is not used for advertising, analytics,
+                            or tracking across sites, and it is not linked to your name, email, or browsing history.</li>
+                        <li><strong>Segment Lookups and Submissions:</strong> To skip, the extension asks our API
+                            for segments for the video you are watching, which means the video's IMDb ID is sent
+                            to introhater.com. When you submit a segment, we receive the IMDb ID, the segment type
+                            and start/end times, and the device ID above. The contribution flow also looks up titles
+                            through the IMDb suggestion service and TMDB; no personal data is included in those
+                            lookups.</li>
+                        <li><strong>What the Extension Does Not Do:</strong> It does not collect your browsing
+                            history, does not run on sites it does not support, contains no analytics or advertising
+                            trackers, and never sells data.</li>
+                    </ul>
+
                     <h2>3. How We Use Your Information</h2>
                     <p>We use collected information to:</p>
                     <ul>
@@ -129,6 +151,9 @@
                             provider; it is not stored or logged. While you watch, your add-on presents the key
                             from its configuration so your provider can serve your streams.</li>
                         <li><strong>OMDb API:</strong> Used to fetch show/movie metadata. No personal data is shared.
+                        </li>
+                        <li><strong>TMDB and the IMDb suggestion service:</strong> Used by the extension's
+                            contribution flow to match titles to IMDb IDs. No personal data is shared.
                         </li>
                         <li><strong>Sign-in provider (Auth0):</strong> Handles the Google and GitHub sign-in for the
                             API console. We receive your basic profile (name, email address, profile image) from
