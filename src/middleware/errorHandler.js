@@ -1,3 +1,4 @@
+const { redactUrl } = require('../utils/redact');
 
 
 
@@ -19,7 +20,7 @@ const errorHandler = (err, req, res, _next) => {
 
     
     const timestamp = new Date().toISOString();
-    const logMessage = `[${timestamp}] [ERROR] ${req.method} ${req.originalUrl} - ${err.message}`;
+    const logMessage = `[${timestamp}] [ERROR] ${req.method} ${redactUrl(req.originalUrl)} - ${err.message}`;
 
     if (isOperational) {
         console.warn(logMessage);

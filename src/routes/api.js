@@ -437,8 +437,10 @@ router.get('/catalog', async (req, res) => {
     try {
         log.info({ query: req.query }, "Catalog Request Query");
         const draw = parseInt(req.query.draw) || 1;
-        const start = parseInt(req.query.start) || 0;
-        const length = parseInt(req.query.length) || 1000;
+        // Clamp pagination: an unbounded length let one request pull the
+        // entire catalog collection (and negative starts skew the skip).
+        const start = Math.max(0, parseInt(req.query.start) || 0);
+        const length = Math.min(100, Math.max(1, parseInt(req.query.length) || 25));
         const search = req.query.search?.value || '';
 
         let sort = { title: 1 };

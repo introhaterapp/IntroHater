@@ -297,8 +297,10 @@ router.get(['/:config/stream/:type/:id.json', '/stream/:type/:id.json'], async (
     const result = await handleStreamRequest(type, cleanId, fullConfig, baseUrl, userAgent, origin);
 
     const streamCount = result.streams?.length || 0;
-    const previewStreams = result.streams?.slice(0, 3) || [];
-    console.log(`[Stream ${cleanId}] 📤 Sending ${streamCount} stream(s). First 3:`, JSON.stringify({ streams: previewStreams }, null, 2));
+    // Log stream names only: stream objects carry resolved URLs with
+    // debrid credentials embedded, which must not land in the logs.
+    const previewNames = (result.streams || []).slice(0, 3).map((st) => st.name || st.title || 'stream');
+    console.log(`[Stream ${cleanId}] 📤 Sending ${streamCount} stream(s). First 3: ${previewNames.join(' | ')}`);
 
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');

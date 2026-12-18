@@ -527,7 +527,10 @@ router.get('/vote/:action/:videoId', (req, res) => {
     });
 
     if (action === 'down') {
-        const originalUrl = decodeURIComponent(stream);
+        const originalUrl = decodeURIComponent(stream || '');
+        if (!isSafeUrl(originalUrl)) {
+            return res.status(400).send('Invalid stream URL');
+        }
         console.log(`[Vote] ⬇️ Redirecting to original stream`);
         res.redirect(originalUrl);
     } else {

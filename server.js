@@ -2,6 +2,7 @@
 
 require('dotenv').config();
 const express = require('express');
+const { redactUrl } = require('./src/utils/redact');
 const axios = require('axios');
 const cors = require('cors');
 const path = require('path');
@@ -141,7 +142,7 @@ app.set('trust proxy', 1);
 app.use((req, res, next) => {
     const startedAt = Date.now();
     res.on('finish', () => {
-        log.info(`${req.ip || '-'} ${req.method} ${req.originalUrl} ${res.statusCode} ${Date.now() - startedAt} ms - ${res.getHeader('content-length') || '-'}`);
+        log.info(`${req.ip || '-'} ${req.method} ${redactUrl(req.originalUrl)} ${res.statusCode} ${Date.now() - startedAt} ms - ${res.getHeader('content-length') || '-'}`);
     });
     next();
 });
