@@ -789,8 +789,8 @@
           lines.forEach(function (line, i) {
             line.style.fontSize = sizes[i] * scale + "px";
           });
-          for (var pass = 0; pass < 3; pass++) {
-            var overH = mega.scrollHeight - mega.clientHeight;
+          for (var pass = 0; pass < 4; pass++) {
+            var overH = mega.scrollHeight - (mega.clientHeight - 2);
             var overW = 0;
             lines.forEach(function (line) {
               overW = Math.max(overW, line.scrollWidth - mega.clientWidth);
@@ -810,6 +810,7 @@
         window.addEventListener("orientationchange", function () { setTimeout(fitMega, 60); });
         if (window.visualViewport) window.visualViewport.addEventListener("resize", fitMega);
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitMega);
+        setTimeout(fitMega, 700);
 
         /* ---------- live counters (real numbers, refreshed) ---------- */
         var els = {
