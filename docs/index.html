@@ -958,12 +958,14 @@
             if (!Array.isArray(items) || !items.length) return;
             var seen = {}, lines = [];
             items.forEach(function (it) {
-              if (!it || !it.title || seen[it.title]) return;
-              seen[it.title] = true;
+              if (!it || !it.title) return;
+              var key = it.title + "|" + (it.episode || "");
+              if (seen[key]) return;
+              seen[key] = true;
               var ep = it.episode ? " " + escHtml(it.episode) : "";
               lines.push(escHtml(it.label || "Segment") + " added - <b>" + escHtml(it.title) + "</b>" + ep + " - " + agoText(it.timestamp));
             });
-            if (lines.length >= 3) { tickerLines = lines; ti = 0; }
+            if (lines.length >= 1) { tickerLines = lines; ti = 0; }
           }).catch(function () { /* keep current lines */ });
         }
         refreshTicker();
@@ -976,7 +978,7 @@
           { name: "Enhanced", text: "Stremio Enhanced plugin",             btn: "Get the plugin", href: "https://github.com/introhaterapp/IntroHater/releases/tag/introhater-enhanced-v1.0.0" },
           { name: "Kodi",     text: "Kodi add-on (.zip)",                  btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/kodi-addon-v1.0.0/plugin.video.introhater-1.0.0.zip" },
           { name: "Emby",     text: "introhater.com/emby-repo.json",       btn: "Copy",     copy: "https://introhater.com/emby-repo.json" },
-          { name: "mpv",      text: "introhater.lua",                      btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/mpv-script-v1.0.0/introhater.lua" },
+          { name: "mpv",      text: "introhater.lua",                      btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/mpv-script-v1.0.1/introhater.lua" },
         ];
         var pillsWrap = $("pills"), installLink = $("installLink"), copyBtn = $("copyBtn");
         var current = platforms[0];
