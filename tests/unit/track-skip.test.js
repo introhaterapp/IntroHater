@@ -8,7 +8,8 @@ const request = require('supertest');
 // requires, so every call returned 401 and the endpoint could never work.
 
 jest.mock('../../src/middleware/debridAuth', () => ({
-    requireDebridAuth: (req, res, next) => next()
+    requireDebridAuth: (req, res, next) => next(),
+    sessionOrDebridAuth: (req, res, next) => next()
 }));
 
 jest.mock('../../src/services/skip-service', () => ({

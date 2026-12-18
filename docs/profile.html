@@ -27,7 +27,10 @@
             <button id="closeOverlayBtn" class="modal-close-btn" aria-label="Close login dialog">&times;</button>
             <div class="text-center mb-16">
                 <p class="text-3xl" style="font-weight: 700; margin: 0 0 8px;">My Profile</p>
-                <p class="page-hero-note">IntroHater has no accounts or passwords. Your profile is tied to your debrid key — the key for the service you watch with (Real-Debrid, TorBox, Premiumize or AllDebrid).</p>
+                <p class="page-hero-note">Two ways in. Sign in and your profile is your account — the same one your signed-in skips are credited to. Or use a debrid key, and your profile is tied to that key instead. The two profiles are separate for now.</p>
+                <a href="/login" class="btn btn-primary w-full justify-center mt-10">Sign in with Google or GitHub</a>
+                <p class="page-hero-note mt-10">Already signed in? Your account profile opens on its own — no key needed.</p>
+                <p class="page-hero-note" style="font-weight: 700;">Or use a debrid key:</p>
                 <p class="page-hero-note">• Your key is stored only in this browser.</p>
                 <p class="page-hero-note">• Use the same key on another device and you'll see this same profile.</p>
                 <p class="page-hero-note">• If you change your key or switch services, you'll start a new, empty profile.</p>
@@ -315,11 +318,28 @@
                 }
             }
 
-            // Auth Flow
-            if (debridKey) {
-                document.getElementById('login-overlay').style.display = 'none';
-                loadProfile();
-            }
+            // Auth Flow — a signed-in session wins: the account profile
+            // opens on its own, no key involved. The debrid key stays as
+            // the second route, exactly as before.
+            let sessionMode = false;
+            let sessionUser = null;
+            (async () => {
+                try {
+                    const res = await fetch('/api/auth/session');
+                    const data = await res.json();
+                    if (data && data.authenticated) {
+                        sessionMode = true;
+                        sessionUser = data.user || null;
+                        document.getElementById('login-overlay').style.display = 'none';
+                        loadProfile();
+                        return;
+                    }
+                } catch { /* probe failed; fall through to the key route */ }
+                if (debridKey) {
+                    document.getElementById('login-overlay').style.display = 'none';
+                    loadProfile();
+                }
+            })();
 
             // Provider Change Helper
             document.getElementById('authProvider').onchange = function () {
@@ -408,7 +428,7 @@
                     const res = await fetch('/api/stats/personal', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
+                        body: JSON.stringify(sessionMode ? {} : {
                             provider,
                             debridKey,
                             rdKey: debridKey // Compat
@@ -423,7 +443,9 @@
                     document.getElementById('avatar').textContent = initials;
 
                     // Profile info
-                    document.getElementById('userName').textContent = `Contributor ${(data.userId || '').substring(0, 8)}`;
+                    document.getElementById('userName').textContent = (sessionMode && sessionUser && (sessionUser.name || sessionUser.email))
+                        ? sessionUser.name || sessionUser.email
+                        : `Contributor ${(data.userId || '').substring(0, 8)}`;
                     document.getElementById('userRank').textContent = data.rank ? `#${data.rank}` : '#-';
                     if (data.firstSeen) {
                         document.getElementById('joinDate').textContent = new Date(data.firstSeen).toLocaleDateString();

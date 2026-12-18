@@ -7,21 +7,8 @@ const axios = require('axios');
 
 const skipService = require('../services/skip-service');
 const userService = require('../services/user-service');
-const { requireDebridAuth: requireRdAuth, verifyDebridKey, DEBRID_PROVIDERS } = require('../middleware/debridAuth');
+const { requireDebridAuth: requireRdAuth, verifyDebridKey, DEBRID_PROVIDERS, sessionOrDebridAuth } = require('../middleware/debridAuth');
 const { generateUserToken, verifyUserToken } = require('../utils/auth');
-
-// Proposal 1 (approved 2026-12-17): a signed-in session is an alternate
-// contributor identity on /submit. The userId is the OIDC subject — the
-// same identity the API console uses — so a contributor's segments, stats
-// and API keys all live under one account. Without a session, the debrid
-// path runs exactly as before.
-const sessionOrDebridAuth = (req, res, next) => {
-    if (req.oidc && typeof req.oidc.isAuthenticated === 'function' && req.oidc.isAuthenticated()) {
-        req.userId = req.oidc.user.sub;
-        return next();
-    }
-    return requireRdAuth(req, res, next);
-};
 
 // Session probe for the contribute page: lets it offer the sign-in route
 // and submit under the account identity when a session exists.

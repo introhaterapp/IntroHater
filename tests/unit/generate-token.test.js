@@ -11,6 +11,7 @@ const request = require('supertest');
 
 jest.mock('../../src/middleware/debridAuth', () => ({
     requireDebridAuth: (req, res, next) => next(),
+    sessionOrDebridAuth: (req, res, next) => next(),
     verifyDebridKey: jest.fn(async () => false),
     DEBRID_PROVIDERS: {
         realdebrid: { name: 'Real-Debrid' },

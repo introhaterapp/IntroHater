@@ -12,6 +12,10 @@ jest.mock('../../src/middleware/debridAuth', () => ({
     requireDebridAuth: (req, res, next) => {
         req.userId = 'test-user-id-123456';
         next();
+    },
+    sessionOrDebridAuth: (req, res, next) => {
+        req.userId = 'test-user-id-123456';
+        next();
     }
 }));
 

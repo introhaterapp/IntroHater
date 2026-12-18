@@ -7,7 +7,7 @@ const skipService = require('../services/skip-service');
 const catalogService = require('../services/catalog');
 const userService = require('../services/user-service');
 const cacheService = require('../services/cache-service');
-const { requireDebridAuth: requireRdAuth } = require('../middleware/debridAuth');
+const { requireDebridAuth: requireRdAuth, sessionOrDebridAuth } = require('../middleware/debridAuth');
 const { STATS, ANIME_SKIP } = require('../config/constants');
 
 
@@ -251,7 +251,7 @@ router.get('/stats', (req, res) => {
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.post('/stats/personal', requireRdAuth, async (req, res) => {
+router.post('/stats/personal', sessionOrDebridAuth, async (req, res) => {
     try {
         const userId = req.userId;
         const stats = await userService.getUserStats(userId);

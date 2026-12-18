@@ -305,6 +305,19 @@ async function optionalDebridAuth(req, res, next) {
 
 const optionalRdAuth = optionalDebridAuth;
 
+// A signed-in OIDC session is an alternate identity wherever a debrid
+// key is accepted (Proposal 1): the userId is the session subject, the
+// same identity the API console uses, so a contributor's segments,
+// stats and API keys live under one account. Without a session, the
+// debrid path runs exactly as before.
+function sessionOrDebridAuth(req, res, next) {
+    if (req.oidc && typeof req.oidc.isAuthenticated === 'function' && req.oidc.isAuthenticated()) {
+        req.userId = req.oidc.user.sub;
+        return next();
+    }
+    return requireDebridAuth(req, res, next);
+}
+
 module.exports = {
 
     DEBRID_PROVIDERS,
@@ -325,5 +338,6 @@ module.exports = {
     requireDebridAuth,
     requireRdAuth,
     optionalDebridAuth,
-    optionalRdAuth
+    optionalRdAuth,
+    sessionOrDebridAuth
 };

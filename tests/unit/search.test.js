@@ -8,7 +8,8 @@ jest.mock('axios');
 jest.mock('../../src/middleware/debridAuth', () => ({
     verifyDebridKey: jest.fn(),
     getProvider: jest.fn(() => ({ name: 'Real-Debrid' })),
-    requireDebridAuth: (req, res, next) => next()
+    requireDebridAuth: (req, res, next) => next(),
+    sessionOrDebridAuth: (req, res, next) => next()
 }));
 jest.mock('../../src/services/skip-service', () => ({}));
 jest.mock('../../src/services/scraper-health', () => ({ getStatus: jest.fn(() => ({})) }));
