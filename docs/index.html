@@ -49,6 +49,17 @@
       }
       .screen > * { flex: none; }
 
+      /* Short viewports (landscape phones, small windows): the fixed
+         one-screen layout cannot fit the headline plus the demo plus
+         the install bar, and with height locked at 100dvh the overflow
+         was simply cut off - headline squeezed to zero, install bar
+         unreachable. Below this height the screen becomes a normal
+         scrolling page and the headline gets a guaranteed floor. */
+      @media (max-height: 560px) {
+        .screen { height: auto; min-height: 100dvh; }
+        .mega { min-height: 132px; }
+      }
+
       /* ---------- top row ---------- */
       .topbar {
         display: flex;
