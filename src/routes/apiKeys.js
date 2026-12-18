@@ -12,17 +12,19 @@ const requireAuth = (req, res, next) => {
 
 
 const requireAdmin = (req, res, next) => {
+    // filter(Boolean) matters: ''.split(',') yields [''], which would let an
+    // empty-string email or id match when the env vars are unset.
+    const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').map(email => email.trim().toLowerCase()).filter(Boolean);
+    const adminGithubIds = (process.env.ADMIN_GITHUB_IDS || '').split(',').map(id => id.trim()).filter(Boolean);
+    const user = req.oidc && req.oidc.user;
+    const githubId = user && user.sub ? user.sub.split('|')[1] : undefined;
+    // The email path requires a verified email; an unverified profile email
+    // is attacker-controlled at some providers.
+    const emailOk = !!(user && user.email && user.email_verified === true &&
+        adminEmails.includes(String(user.email).toLowerCase()));
+    const githubOk = !!(githubId && adminGithubIds.includes(githubId));
 
-    const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').map(email => email.trim());
-
-
-    const adminGithubIds = (process.env.ADMIN_GITHUB_IDS || '').split(',').map(id => id.trim());
-    const githubId = req.oidc?.user?.sub?.split('|')[1];
-
-
-    if (!req.oidc || !req.oidc.isAuthenticated() ||
-        !req.oidc.user ||
-        !(adminEmails.includes(req.oidc.user.email) || adminGithubIds.includes(githubId))) {
+    if (!req.oidc || !req.oidc.isAuthenticated() || !user || !(emailOk || githubOk)) {
         return res.status(403).json({ error: 'Admin access required' });
     }
     next();

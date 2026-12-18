@@ -1,6 +1,7 @@
 
 
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const axios = require('axios');
 
@@ -253,27 +254,55 @@ router.post('/submit', submitLimiter, requireRdAuth, async (req, res) => {
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/generate-token', submitLimiter, async (req, res) => {
-    const { userId, rdKey } = req.body;
+    const { userId, rdKey } = req.body || {};
     const apiKey = req.headers['x-api-key'];
+    const serverKey = process.env.API_KEY;
 
-    if (apiKey !== process.env.API_KEY && !rdKey) {
-        return res.status(401).json({ error: "Unauthorized" });
+    // Fail closed. Two credential paths, and the token's userId is derived
+    // from whichever credential validated - never taken on trust from the
+    // request body alone. (The previous check compared the header against
+    // process.env.API_KEY even when API_KEY was unset, so undefined !==
+    // undefined was false and unauthenticated requests minted tokens for
+    // arbitrary userIds.)
+    let authorizedUserId = null;
+
+    if (serverKey && typeof apiKey === 'string' && apiKey.length > 0) {
+        const a = Buffer.from(apiKey);
+        const b = Buffer.from(serverKey);
+        if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+            // The holder of the server key vouches for the body userId.
+            if (typeof userId !== 'string' || !userId) {
+                return res.status(400).json({ error: "userId is required" });
+            }
+            authorizedUserId = userId;
+        }
     }
 
-    if (rdKey) {
+    if (!authorizedUserId && rdKey) {
         try {
-            await axios.get('https://api.real-debrid.com/rest/1.0/user', {
+            const rdRes = await axios.get('https://api.real-debrid.com/rest/1.0/user', {
                 headers: { 'Authorization': `Bearer ${rdKey}` },
                 timeout: 5000
             });
+            const rdUser = rdRes && rdRes.data && (rdRes.data.username || rdRes.data.id);
+            if (!rdUser) {
+                return res.status(401).json({ error: "Invalid RD Key" });
+            }
+            // Bind the token to the Real-Debrid account itself, so a valid
+            // key can only mint tokens for its own account identity.
+            authorizedUserId = `rd:${rdUser}`;
         } catch {
             return res.status(401).json({ error: "Invalid RD Key" });
         }
     }
 
-    const tokenData = generateUserToken(userId);
-    await userService.storeUserToken(userId, tokenData.token, tokenData.timestamp, tokenData.nonce);
-    res.json(tokenData);
+    if (!authorizedUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const tokenData = generateUserToken(authorizedUserId);
+    await userService.storeUserToken(authorizedUserId, tokenData.token, tokenData.timestamp, tokenData.nonce);
+    res.json({ ...tokenData, userId: authorizedUserId });
 });
 
 
