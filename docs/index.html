@@ -422,7 +422,7 @@
         margin-top: -13px;
         background: var(--navy);
         border-radius: 50%;
-        transition: left 0.85s cubic-bezier(0.34, 1.3, 0.64, 1);
+        transition: left 0.85s cubic-bezier(0.34, 1.3, 0.64, 1), top 0.85s cubic-bezier(0.34, 1.3, 0.64, 1);
       }
       .pill-blob {
         position: absolute;
@@ -433,7 +433,7 @@
         border-radius: 999px;
         z-index: 0;
         pointer-events: none;
-        transition: left 0.55s cubic-bezier(0.34, 1.35, 0.64, 1), width 0.55s cubic-bezier(0.34, 1.35, 0.64, 1);
+        transition: left 0.55s cubic-bezier(0.34, 1.35, 0.64, 1), width 0.55s cubic-bezier(0.34, 1.35, 0.64, 1), top 0.55s cubic-bezier(0.34, 1.35, 0.64, 1), height 0.55s cubic-bezier(0.34, 1.35, 0.64, 1);
       }
       .burst-dot {
         position: absolute;
@@ -618,13 +618,21 @@
       .faq-foot a:hover { text-decoration: underline; }
 
       @media (max-width: 560px) {
+        /* Seven platforms cannot share one phone-width row: at flex 1 1 0
+           each pill got ~48px and the labels truncated ("Brow...",
+           "Enha..."). Wrap into rows of four and three with full labels;
+           the container radius drops from a full pill to a card corner
+           so two rows do not look like a blob. moveBlob() positions the
+           goo blob by the pressed pill's own row. */
+        .pills { flex-wrap: wrap; border-radius: 24px; gap: 5px; }
         .pill {
-          font-size: 11px;
-          letter-spacing: -0.01em;
-          padding: 0 2px;
+          flex: 1 1 22%;
+          font-size: 12.5px;
+          letter-spacing: 0;
+          padding: 0 4px;
+          min-height: 40px;
           border-width: 2px;
         }
-        .pills { gap: 5px; }
         .stat-label { font-size: 8.5px; letter-spacing: 0.09em; }
         .stat + .stat { padding-left: 7px; }
         .demo-title .ep { display: none; }
@@ -657,6 +665,11 @@
       @media (max-height: 560px) {
         .screen { height: auto; min-height: 100dvh; }
         .mega { min-height: 132px; }
+        /* body{overflow:hidden} is the one-screen lock; it also kills
+           touch scrolling, so in scroll mode the page must hand the
+           overflow back or landscape phones cannot reach the picker. */
+        html, body { height: auto; }
+        body { overflow: visible; }
       }
     </style>
   </head>
@@ -1055,6 +1068,12 @@
         function moveBlob(btn, instant) {
           if (!btn) return;
           var cx = btn.offsetLeft + btn.offsetWidth / 2 - 13;
+          /* top/height follow the pill's own row so the blob still lands
+             on the pressed pill when the bar wraps to two rows (narrow
+             screens); in one row these equal the CSS defaults. */
+          pillBlob.style.top = btn.offsetTop + "px";
+          pillBlob.style.height = btn.offsetHeight + "px";
+          pillTrail.style.top = (btn.offsetTop + btn.offsetHeight / 2) + "px";
           if (instant) {
             pillBlob.style.transition = "none";
             pillTrail.style.transition = "none";
