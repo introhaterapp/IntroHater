@@ -1058,3 +1058,64 @@ main {
 .step-block {
     margin-top: 26px;
 }
+
+/* Catalog controls: the DataTables length/filter used floats and
+   stacked tight against the table. One flex row instead — length on
+   the left, search on the right, table and footer rows full width,
+   even air between all of it. */
+.dataTables_wrapper {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px 16px;
+}
+.dataTables_wrapper .dataTables_length,
+.dataTables_wrapper .dataTables_filter {
+    float: none;
+    margin: 0;
+}
+.dataTables_wrapper .dataTables_filter {
+    margin-left: auto;
+}
+.dataTables_filter label,
+.dataTables_length label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.dataTables_filter input {
+    min-height: 38px;
+    margin-left: 0;
+}
+.dataTables_length select {
+    min-height: 38px;
+    margin-left: 0;
+}
+.dataTables_wrapper table.dataTable {
+    flex: 0 0 100%;
+    margin: 0 !important;
+}
+.dataTables_wrapper .dataTables_info {
+    margin: 0;
+    padding: 0;
+}
+.dataTables_wrapper .dataTables_paginate {
+    margin: 0 0 0 auto;
+    padding: 0;
+}
+@media (max-width: 640px) {
+    .dataTables_wrapper .dataTables_filter {
+        flex: 1 1 100%;
+        margin-left: 0;
+    }
+    .dataTables_filter label {
+        display: flex;
+    }
+    .dataTables_filter input {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .dataTables_wrapper .dataTables_paginate {
+        margin-left: 0;
+    }
+}
