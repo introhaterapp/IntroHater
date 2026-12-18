@@ -100,6 +100,7 @@
       .mega {
         flex: 1 1 auto;
         min-height: 0;
+        overflow: hidden;
         display: flex;
         flex-direction: column;
         justify-content: center;
@@ -788,9 +789,26 @@
           lines.forEach(function (line, i) {
             line.style.fontSize = sizes[i] * scale + "px";
           });
+          for (var pass = 0; pass < 3; pass++) {
+            var overH = mega.scrollHeight - mega.clientHeight;
+            var overW = 0;
+            lines.forEach(function (line) {
+              overW = Math.max(overW, line.scrollWidth - mega.clientWidth);
+            });
+            if (overH <= 0 && overW <= 0) break;
+            var f = 1;
+            if (overH > 0) f = Math.min(f, mega.clientHeight / mega.scrollHeight);
+            if (overW > 0) f = Math.min(f, mega.clientWidth / (mega.clientWidth + overW));
+            if (!(f < 1)) break;
+            lines.forEach(function (line) {
+              line.style.fontSize = (parseFloat(line.style.fontSize) * f) + "px";
+            });
+          }
         }
         fitMega();
         window.addEventListener("resize", fitMega);
+        window.addEventListener("orientationchange", function () { setTimeout(fitMega, 60); });
+        if (window.visualViewport) window.visualViewport.addEventListener("resize", fitMega);
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitMega);
 
         /* ---------- live counters (real numbers, refreshed) ---------- */
