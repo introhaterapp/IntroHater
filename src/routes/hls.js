@@ -11,6 +11,13 @@ const { getByteOffset, getStreamDetails, getRefinedOffsets, getChapters, generat
 const { getInterstitialAssetSegment, buildInterstitialAssetPlaylist } = require('../services/interstitial-asset');
 const { isSafeUrl, resolveAndCheck, fetchFollowingSafeRedirects } = require('../utils/ssrf');
 const skipService = require('../services/skip-service');
+const { SERVER } = require('../config/constants');
+
+// Self-referential URLs use the configured public base when set, so a
+// spoofed or internal Host header cannot leak into served playlists.
+function publicBase(req) {
+    return SERVER.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+}
 const userService = require('../services/user-service');
 const cacheService = require('../services/cache-service');
 const debridResolver = require('../services/debrid-resolver');
@@ -56,7 +63,7 @@ router.get('/sub/status/:videoId.vtt', async (req, res) => {
         segments.forEach(seg => {
             const start = toVTTTime(seg.start);
             const end = toVTTTime(seg.end);
-            const label = seg.category || 'Intro';
+            const label = String(seg.category || 'Intro').replace(/[\r\n]+/g, ' ').replace(/-->/g, '->');
             vtt += `${start} --> ${end}\n[${label}] ⏭️ Skipping...\n\n`;
         });
     }
@@ -117,7 +124,7 @@ router.get('/play', async (req, res) => {
 // playlist + segment an EXT-X-DATERANGE interstitial points at. Static
 // content; harmless whether or not any player ever requests it.
 router.get('/hls/interstitial/asset.m3u8', (req, res) => {
-    const segmentUrl = `${req.protocol}://${req.get('host')}/hls/interstitial/segment.ts`;
+    const segmentUrl = `${publicBase(req)}/hls/interstitial/segment.ts`;
     res.set('Content-Type', 'application/vnd.apple.mpegurl');
     res.set('Access-Control-Allow-Origin', '*');
     res.send(buildInterstitialAssetPlaylist(segmentUrl));
@@ -358,7 +365,7 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
         // Without the flag, or without a skip range, this branch is a
         // no-op and the splice path below runs exactly as before.
         if (wantInterstitials && introEnd > introStart && resolvedContainer !== 'mkv') {
-            const assetUrl = `${req.protocol}://${req.get('host')}/hls/interstitial/asset.m3u8`;
+            const assetUrl = `${publicBase(req)}/hls/interstitial/asset.m3u8`;
             const variant = generateInterstitialManifest(streamUrl, duration, totalLength, [{ start: introStart, end: introEnd }], assetUrl);
             console.log(`${logPrefix} 🧪 Interstitials variant served (skip ${introStart}s-${introEnd}s)`);
             res.set('Content-Type', 'application/vnd.apple.mpegurl');
@@ -514,9 +521,7 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
 router.get('/vote/:action/:videoId', (req, res) => {
     const { action, videoId } = req.params;
     const { stream, start, end, user } = req.query;
-    const protocol = req.protocol;
-    const host = req.get('host');
-    const baseUrl = `${protocol}://${host}`;
+    const baseUrl = publicBase(req);
 
     const userId = user || 'anonymous';
     console.log(`[Vote] 🗳️ User ${userId.substr(0, 6)} voted ${action.toUpperCase()} on ${videoId}`);

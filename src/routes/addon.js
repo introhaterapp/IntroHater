@@ -11,7 +11,7 @@ const {
 } = require('../middleware/debridAuth');
 const { detectClient, isProxyStreamUrl, buildHlsManifestUrl } = require('../utils/client-detection');
 
-const { MANIFEST } = require('../config/constants');
+const { MANIFEST, SERVER } = require('../config/constants');
 
 const manifest = {
     id: MANIFEST.ID,
@@ -161,7 +161,7 @@ async function handleStreamRequest(type, id, config, baseUrl, userAgent = '', or
     }
 
     console.log(`[Stream ${requestId}] 📥 Request: ${type} ${id} (Client: ${clientInfo.client})`);
-    console.log(`[Stream ${requestId}] 🔑 Primary: ${providerName} Key: ${debridKey.substring(0, 8)}...${providerCount > 1 ? ` (+${providerCount - 1} secondary)` : ''}`);
+    console.log(`[Stream ${requestId}] 🔑 Primary: ${providerName}${providerCount > 1 ? ` (+${providerCount - 1} secondary)` : ''}`);
     if (externalScraper) console.log(`[Stream ${requestId}] 🌐 Using custom scraper: ${externalScraper.substring(0, 30)}...`);
     if (proxyUrl) console.log(`[Stream ${requestId}] 🛡️ Using proxy: ${proxyUrl}`);
 
@@ -288,9 +288,7 @@ router.get(['/:config/stream/:type/:id.json', '/stream/:type/:id.json'], async (
     }
 
     const cleanId = id.replace('.json', '');
-    const protocol = req.protocol;
-    const host = req.get('host');
-    const baseUrl = `${protocol}://${host}`;
+    const baseUrl = SERVER.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
     const userAgent = req.get('User-Agent') || '';
     const origin = req.get('Origin') || req.get('Referer') || '';
 

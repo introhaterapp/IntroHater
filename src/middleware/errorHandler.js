@@ -32,7 +32,7 @@ const errorHandler = (err, req, res, _next) => {
     
     res.status(statusCode).json({
         success: false,
-        error: err.message || 'Internal Server Error',
+        error: (isOperational || statusCode < 500) ? (err.message || 'Internal Server Error') : 'Internal Server Error',
         ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
     });
 };

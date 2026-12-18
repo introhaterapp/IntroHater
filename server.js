@@ -279,7 +279,11 @@ app.use('/api/keys', keysLimiter, apiKeyRoutes);
 
 // Auth diagnostics
 app.get('/api/auth/status', (req, res) => {
-    res.json(oidcStatus);
+    res.json({
+        configured: oidcStatus.configured,
+        discovery: { status: oidcStatus.discovery.status },
+        config: oidcStatus.config
+    });
 });
 
 app.use('/api', apiRoutes);
