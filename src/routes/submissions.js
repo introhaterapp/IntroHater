@@ -7,8 +7,30 @@ const axios = require('axios');
 
 const skipService = require('../services/skip-service');
 const userService = require('../services/user-service');
-const { requireDebridAuth: requireRdAuth } = require('../middleware/debridAuth');
+const { requireDebridAuth: requireRdAuth, verifyDebridKey, DEBRID_PROVIDERS } = require('../middleware/debridAuth');
 const { generateUserToken, verifyUserToken } = require('../utils/auth');
+
+// Proposal 1 (approved 2026-12-17): a signed-in session is an alternate
+// contributor identity on /submit. The userId is the OIDC subject — the
+// same identity the API console uses — so a contributor's segments, stats
+// and API keys all live under one account. Without a session, the debrid
+// path runs exactly as before.
+const sessionOrDebridAuth = (req, res, next) => {
+    if (req.oidc && typeof req.oidc.isAuthenticated === 'function' && req.oidc.isAuthenticated()) {
+        req.userId = req.oidc.user.sub;
+        return next();
+    }
+    return requireRdAuth(req, res, next);
+};
+
+// Session probe for the contribute page: lets it offer the sign-in route
+// and submit under the account identity when a session exists.
+router.get('/auth/session', (req, res) => {
+    const authed = req.oidc && typeof req.oidc.isAuthenticated === 'function' && req.oidc.isAuthenticated();
+    if (!authed) return res.json({ authenticated: false });
+    const u = req.oidc.user || {};
+    res.json({ authenticated: true, user: { sub: u.sub, name: u.name || null, email: u.email || null } });
+});
 
 const rateLimit = require('express-rate-limit');
 const { SECURITY } = require('../config/constants');
@@ -172,7 +194,7 @@ router.post('/report', reportLimiter, requireRdAuth, async (req, res) => {
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.post('/submit', submitLimiter, requireRdAuth, async (req, res) => {
+router.post('/submit', submitLimiter, sessionOrDebridAuth, async (req, res) => {
     const { imdbID, season, episode, start, end, label, applyToSeries } = req.body;
     if (!imdbID || start === undefined || end === undefined) {
         return res.status(400).json({ success: false, error: "Something's missing — we need the show, a start time, and an end time." });
@@ -254,7 +276,7 @@ router.post('/submit', submitLimiter, requireRdAuth, async (req, res) => {
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/generate-token', submitLimiter, async (req, res) => {
-    const { userId, rdKey } = req.body || {};
+    const { userId, rdKey, provider, key } = req.body || {};
     const apiKey = req.headers['x-api-key'];
     const serverKey = process.env.API_KEY;
 
@@ -278,21 +300,41 @@ router.post('/generate-token', submitLimiter, async (req, res) => {
         }
     }
 
-    if (!authorizedUserId && rdKey) {
-        try {
-            const rdRes = await axios.get('https://api.real-debrid.com/rest/1.0/user', {
-                headers: { 'Authorization': `Bearer ${rdKey}` },
-                timeout: 5000
-            });
-            const rdUser = rdRes && rdRes.data && (rdRes.data.username || rdRes.data.id);
-            if (!rdUser) {
+    // Debrid path: any of the four providers /api/submit accepts (this
+    // endpoint used to take Real-Debrid only — a leftover, not a policy).
+    // Body accepts { provider, key }, with { rdKey } kept as shorthand for
+    // a Real-Debrid key. RD binds to the account username as before; the
+    // other providers bind to the keyed hash, the same derivation the
+    // debrid middleware uses for contributor identity.
+    const debridKey = key || rdKey;
+    const debridProvider = (typeof provider === 'string' && provider ? provider : 'realdebrid').toLowerCase();
+    if (!authorizedUserId && debridKey) {
+        if (!DEBRID_PROVIDERS[debridProvider]) {
+            return res.status(400).json({ error: "Unknown debrid provider" });
+        }
+        if (debridProvider === 'realdebrid') {
+            try {
+                const rdRes = await axios.get('https://api.real-debrid.com/rest/1.0/user', {
+                    headers: { 'Authorization': `Bearer ${debridKey}` },
+                    timeout: 5000
+                });
+                const rdUser = rdRes && rdRes.data && (rdRes.data.username || rdRes.data.id);
+                if (!rdUser) {
+                    return res.status(401).json({ error: "Invalid RD Key" });
+                }
+                // Bind the token to the Real-Debrid account itself, so a valid
+                // key can only mint tokens for its own account identity.
+                authorizedUserId = `rd:${rdUser}`;
+            } catch {
                 return res.status(401).json({ error: "Invalid RD Key" });
             }
-            // Bind the token to the Real-Debrid account itself, so a valid
-            // key can only mint tokens for its own account identity.
-            authorizedUserId = `rd:${rdUser}`;
-        } catch {
-            return res.status(401).json({ error: "Invalid RD Key" });
+        } else {
+            const valid = await verifyDebridKey(debridProvider, debridKey).catch(() => false);
+            if (!valid) {
+                return res.status(401).json({ error: "Invalid debrid key" });
+            }
+            const prefix = { torbox: 'tb', premiumize: 'pm', alldebrid: 'ad' }[debridProvider];
+            authorizedUserId = `${prefix}:${crypto.createHash('sha256').update(String(debridKey)).digest('hex').substring(0, 32)}`;
         }
     }
 

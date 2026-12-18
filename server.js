@@ -39,6 +39,7 @@ const wsTicker = require('./src/services/ws-ticker');
 const apiRoutes = require('./src/routes/api');
 const v1Routes = require('./src/routes/v1');
 const apiKeyRoutes = require('./src/routes/apiKeys');
+const installTokenRoutes = require('./src/routes/installTokens');
 const hlsRoutes = require('./src/routes/hls');
 const addonRoutes = require('./src/routes/addon');
 const swaggerUi = require('swagger-ui-express');
@@ -285,6 +286,8 @@ app.get('/api/auth/status', (req, res) => {
         config: oidcStatus.config
     });
 });
+
+app.use('/api', installTokenRoutes);
 
 app.use('/api', apiRoutes);
 

@@ -62,12 +62,23 @@
                 <div id="login-banner" class="login-banner d-none">
                     <span class="login-banner-icon">🔑</span>
                     <div class="flex-1">
-                        <div class="login-banner-title">You need a debrid account to add skips</div>
-                        <div class="login-banner-text">Contributing uses the same debrid service you watch with
-                            (Real-Debrid, TorBox, Premiumize or AllDebrid). Paste your key for that service on the
-                            Install page — we use it to know the skips came from you. We never see your password.</div>
+                        <div class="login-banner-title">Two ways to add skips</div>
+                        <div class="login-banner-text">Sign in with Google or GitHub and your skips are
+                            credited to your account — no debrid account needed. Or use the debrid service
+                            you watch with (Real-Debrid, TorBox, Premiumize or AllDebrid): paste your key
+                            for that service on the Install page. We never see your password.</div>
                     </div>
-                    <a href="configure.html" class="btn btn-primary nowrap">Go to the Install page</a>
+                    <a href="/login" class="btn btn-primary nowrap">Sign in</a>
+                    <a href="configure.html" class="btn btn-secondary nowrap">Use a debrid key</a>
+                </div>
+                <div id="signedin-banner" class="login-banner d-none">
+                    <span class="login-banner-icon">✓</span>
+                    <div class="flex-1">
+                        <div class="login-banner-title">Signed in<span id="signedin-name"></span></div>
+                        <div class="login-banner-text">Your skips are credited to your account. The two
+                            identities are separate for now: skips sent with a debrid key live under that
+                            key's identity, not this one.</div>
+                    </div>
                 </div>
                 <div id="search-section">
                     <div class="glass-panel dashboard-panel">
@@ -160,16 +171,31 @@
         document.addEventListener('DOMContentLoaded', () => {
             const { provider, debridKey } = getDebridConfig();
             let currentItem = null;
+            let signedIn = false;
             // --- Event Listeners (Fix for CSP) ---
             document.getElementById('closeSubmitX')?.addEventListener('click', closeSubmit);
             document.getElementById('closeSubmitBtn')?.addEventListener('click', closeSubmit);
-            // Show login banner if not logged in
-            if (!debridKey) {
-                const banner = document.getElementById('login-banner');
-                if (banner) {
-                    banner.classList.remove('d-none');
+            // A signed-in session is a contributor identity on its own
+            // (Proposal 1): no debrid key needed. Otherwise the banner
+            // offers both routes when no key is saved either.
+            (async () => {
+                try {
+                    const res = await fetch('/api/auth/session');
+                    const data = await res.json();
+                    if (data && data.authenticated) {
+                        signedIn = true;
+                        const nameEl = document.getElementById('signedin-name');
+                        if (nameEl && data.user && (data.user.name || data.user.email)) {
+                            nameEl.textContent = ` as ${data.user.name || data.user.email}`;
+                        }
+                        document.getElementById('signedin-banner')?.classList.remove('d-none');
+                        return;
+                    }
+                } catch { /* session probe failed; fall back to the key check */ }
+                if (!debridKey) {
+                    document.getElementById('login-banner')?.classList.remove('d-none');
                 }
-            }
+            })();
             // --- Search/Submit Logic ---
             let searchTimeout = null;
             document.getElementById('searchInput').addEventListener('input', () => {
@@ -241,11 +267,11 @@
                 finally { btn.textContent = 'Search'; }
             }
             function openSubmit(item) {
-                if (!debridKey) {
+                if (!debridKey && !signedIn) {
                     if (typeof Toast !== 'undefined') {
-                        Toast.warning("You need to add your debrid key first — it's on the Install page (the same key you use to watch). Search still works without it.");
+                        Toast.warning("Sign in, or add your debrid key on the Install page (the same key you use to watch). Search still works without either.");
                     } else {
-                        alert("You need to add your debrid key first — it's on the Install page (the same key you use to watch). Search still works without it.");
+                        alert("Sign in, or add your debrid key on the Install page (the same key you use to watch). Search still works without either.");
                     }
                     return;
                 }

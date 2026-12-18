@@ -10,6 +10,7 @@ const {
     getProvider
 } = require('../middleware/debridAuth');
 const { detectClient, isProxyStreamUrl, buildHlsManifestUrl } = require('../utils/client-detection');
+const installTokens = require('../services/install-tokens');
 
 const { MANIFEST, SERVER } = require('../config/constants');
 
@@ -259,7 +260,7 @@ async function handleStreamRequest(type, id, config, baseUrl, userAgent = '', or
     return { streams };
 };
 
-router.get(['/configure', '/:config/configure'], (req, res) => {
+router.get(['/configure', '/:config/configure', '/t/:token/configure'], (req, res) => {
     res.sendFile(path.join(__dirname, '../../docs', 'configure.html'));
 });
 
@@ -274,12 +275,45 @@ router.get(['/:config/manifest.json', '/manifest.json'], (req, res) => {
     res.json(manifestClone);
 });
 
+// Opaque install tokens (Proposal 2): /t/<token>/ resolves the token to
+// its stored config, then runs the exact same handlers as the legacy
+// config-in-URL routes below. Legacy links keep working indefinitely.
+async function resolveTokenConfig(token) {
+    try {
+        return await installTokens.resolveToken(token);
+    } catch {
+        return null;
+    }
+}
+
+router.get('/t/:token/manifest.json', async (req, res) => {
+    const configStr = await resolveTokenConfig(req.params.token);
+    if (!configStr) {
+        return res.status(404).json({ error: 'Install link not found or revoked' });
+    }
+    const manifestClone = { ...manifest };
+    manifestClone.description += " (Configured)";
+    res.json(manifestClone);
+});
+
+router.get('/t/:token/stream/:type/:id.json', async (req, res) => {
+    const configStr = await resolveTokenConfig(req.params.token);
+    if (!configStr) {
+        return res.json({ streams: [] });
+    }
+    return streamRouteHandler(req, res, configStr);
+});
+
 router.get(['/:config/stream/:type/:id.json', '/stream/:type/:id.json'], async (req, res) => {
+    return streamRouteHandler(req, res, req.params.config);
+});
+
+async function streamRouteHandler(req, res, config) {
     res.header('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.header('Pragma', 'no-cache');
     res.header('Expires', '0');
 
-    const { config, type, id } = req.params;
+    const { type, id } = req.params;
 
     const fullConfig = config || process.env.RPDB_KEY;
 
@@ -305,7 +339,7 @@ router.get(['/:config/stream/:type/:id.json', '/stream/:type/:id.json'], async (
     res.setHeader('Expires', '0');
 
     res.json(result);
-});
+}
 
 module.exports = router;
 // Exported for unit tests; not used by the router itself.

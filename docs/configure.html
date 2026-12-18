@@ -232,6 +232,7 @@
                                     Install on Stremio
                                 </a>
                             </div>
+                            <p class="hint-line" id="linkNote"></p>
                             <p class="hint-line mt-16">
                                 <strong>The button didn't open Stremio?</strong> Copy the link above and
                                 paste it into Stremio's search bar instead — that works on TV and web too.
@@ -240,6 +241,22 @@
                                 Already installed before? Install again with this new link — old links
                                 can carry an out-of-date stream setup.
                             </p>
+                        </div>
+                        <div id="token-manager" class="d-none mt-16">
+                            <div class="form-group">
+                                <label class="form-label">Your protected install links</label>
+                                <p class="hint-line">
+                                    Links made on this browser. Revoking one stops it working within a
+                                    few minutes — then make a fresh link here and install again.
+                                </p>
+                                <div id="token-manager-list"></div>
+                                <div id="legacy-nudge" class="d-none mt-16">
+                                    <p class="hint-line">
+                                        Your saved setup still uses an older link that contains your debrid key.
+                                    </p>
+                                    <button type="button" id="upgradeLinkBtn" class="btn btn-secondary">Switch to a protected link</button>
+                                </div>
+                            </div>
                         </div>
                         <img class="step-shot" src="InstallIntroHAterTOStremio.png" alt="Installing IntroHater to Stremio">
                         <p class="step-done">✓ Done when: IntroHater shows in Stremio under Add-ons.</p>
@@ -449,7 +466,7 @@
                     el.innerHTML = html;
                     el.classList.remove('d-none');
                 }
-                function buildInstallUrl(provider, key, scraper, proxyUrl, proxyPassword, secondaryProviders) {
+                function buildConfigValue(provider, key, scraper, proxyUrl, proxyPassword, secondaryProviders) {
                     let configValue = `${provider}:${key}`;
                     secondaryProviders.forEach(s => {
                         configValue += `+${s.provider}:${s.key}`;
@@ -468,8 +485,100 @@
                     if (proxyPassword) {
                         configValue += `:pp=${base64urlEncode(proxyPassword)}`;
                     }
+                    return configValue;
+                }
+                function buildInstallUrl(provider, key, scraper, proxyUrl, proxyPassword, secondaryProviders) {
+                    const configValue = buildConfigValue(provider, key, scraper, proxyUrl, proxyPassword, secondaryProviders);
                     return `stremio://${window.location.host}/${configValue}/manifest.json`;
                 }
+                // Protected (token) install links: the config is registered
+                // server-side and the link carries only an opaque token, so
+                // a leaked link can be revoked without touching the debrid
+                // account. Tokens made on this browser are listed below the
+                // form for revocation. If registration is unavailable the
+                // legacy key-bearing link is used, and says so.
+                const TOKEN_STORE_KEY = 'ihInstallTokens';
+                function loadStoredTokens() {
+                    try { return JSON.parse(localStorage.getItem(TOKEN_STORE_KEY)) || []; } catch { return []; }
+                }
+                function saveStoredToken(entry) {
+                    const list = loadStoredTokens();
+                    list.unshift(entry);
+                    localStorage.setItem(TOKEN_STORE_KEY, JSON.stringify(list.slice(0, 20)));
+                }
+                function removeStoredToken(token) {
+                    localStorage.setItem(TOKEN_STORE_KEY, JSON.stringify(loadStoredTokens().filter(t => t.token !== token)));
+                }
+                async function registerInstallToken(configValue) {
+                    const res = await fetch('/api/install-tokens', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ config: configValue })
+                    });
+                    if (!res.ok) throw new Error('token registration failed');
+                    return res.json();
+                }
+                function renderTokenManager() {
+                    const section = document.getElementById('token-manager');
+                    if (!section) return;
+                    const list = loadStoredTokens();
+                    const listEl = document.getElementById('token-manager-list');
+                    listEl.innerHTML = list.map(t => {
+                        const when = t.createdAt ? new Date(t.createdAt).toLocaleDateString() : '';
+                        const provs = (t.providers || []).join(' + ');
+                        return `<div class="validation-item"><span>🔗</span><span><strong>${esc(provs)}</strong> — made ${esc(when)}</span><button type="button" class="btn btn-secondary" data-revoke="${esc(t.token)}">Revoke</button></div>`;
+                    }).join('');
+                    listEl.querySelectorAll('[data-revoke]').forEach(btn => {
+                        btn.onclick = async () => {
+                            const token = btn.getAttribute('data-revoke');
+                            btn.disabled = true;
+                            try {
+                                await fetch('/api/install-tokens/revoke', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ token })
+                                });
+                            } catch { /* removing locally either way */ }
+                            removeStoredToken(token);
+                            renderTokenManager();
+                            if (typeof Toast !== 'undefined') {
+                                Toast.success('Link revoked. It stops working within a few minutes.');
+                            }
+                        };
+                    });
+                    const saved = getDebridConfig();
+                    const hasSavedConfig = !!(saved && saved.debridKey);
+                    document.getElementById('legacy-nudge').classList.toggle('d-none', !(hasSavedConfig && list.length === 0));
+                    section.classList.toggle('d-none', list.length === 0 && !hasSavedConfig);
+                }
+                document.getElementById('upgradeLinkBtn')?.addEventListener('click', async () => {
+                    const saved = getDebridConfig();
+                    if (!saved || !saved.debridKey) return;
+                    const btn = document.getElementById('upgradeLinkBtn');
+                    btn.disabled = true;
+                    try {
+                        const configValue = buildConfigValue(saved.provider || 'realdebrid', saved.debridKey, saved.externalScraper || '', saved.proxyUrl || '', saved.proxyPassword || '', saved.secondaryProviders || []);
+                        const reg = await registerInstallToken(configValue);
+                        saveStoredToken({ token: reg.token, providers: reg.providers, createdAt: reg.createdAt });
+                        const installUrl = `stremio://${window.location.host}/t/${reg.token}/manifest.json`;
+                        document.getElementById('installLink').value = installUrl;
+                        document.getElementById('installBtn').href = installUrl;
+                        const linkNote = document.getElementById('linkNote');
+                        if (linkNote) linkNote.textContent = 'This link is protected: it contains no debrid key, and you can revoke it below if it ever leaks.';
+                        document.getElementById('result-section').classList.remove('d-none');
+                        renderTokenManager();
+                        if (typeof Toast !== 'undefined') {
+                            Toast.success('Protected link ready in step 2. Install again with it to replace the old one.');
+                        }
+                    } catch {
+                        if (typeof Toast !== 'undefined') {
+                            Toast.error('Protected links are unavailable right now. Your existing install keeps working.');
+                        }
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+                renderTokenManager();
                 // Tidy up what people actually paste: stray spaces, quotes,
                 // or a bare domain with no https:// in front of it.
                 function cleanScraperInput(value) {
@@ -541,7 +650,24 @@
                             secondaryProviders: secondaryProviders
                         });
                         document.getElementById('logoutBtn').classList.remove('d-none');
-                        const installUrl = buildInstallUrl(provider, key, scraper, proxyUrl, proxyPassword, secondaryProviders);
+                        const configValue = buildConfigValue(provider, key, scraper, proxyUrl, proxyPassword, secondaryProviders);
+                        let installUrl;
+                        let protectedLink = false;
+                        try {
+                            const reg = await registerInstallToken(configValue);
+                            installUrl = `stremio://${window.location.host}/t/${reg.token}/manifest.json`;
+                            saveStoredToken({ token: reg.token, providers: reg.providers, createdAt: reg.createdAt });
+                            protectedLink = true;
+                        } catch {
+                            installUrl = buildInstallUrl(provider, key, scraper, proxyUrl, proxyPassword, secondaryProviders);
+                        }
+                        const linkNote = document.getElementById('linkNote');
+                        if (linkNote) {
+                            linkNote.textContent = protectedLink
+                                ? 'This link is protected: it contains no debrid key, and you can revoke it below if it ever leaks.'
+                                : 'Protected links are unavailable right now, so this link contains your debrid key. Keep it private.';
+                        }
+                        renderTokenManager();
                         document.getElementById('installLink').value = installUrl;
                         document.getElementById('installBtn').href = installUrl;
                         resultSection.classList.remove('d-none');

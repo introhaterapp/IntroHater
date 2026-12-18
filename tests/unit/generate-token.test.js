@@ -10,7 +10,14 @@ const request = require('supertest');
 // closed, and the RD path must bind the token to the RD account identity.
 
 jest.mock('../../src/middleware/debridAuth', () => ({
-    requireDebridAuth: (req, res, next) => next()
+    requireDebridAuth: (req, res, next) => next(),
+    verifyDebridKey: jest.fn(async () => false),
+    DEBRID_PROVIDERS: {
+        realdebrid: { name: 'Real-Debrid' },
+        torbox: { name: 'TorBox' },
+        premiumize: { name: 'Premiumize' },
+        alldebrid: { name: 'AllDebrid' }
+    }
 }));
 
 jest.mock('../../src/services/skip-service', () => ({
@@ -96,6 +103,34 @@ describe('POST /api/generate-token auth gate', () => {
             .post('/api/generate-token')
             .send({ userId: 'victim', rdKey: 'bad-key' });
         expect(res.statusCode).toBe(401);
+        expect(userService.storeUserToken).not.toHaveBeenCalled();
+    });
+
+    it('accepts a TorBox key and binds the token to the keyed hash', async () => {
+        const { verifyDebridKey } = require('../../src/middleware/debridAuth');
+        verifyDebridKey.mockResolvedValue(true);
+        const crypto = require('crypto');
+        const expected = 'tb:' + crypto.createHash('sha256').update('tb-key-123').digest('hex').substring(0, 32);
+        const res = await request(app)
+            .post('/api/generate-token')
+            .send({ userId: 'victim', provider: 'torbox', key: 'tb-key-123' });
+        expect(res.statusCode).toBe(200);
+        expect(res.body.userId).toBe(expected);
+        expect(mockTokenStore.has(expected)).toBe(true);
+        expect(mockTokenStore.has('victim')).toBe(false);
+    });
+
+    it('rejects an invalid TorBox key and an unknown provider', async () => {
+        const { verifyDebridKey } = require('../../src/middleware/debridAuth');
+        verifyDebridKey.mockResolvedValue(false);
+        const bad = await request(app)
+            .post('/api/generate-token')
+            .send({ provider: 'premiumize', key: 'nope' });
+        expect(bad.statusCode).toBe(401);
+        const unknown = await request(app)
+            .post('/api/generate-token')
+            .send({ provider: 'notaprovider', key: 'x' });
+        expect(unknown.statusCode).toBe(400);
         expect(userService.storeUserToken).not.toHaveBeenCalled();
     });
 });

@@ -1,6 +1,9 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const skipService = require('../services/skip-service');
+const userService = require('../services/user-service');
+const { SECURITY } = require('../config/constants');
 const { apiKeyAuth, publicReadAuth, createRateLimiter, requirePermission } = require('../middleware/apiAuth');
 const { sendJsonWithETag } = require('../utils/http-cache');
 const { toSponsorBlockResponse } = require('../utils/sponsorblock');
@@ -203,6 +206,54 @@ router.get('/skipSegments', publicReadAuth, publicReadLimiter, requirePermission
  *       403:
  *         description: Insufficient permissions
  */
+// Device-identity submissions (extension contribution flow v2): a client
+// with no API key and no debrid account presents an X-Device-Id header
+// (dev_ + 32 hex, generated locally by the extension). The contributor
+// identity is the SHA-256 of that ID, prefixed dev:, and segments land
+// UNVERIFIED — addSkipSegment only trusts named sources — so they sit in
+// the moderation queue until a human approves them. The moderation queue
+// and this rate limit carry the abuse load; the device ID is an identity,
+// not a credential. Requests with an API key, or without a device header,
+// fall through to the keyed route below unchanged.
+const deviceSubmitLimiter = createRateLimiter({
+    windowMs: SECURITY.RATE_LIMITS.SUBMIT.WINDOW_MS,
+    max: SECURITY.RATE_LIMITS.SUBMIT.MAX_REQUESTS,
+    message: { error: "Too many requests, please try again later." }
+});
+const DEVICE_ID_PATTERN = /^dev_[0-9a-f]{32}$/;
+const VIDEO_ID_PATTERN = /^tt\d{7,10}(:\d{1,3}:\d{1,4})?$/;
+const SEGMENT_LABELS = ['Intro', 'Recap', 'Credits', 'Preview', 'Outro'];
+
+router.post('/segments', deviceSubmitLimiter, async (req, res, next) => {
+    const deviceId = req.headers['x-device-id'];
+    if (!deviceId || req.headers['x-api-key']) return next();
+    try {
+        if (!DEVICE_ID_PATTERN.test(deviceId)) {
+            return res.status(400).json({ error: "Malformed device ID" });
+        }
+        const { videoId, start, end, label } = req.body || {};
+        if (typeof videoId !== 'string' || !VIDEO_ID_PATTERN.test(videoId)) {
+            return res.status(400).json({ error: "Invalid videoId" });
+        }
+        if (typeof start !== 'number' || typeof end !== 'number'
+            || !Number.isFinite(start) || !Number.isFinite(end)
+            || start < 0 || end <= start || end > 86400) {
+            return res.status(400).json({ error: "Invalid segment times" });
+        }
+        const cleanLabel = SEGMENT_LABELS.includes(label) ? label : 'Intro';
+        const userId = 'dev:' + crypto.createHash('sha256').update(deviceId).digest('hex').substring(0, 32);
+        const segment = await skipService.addSkipSegment(videoId, start, end, cleanLabel, userId);
+        if (!segment) {
+            return res.status(409).json({ message: "Duplicate or invalid segment" });
+        }
+        await userService.updateUserStats(userId, { segments: 1 });
+        res.status(201).json({ message: "Segment submitted for moderation", status: "pending", segment });
+    } catch (error) {
+        log.error({ err: error }, "Error submitting device segment in v1 API");
+        res.status(500).json({ error: "Failed to submit segment" });
+    }
+});
+
 router.post('/segments', apiKeyAuth, apiLimiter, requirePermission('write:segments'), async (req, res) => {
     try {
         const { videoId, start, end, label } = req.body;
