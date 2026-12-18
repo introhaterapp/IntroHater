@@ -4,6 +4,13 @@ const mongoService = require('./mongodb');
 const log = require('../utils/logger').apiKey;
 require('dotenv').config();
 
+// Keys are 256-bit random values, so a plain SHA-256 of the key is a safe
+// stored form: the database never holds a usable credential, and validation
+// is a hash lookup. The plaintext is returned exactly once, at creation.
+function hashApiKey(key) {
+  return crypto.createHash('sha256').update(String(key)).digest('hex');
+}
+
 class ApiKeyService {
   constructor() {
     this.apiKeys = null;
@@ -19,6 +26,7 @@ class ApiKeyService {
 
       
       await this.apiKeys.createIndex({ key: 1 }, { unique: true });
+      await this.apiKeys.createIndex({ keyHash: 1 });
       await this.apiKeys.createIndex({ userId: 1 });
       await this.apiUsage.createIndex({ apiKeyId: 1, timestamp: 1 });
 
@@ -49,23 +57,40 @@ class ApiKeyService {
     const keyDoc = {
       userId,
       name,
-      key: apiKey,
+      keyHash: hashApiKey(apiKey),
+      keyPrefix: apiKey.slice(0, 8),
       permissions,
       expiresAt,
       createdAt: new Date(),
       lastUsed: null,
       isActive: true,
-      isAdminKey 
+      isAdminKey
     };
 
     const result = await this.apiKeys.insertOne(keyDoc);
-    return { ...keyDoc, _id: result.insertedId };
+    // The plaintext rides along on the return value only - it is never
+    // stored, so this response is the one chance to copy it.
+    return { ...keyDoc, _id: result.insertedId, key: apiKey };
   }
 
   async validateApiKey(apiKey) {
     await this.init();
 
-    const keyDoc = await this.apiKeys.findOne({ key: apiKey, isActive: true });
+    let keyDoc = await this.apiKeys.findOne({ keyHash: hashApiKey(apiKey), isActive: true });
+
+    if (!keyDoc) {
+      // Legacy row from before hashing: match the plaintext once, then
+      // migrate the row to the hashed form so the plaintext disappears.
+      keyDoc = await this.apiKeys.findOne({ key: apiKey, isActive: true });
+      if (keyDoc) {
+        await this.apiKeys.updateOne(
+          { _id: keyDoc._id },
+          { $set: { keyHash: hashApiKey(apiKey), keyPrefix: String(apiKey).slice(0, 8) }, $unset: { key: '' } }
+        );
+        delete keyDoc.key;
+        keyDoc.keyHash = hashApiKey(apiKey);
+      }
+    }
 
     if (!keyDoc) {
       return null;
@@ -172,7 +197,8 @@ class ApiKeyService {
           _id: 1,
           userId: 1,
           name: 1,
-          key: { $concat: [{ $substr: ["$key", 0, 4] }, "...", { $substr: ["$key", { $subtract: [{ $strLenCP: "$key" }, 4] }, 4] }] },
+          key: 1,
+          keyPrefix: 1,
           permissions: 1,
           createdAt: 1,
           lastUsed: 1,
@@ -184,7 +210,15 @@ class ApiKeyService {
       }
     ]).toArray();
 
-    return keysWithUsers;
+    // Mask for display: hashed rows show their stored prefix; legacy rows
+    // (not yet migrated) mask the plaintext. The full key never leaves.
+    return keysWithUsers.map((row) => {
+      const display = row.key
+        ? row.key.slice(0, 4) + '...' + row.key.slice(-4)
+        : (row.keyPrefix ? row.keyPrefix + '...' : '...');
+      const { key, keyPrefix, ...rest } = row;
+      return { ...rest, key: display };
+    });
   }
 
   async getUsageForAllKeys(startDate, endDate) {
@@ -234,3 +268,4 @@ class ApiKeyService {
 }
 
 module.exports = new ApiKeyService();
+module.exports.hashApiKey = hashApiKey;

@@ -73,7 +73,9 @@ router.get('/', async (req, res) => {
             createdAt: key.createdAt,
             lastUsed: key.lastUsed,
             isActive: key.isActive,
-            partialKey: `${key.key.substring(0, 4)}...${key.key.substring(key.key.length - 4)}`
+            partialKey: key.key
+                ? `${key.key.substring(0, 4)}...${key.key.substring(key.key.length - 4)}`
+                : `${key.keyPrefix || ''}...`
         }));
 
         res.json({ keys: sanitizedKeys });
