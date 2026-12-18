@@ -11,7 +11,7 @@ WORKDIR /app
 
 # Copy package files and install the exact locked dependency tree
 COPY package*.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 # Copy source code
 COPY server.js .
