@@ -27,7 +27,7 @@
       * { box-sizing: border-box; margin: 0; padding: 0; }
       html, body { height: 100%; }
       body {
-        overflow: hidden;
+        overflow-x: hidden;
         background: var(--sky);
         color: var(--navy);
         font-family: "Archivo", system-ui, sans-serif;
@@ -635,6 +635,98 @@
         .saved-pop.pop { animation-duration: 0.01s; }
         .ticker-text { transition: none; }
       }
+
+      /* ---------- hero lede + actions (owner's one-sentence explainer) ---------- */
+      .lede {
+        font-size: clamp(15px, 2.1vw, 19px);
+        line-height: 1.45;
+        font-weight: 600;
+        color: var(--navy);
+        max-width: 62ch;
+      }
+      .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+      @media (min-width: 900px) {
+        .lede-row { display: flex; align-items: center; gap: 22px; }
+        .lede-row .lede { flex: 1 1 auto; }
+        .lede-row .hero-actions { flex: 0 0 auto; flex-wrap: nowrap; }
+      }
+      @media (max-height: 880px) and (min-width: 900px) {
+        .screen { gap: 6px; padding-top: 8px; padding-bottom: calc(8px + var(--bottom-pad)); }
+        .counters .stat-num { font-size: clamp(20px, 3.4vw, 34px); }
+        .lede { font-size: 15.5px; }
+      }
+      .hero-btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-height: 46px; padding: 10px 20px; border-radius: 9px;
+        border: 1.5px solid var(--navy); color: var(--navy);
+        font-weight: 800; font-size: 15px; text-decoration: none;
+        transition: transform 0.18s var(--ease-out), background 0.2s var(--ease-out);
+      }
+      .hero-btn:active { transform: scale(0.97); }
+      .hero-btn.primary { background: var(--coral); border-color: var(--coral); color: var(--navy); }
+
+      /* ---------- install bar note (per-player next step) ---------- */
+      .install-note {
+        font-size: 13px; line-height: 1.45; color: var(--navy-soft);
+        padding: 2px 10px 0; min-height: 1.45em;
+      }
+      .copy-btn[role="button"] { cursor: pointer; }
+
+      /* ---------- below the fold: player setup + developer strip + footer ---------- */
+      .below { max-width: 1440px; margin: 0 auto; padding: 8px clamp(14px, 3.5vw, 44px) 0; }
+      .setup-sec { padding: clamp(26px, 5vh, 54px) 0 8px; }
+      .setup-sec h2, .dev-strip h2 {
+        font-family: "Anton", "Archivo", sans-serif; text-transform: uppercase;
+        font-size: clamp(26px, 4.4vw, 44px); letter-spacing: 0.01em; line-height: 1;
+      }
+      .setup-sub { margin-top: 8px; font-size: clamp(14px, 2vw, 17px); color: var(--navy-soft); font-weight: 600; }
+      .cards {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 14px; margin-top: 22px;
+      }
+      .card {
+        background: var(--cream); border: 1.5px solid rgba(47, 74, 103, 0.16);
+        border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 9px;
+      }
+      .card h3 { font-size: 19px; font-weight: 800; }
+      .card-method {
+        align-self: flex-start; font-family: "JetBrains Mono", monospace;
+        font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+        background: #e4eef3; color: var(--navy); border-radius: 5px; padding: 4px 8px;
+      }
+      .card p { font-size: 14.5px; line-height: 1.5; color: var(--navy); }
+      .card-note { font-size: 13px; line-height: 1.45; color: var(--navy-soft); }
+      .card-actions { margin-top: auto; padding-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; }
+      .card-btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-height: 44px; padding: 9px 18px; border-radius: 9px; border: 0;
+        background: var(--coral); color: var(--navy); font-weight: 800; font-size: 14.5px;
+        text-decoration: none; cursor: pointer; font-family: inherit;
+        transition: transform 0.18s var(--ease-out), background 0.2s var(--ease-out);
+      }
+      .card-btn:active { transform: scale(0.97); }
+      .card-btn.copied { background: #1d9e4b; color: #fff; }
+      .dev-strip {
+        margin: clamp(26px, 5vh, 48px) 0 0; background: var(--navy); color: var(--cream);
+        border-radius: 19px; padding: clamp(20px, 4vw, 40px);
+      }
+      .dev-strip p { margin-top: 10px; font-size: clamp(14px, 2vw, 16.5px); line-height: 1.5; max-width: 65ch; }
+      .dev-code {
+        margin-top: 16px; background: rgba(0, 0, 0, 0.28); border-radius: 10px;
+        padding: 13px 15px; font-family: "JetBrains Mono", monospace; font-size: 13px;
+        white-space: pre-wrap; overflow-wrap: anywhere; color: #f1f8fa;
+      }
+      .dev-resp { color: #bee8d6; font-family: "JetBrains Mono", monospace; font-size: 12.5px; }
+      .dev-strip .hero-btn { border-color: var(--cream); color: var(--cream); margin-top: 18px; }
+      .home-foot {
+        display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center;
+        justify-content: space-between; border-top: 1.5px solid rgba(47, 74, 103, 0.16);
+        padding: 20px 0 30px; margin-top: clamp(26px, 5vh, 48px);
+        font-size: 13.5px; color: var(--navy-soft); font-weight: 600;
+      }
+      .home-foot nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+      .home-foot a { color: var(--navy); text-decoration: none; font-weight: 700; }
+      .home-foot a:hover { text-decoration: underline; }
     </style>
   </head>
   <body>
@@ -646,7 +738,7 @@
       </header>
 
       <nav class="menu-panel" id="menuPanel" aria-label="Site menu">
-        <a class="menu-item" href="configure.html"><span>Install</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="#players"><span>Choose your player</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="catalog.html"><span>Catalog</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="leaderboard.html"><span>Leaderboard</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="contribute.html"><span>Contribute</span><span class="menu-arrow">&#8594;</span></a>
@@ -660,6 +752,14 @@
         <span class="mega-line" data-line>Intros are</span>
         <span class="mega-line" data-line>Gone<span class="period">.</span></span>
       </h1>
+
+      <div class="lede-row">
+        <p class="lede">A free database of intro, recap, and credit timestamps. Install it in your player or use the API in your app.</p>
+        <div class="hero-actions">
+          <a class="hero-btn primary" href="#players">Choose your player</a>
+          <a class="hero-btn" href="api.html">Try the API</a>
+        </div>
+      </div>
 
       <section class="counters" aria-label="The IntroHater database, live">
         <div class="stat">
@@ -719,8 +819,81 @@
           <div class="install-link" id="installLink"></div>
           <a class="copy-btn" id="copyBtn" href="configure.html">Install</a>
         </div>
+        <div class="install-note" id="installNote"></div>
       </div>
     </div>
+
+    <main class="below">
+      <section class="setup-sec" id="players" aria-labelledby="playersTitle">
+        <h2 id="playersTitle">Choose your player.</h2>
+        <p class="setup-sub">Each player installs its own way. Here is the next step for yours.</p>
+        <div class="cards">
+          <article class="card">
+            <span class="card-method">Stremio add-on</span>
+            <h3>Stremio</h3>
+            <p>Have your debrid key handy (Real-Debrid, TorBox, Premiumize, or AllDebrid). The setup page builds your install link; add it to Stremio, then pick a stream marked Skip.</p>
+            <p class="card-note">Automatic skipping. AIOstreams is optional. On Android TV and Fire Stick, MKV files played through Direct do not auto-skip.</p>
+            <div class="card-actions"><a class="card-btn" href="configure.html">Open setup</a></div>
+          </article>
+          <article class="card">
+            <span class="card-method">Plugin</span>
+            <h3>Stremio Enhanced</h3>
+            <p>Download the plugin from the release page and install it in Stremio Enhanced under Plugins, then press play like always.</p>
+            <p class="card-note">Automatic skipping in the built-in player. Desktop app.</p>
+            <div class="card-actions"><a class="card-btn" href="https://github.com/introhaterapp/IntroHater/releases/tag/introhater-enhanced-v1.0.0">Get the plugin</a></div>
+          </article>
+          <article class="card">
+            <span class="card-method">Plugin repository</span>
+            <h3>Jellyfin</h3>
+            <p>Copy the repository URL, then paste it in Jellyfin under Dashboard, Plugins, Repositories, and restart. Run a library scan and your clients pick up the skip times.</p>
+            <p class="card-note">Clients show a Skip button during intros and credits.</p>
+            <div class="card-actions"><button class="card-btn card-copy" type="button" data-copy="https://introhater.com/jellyfin-repo.json">Copy repo URL</button></div>
+          </article>
+          <article class="card">
+            <span class="card-method">Plugin repository</span>
+            <h3>Emby</h3>
+            <p>Copy the repository URL, then paste it in Emby under Dashboard, Plugins, Repositories, and restart. Your clients pick up the skip times from there.</p>
+            <p class="card-note">Clients show a Skip button during intros and credits.</p>
+            <div class="card-actions"><button class="card-btn card-copy" type="button" data-copy="https://introhater.com/emby-repo.json">Copy repo URL</button></div>
+          </article>
+          <article class="card">
+            <span class="card-method">Add-on zip</span>
+            <h3>Kodi</h3>
+            <p>Download the zip, then in Kodi open Add-ons, Install from zip file, and pick the file you downloaded.</p>
+            <p class="card-note">A skip prompt appears when an intro starts.</p>
+            <div class="card-actions"><a class="card-btn" href="https://github.com/introhaterapp/IntroHater/releases/download/kodi-addon-v1.0.0/plugin.video.introhater-1.0.0.zip">Download the add-on</a></div>
+          </article>
+          <article class="card">
+            <span class="card-method">Lua script</span>
+            <h3>mpv</h3>
+            <p>Download introhater.lua and drop it in mpv's scripts folder, then play as usual.</p>
+            <p class="card-note">Automatic skipping, on local files and streams alike.</p>
+            <div class="card-actions"><a class="card-btn" href="https://github.com/introhaterapp/IntroHater/releases/download/mpv-script-v1.0.0/introhater.lua">Download the script</a></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="dev-strip" aria-labelledby="devTitle">
+        <h2 id="devTitle">Building something?</h2>
+        <p>One request returns an episode's skip times in seconds. No account or API key for public reads.</p>
+        <pre class="dev-code">curl "https://introhater.com/api/v1/segments/tt0903747:1:1"</pre>
+        <p class="dev-resp">[{ "label": "Intro", "start": 228, "end": 246, "verified": true }]</p>
+        <a class="hero-btn" href="api.html">Try the API</a>
+      </section>
+
+      <footer class="home-foot">
+        <span>IntroHater. Free skip timestamps for intros, recaps, and credits.</span>
+        <nav aria-label="Footer">
+          <a href="faq.html">FAQ</a>
+          <a href="catalog.html">Catalog</a>
+          <a href="contribute.html">Contribute</a>
+          <a href="api.html">API</a>
+          <a href="https://github.com/introhaterapp/IntroHater">GitHub</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="terms.html">Terms</a>
+        </nav>
+      </footer>
+    </main>
 
     <div class="faq" id="faq" role="dialog" aria-modal="true" aria-labelledby="faqTitle">
       <div class="faq-head">
@@ -971,20 +1144,37 @@
 
         /* ---------- platform picker + install bar ---------- */
         var platforms = [
-          { name: "Stremio",  text: "introhater.com/configure.html",       btn: "Install",  href: "configure.html" },
-          { name: "Jellyfin", text: "introhater.com/jellyfin-repo.json",   btn: "Copy",     copy: "https://introhater.com/jellyfin-repo.json" },
-          { name: "Kodi",     text: "Kodi add-on (.zip)",                  btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/kodi-addon-v1.0.0/script.service.introhater-1.0.0.zip" },
-          { name: "Emby",     text: "introhater.com/emby-repo.json",       btn: "Copy",     copy: "https://introhater.com/emby-repo.json" },
-          { name: "mpv",      text: "introhater.lua",                      btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/mpv-script-v1.0.0/introhater.lua" },
+          { name: "Stremio",  text: "introhater.com/configure.html",       btn: "Set up",   href: "configure.html",
+            note: "The setup page builds your install link. Skips are automatic, and AIOstreams is optional." },
+          { name: "Enhanced", text: "Stremio Enhanced plugin",             btn: "Get the plugin", href: "https://github.com/introhaterapp/IntroHater/releases/tag/introhater-enhanced-v1.0.0",
+            note: "A plugin for the Stremio Enhanced desktop app. Skips are automatic in its built-in player." },
+          { name: "Jellyfin", text: "introhater.com/jellyfin-repo.json",   btn: "Copy",     copy: "https://introhater.com/jellyfin-repo.json",
+            note: "Paste it in Jellyfin under Dashboard, Plugins, Repositories, then restart. Clients show a Skip button." },
+          { name: "Emby",     text: "introhater.com/emby-repo.json",       btn: "Copy",     copy: "https://introhater.com/emby-repo.json",
+            note: "Paste it in Emby under Dashboard, Plugins, Repositories, then restart. Clients show a Skip button." },
+          { name: "Kodi",     text: "Kodi add-on (.zip)",                  btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/kodi-addon-v1.0.0/plugin.video.introhater-1.0.0.zip",
+            note: "In Kodi: Add-ons, Install from zip file, and pick the downloaded file. A skip prompt appears at each intro." },
+          { name: "mpv",      text: "introhater.lua",                      btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/mpv-script-v1.0.0/introhater.lua",
+            note: "Drop introhater.lua into mpv's scripts folder. Skips are automatic." },
         ];
-        var pillsWrap = $("pills"), installLink = $("installLink"), copyBtn = $("copyBtn");
+        var pillsWrap = $("pills"), installLink = $("installLink"), copyBtn = $("copyBtn"), installNote = $("installNote");
         var current = platforms[0];
         function renderBar() {
           installLink.textContent = current.text;
+          installNote.textContent = current.note || "";
           copyBtn.textContent = current.btn;
           copyBtn.classList.remove("copied");
-          if (current.href) { copyBtn.setAttribute("href", current.href); }
-          else { copyBtn.removeAttribute("href"); }
+          if (current.href) {
+            copyBtn.setAttribute("href", current.href);
+            copyBtn.removeAttribute("role");
+            copyBtn.removeAttribute("tabindex");
+          } else {
+            // Copy actions have no href; without one an <a> is not focusable,
+            // so give it a button role and a tab stop (Enter/Space handled below).
+            copyBtn.removeAttribute("href");
+            copyBtn.setAttribute("role", "button");
+            copyBtn.setAttribute("tabindex", "0");
+          }
         }
         var pillGoo = document.createElement("div");
         pillGoo.className = "pill-goo";
@@ -1061,6 +1251,26 @@
             try { document.execCommand("copy"); } catch (e) {}
             document.body.removeChild(ta);
           }
+        });
+
+        copyBtn.addEventListener("keydown", function (ev) {
+          if (current.copy && (ev.key === "Enter" || ev.key === " ")) {
+            ev.preventDefault();
+            copyBtn.click();
+          }
+        });
+        document.querySelectorAll(".card-copy").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var text = btn.getAttribute("data-copy");
+            function done() {
+              btn.textContent = "Copied \u2713";
+              btn.classList.add("copied");
+              setTimeout(function () { btn.textContent = "Copy repo URL"; btn.classList.remove("copied"); }, 1800);
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).then(done, done);
+            } else { done(); }
+          });
         });
 
         /* ---------- Springy menu + FAQ overlay ---------- */
