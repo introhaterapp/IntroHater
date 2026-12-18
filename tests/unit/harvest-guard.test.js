@@ -86,3 +86,17 @@ describe('pattern detection', () => {
         expect(guard.status('sweeper2').stats.calls).toBe(0);
     });
 });
+
+describe('harvest-guard extractShowId forms (audit fixes)', () => {
+    const { extractShowId } = require('../../src/services/harvest-guard');
+    it('reads the SponsorBlock-style ?videoID= query parameter', () => {
+        expect(extractShowId('/api/v1/skipSegments?videoID=tt0903747:1:1')).toBe('tt0903747');
+    });
+    it('normalizes uppercase IMDb IDs', () => {
+        expect(extractShowId('/api/v1/segments/TT0903747:1:1')).toBe('tt0903747');
+        expect(extractShowId('/api/v1/skipSegments?videoID=TT0903747')).toBe('tt0903747');
+    });
+    it('still reads the plain path form', () => {
+        expect(extractShowId('/api/v1/segments/tt0903747:1:1')).toBe('tt0903747');
+    });
+});

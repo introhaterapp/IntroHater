@@ -15,20 +15,61 @@ const MIN_CALLS = 1000;          // below this, nobody gets blocked
 const MIN_DISTINCT_RATIO = 0.85; // distinct shows / total calls
 const MIN_SINGLETON_SHARE = 0.85; // shows queried exactly once / distinct shows
 
+const MAX_SHOWS_PER_KEY = 20000; // memory guard; the trip line is 1,000 calls,
+                                 // so detection is unaffected at this cap
+const MAX_TRACKED_KEYS = 5000;
+
 const state = new Map();   // keyId -> { calls, shows: Map<showId, count> }
 const blocked = new Map(); // keyId -> { at, reason, stats }
 
+function trackShow(entry, showId) {
+    const current = entry.shows.get(showId);
+    if (current) {
+        entry.shows.set(showId, current + 1);
+    } else if (entry.shows.size < MAX_SHOWS_PER_KEY) {
+        entry.shows.set(showId, 1);
+    }
+}
+
+function entryFor(id) {
+    let entry = state.get(id);
+    if (!entry) {
+        if (state.size >= MAX_TRACKED_KEYS) {
+            // Evict the oldest tracked key to stay bounded.
+            const oldest = state.keys().next().value;
+            if (oldest !== undefined) state.delete(oldest);
+        }
+        entry = { calls: 0, shows: new Map() };
+        state.set(id, entry);
+    }
+    return entry;
+}
+
 function extractShowId(url) {
     if (!url) return null;
-    const path = String(url).split('?')[0];
+    const raw = String(url);
+    const path = raw.split('?')[0];
     const m = path.match(/\/segments\/([^/]+)/);
-    if (!m) return null;
-    let seg = m[1];
-    try { seg = decodeURIComponent(seg); } catch { /* keep raw */ }
-    const imdb = seg.match(/^(tt\d+)/);
-    if (imdb) return imdb[1];
-    const prefixed = seg.match(/^((?:kitsu|mal|anidb|tvdb):\d+)/);
-    if (prefixed) return prefixed[1];
+    if (m) {
+        let seg = m[1];
+        try { seg = decodeURIComponent(seg); } catch { /* keep raw */ }
+        const imdb = seg.match(/^(tt\d+)/i);
+        if (imdb) return imdb[1].toLowerCase();
+        const prefixed = seg.match(/^((?:kitsu|mal|anidb|tvdb):\d+)/i);
+        if (prefixed) return prefixed[1].toLowerCase();
+        return null;
+    }
+    // SponsorBlock-style callers pass the ID as a query parameter
+    // (?videoID=tt0903747:1:1) instead of in the path.
+    const q = raw.split('?')[1];
+    if (q) {
+        const params = new URLSearchParams(q);
+        const vid = params.get('videoID') || params.get('videoId') || params.get('video_id');
+        if (vid) {
+            const imdb = String(vid).match(/^(tt\d+)/i);
+            if (imdb) return imdb[1].toLowerCase();
+        }
+    }
     return null;
 }
 
@@ -86,13 +127,9 @@ function observe(keyId, url) {
     const showId = extractShowId(url);
     if (!showId) return;
     const id = String(keyId);
-    let entry = state.get(id);
-    if (!entry) {
-        entry = { calls: 0, shows: new Map() };
-        state.set(id, entry);
-    }
+    const entry = entryFor(id);
     entry.calls++;
-    entry.shows.set(showId, (entry.shows.get(showId) || 0) + 1);
+    trackShow(entry, showId);
     if (!blocked.has(id)) {
         const stats = statsFor(entry);
         if (looksLikeHarvest(stats)) blockKey(id, stats);
@@ -137,13 +174,9 @@ async function seed() {
             const showId = extractShowId(doc.endpoint);
             if (!showId) continue;
             const id = String(doc.apiKeyId);
-            let entry = state.get(id);
-            if (!entry) {
-                entry = { calls: 0, shows: new Map() };
-                state.set(id, entry);
-            }
+            const entry = entryFor(id);
             entry.calls++;
-            entry.shows.set(showId, (entry.shows.get(showId) || 0) + 1);
+            trackShow(entry, showId);
         }
         let tripped = 0;
         for (const [id, entry] of state) {
