@@ -1052,3 +1052,9 @@ main {
     gap: 8px;
     flex-wrap: wrap;
 }
+
+/* Step cards on the Stremio setup page get air above them too — they
+   were butting straight into the panel before them. */
+.step-block {
+    margin-top: 26px;
+}

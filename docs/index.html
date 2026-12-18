@@ -63,6 +63,11 @@
         text-transform: uppercase;
       }
       .wordmark .dot { color: var(--coral); }
+      .top-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
       .live-tag {
         display: inline-flex;
         align-items: center;
@@ -71,7 +76,11 @@
         font-weight: 800;
         letter-spacing: 0.14em;
         text-transform: uppercase;
-        color: var(--navy-soft);
+        color: var(--navy);
+        background: var(--cream);
+        border: 1.5px solid rgba(47, 74, 103, 0.25);
+        border-radius: 999px;
+        padding: 5px 12px;
       }
       .live-tag .pulse {
         width: 7px; height: 7px; border-radius: 50%;
@@ -104,7 +113,8 @@
         overflow: hidden;
         display: flex;
         flex-direction: column;
-        justify-content: center;
+        justify-content: flex-start;
+        padding-top: clamp(2px, 1vh, 10px);
         font-family: "Anton", "Archivo", sans-serif;
         text-transform: uppercase;
         line-height: 0.94;
@@ -653,8 +663,10 @@
   <body>
     <div class="screen">
       <header class="topbar">
-        <div class="wordmark">IntroHater<span class="dot">.</span></div>
-        <div class="live-tag"><span class="pulse"></span> Skipping now</div>
+        <div class="top-left">
+          <div class="wordmark">IntroHater<span class="dot">.</span></div>
+          <div class="live-tag"><span class="pulse"></span> Skipping now</div>
+        </div>
         <button class="faq-link" id="menuOpen" type="button" aria-haspopup="true" aria-expanded="false">Menu</button>
       </header>
 
