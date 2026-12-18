@@ -983,3 +983,72 @@ body {
 main {
     flex: 1 0 auto;
 }
+
+/* ---------- Header declunk + install chooser (owner feedback, Dec 17) ----------
+   The nav links grouped by the logo instead of spread across the bar,
+   and the Menu button demoted from a heavy navy pill to a plain nav
+   item, so the coral Install button is the only pill in the header. */
+@media (min-width: 901px) {
+    header .container {
+        grid-template-columns: auto 1fr auto;
+    }
+
+    header .container nav {
+        justify-self: start;
+        margin-left: 40px;
+    }
+
+    .nav-links {
+        gap: 4px;
+    }
+}
+
+.menu-btn {
+    background: transparent;
+    color: var(--text-muted);
+    border-radius: 999px;
+    padding: 6px 12px;
+    min-height: 0;
+    font-weight: 600;
+    font-size: 0.95rem;
+    letter-spacing: 0;
+    text-transform: none;
+    margin-right: 6px;
+}
+
+.menu-btn:hover {
+    background: var(--surface);
+    color: var(--text-main);
+}
+
+/* Install page: the ways-in chooser above the Stremio flow. */
+.install-ways {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 14px;
+    margin-top: 24px;
+}
+
+.install-way {
+    background: var(--cream);
+    border: 1.5px solid rgba(47, 74, 103, 0.18);
+    border-radius: 18px;
+    padding: 20px;
+}
+
+.install-way h3 {
+    font-size: 1.05rem;
+    margin: 0 0 6px;
+}
+
+.install-way p {
+    font-size: 0.92rem;
+    color: var(--text-muted);
+    margin: 0 0 14px;
+}
+
+.install-way .way-links {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
