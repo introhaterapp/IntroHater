@@ -1,8 +1,8 @@
 const request = require('supertest');
 
 // Server-level security tests (arch plan item 5): the CORS split for
-// /api/admin, stock Swagger UI at /api-docs, the /api.html redirect,
-// and the playback rate limiter's pass-through behavior. These import
+// /api/admin, stock Swagger UI at /api-docs, the /api.html landing
+// page, and the playback rate limiter's pass-through behavior. These import
 // the real app from server.js (importing does not start the listener
 // or the indexer; routes that need MongoDB are not exercised beyond
 // their guard/limiter behavior).
@@ -14,10 +14,11 @@ process.env.PUBLIC_URL = 'https://introhater.example';
 const app = require('../../server');
 
 describe('server security surface (item 5)', () => {
-    it('GET /api.html redirects to /api-docs', async () => {
+    it('GET /api.html serves the API landing page', async () => {
         const res = await request(app).get('/api.html');
-        expect(res.statusCode).toBe(301);
-        expect(res.headers.location).toBe('/api-docs');
+        expect(res.statusCode).toBe(200);
+        expect(res.text).toContain('The IntroHater API');
+        expect(res.text).toContain('/api-docs');
     });
 
     it('GET /api-docs serves stock Swagger UI', async () => {

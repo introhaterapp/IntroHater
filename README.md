@@ -22,7 +22,7 @@
 
 [![GitHub Stars](https://img.shields.io/github/stars/introhaterapp/IntroHater?style=for-the-badge&color=f59e0b&logo=github)](https://github.com/introhaterapp/IntroHater)
 [![Docker Pulls](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com)
-[![Node.js](https://img.shields.io/badge/Node.js-18+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![Node.js](https://img.shields.io/badge/Node.js-20+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
 
 <br/>
 
@@ -31,7 +31,7 @@
   <img src="https://img.shields.io/badge/dynamic/json?url=https://introhater.com/api/stats&query=$.users&label=ACTIVE%20USERS&style=for-the-badge&color=3b82f6&logo=users" alt="Users">
 </a>
 <a href="https://introhater.com/catalog.html">
-  <img src="https://img.shields.io/badge/🎬_SEGMENTS-150K+-8b5cf6?style=for-the-badge" alt="Segments">
+  <img src="https://img.shields.io/badge/🎬_SEGMENTS-260K+-8b5cf6?style=for-the-badge" alt="Segments">
 </a>
 
 <br/><br/>
@@ -52,8 +52,7 @@
 
 <br/>
 
-<!-- Showcase Animation GIF Placeholder -->
-<img src="https://user-images.githubusercontent.com/placeholder/intro-skip-demo.gif" alt="IntroHater Demo" width="700">
+<img src="https://introhater.com/assets/waddle-poster-hd.jpg" alt="IntroHater Demo" width="700">
 
 *Experience seamless intro skipping across all your devices*
 
@@ -89,11 +88,12 @@ Our proprietary HLS proxy converts streams and stitches content in real-time to 
 </td>
 <td width="50%">
 
-### 🧠 Skip Detection
+### 🧠 Layered Skip Detection
 ```
 Priority: IntroHater DB → Chapter Detection
 ```
-One database, with chapter detection as a fallback, ensures skip data for virtually any content.
+The IntroHater database answers first; embedded chapter analysis is the
+fallback, so skip data exists for virtually any content.
 
 </td>
 </tr>
@@ -198,13 +198,13 @@ flowchart LR
 
 ---
 
-## 🔌 Skip Data
+## 🔌 Skip Data Sources
 
 <div align="center">
 
 | Source | Coverage | Description |
 |:------:|:--------:|:------------|
-| 📚 **IntroHater Database** | **200,000+** Segments | Skip segments for 65,000+ episodes across 4,300+ shows, growing daily |
+| 📚 **IntroHater Database** | **260,000+** Segments | The IntroHater segment database: community-submitted segments with voting and verification, across 80,000+ episodes |
 | 📼 **Chapter Detection** | Automatic | FFprobe analysis of embedded video chapters (fallback) |
 
 </div>
@@ -229,7 +229,7 @@ IntroHater sits on top of those — it adds intro skip to streams AIOstreams fin
 
 </div>
 
-**Install flow:** Visit **[introhater.com/configure](https://introhater.com/configure.html)** → paste debrid key + AIOstreams URL → validate → install to Stremio
+**Install flow:** Visit **[introhater.com/configure](https://introhater.com/configure.html)** → make your install link → install to Stremio. Watching needs no IntroHater account or API key; the debrid key belongs to your streaming setup (AIOstreams), not to IntroHater.
 
 **On Android TV / Fire Stick (MKV torrents):** pick the **Direct** stream for playback; use **Skip** on desktop for auto-skip.
 
@@ -243,7 +243,7 @@ IntroHater sits on top of those — it adds intro skip to streams AIOstreams fin
 
 #### Prerequisites
 
-- **Node.js** 18+ 
+- **Node.js** 20+
 - **MongoDB** (local or Atlas)
 - **FFmpeg** (auto-installed on first run for Windows)
 
@@ -328,7 +328,7 @@ Or use `render.yaml` for one-click deployment to Render.com.
 <summary><b>☁️ Cloud Deployment (Render/Railway)</b></summary>
 <br/>
 
-**Production** (`introhater.com`) runs on [Render](https://render.com) behind [Cloudflare](https://cloudflare.com). Pushes to `main` auto-deploy via `render.yaml` (`autoDeploy: true`).
+**Production** (`introhater.com`) is self-hosted on Oracle Cloud behind [Cloudflare](https://cloudflare.com). A `render.yaml` for [Render](https://render.com) is kept in the repo as a fallback deploy option.
 
 To deploy your own instance:
 
@@ -377,6 +377,22 @@ settings. Full details: [`jellyfin-provider/README.md`](jellyfin-provider/README
 
 ---
 
+## 🧩 More clients
+
+The same database also powers native clients for other players. The
+Jellyfin provider above lives in this repo; the rest are maintained
+alongside it and published as GitHub Releases here.
+
+| Client | What it does | Get it |
+|--------|--------------|--------|
+| **Stremio Enhanced plugin** | Adds skipping inside the Stremio Enhanced app | [Release](https://github.com/introhaterapp/IntroHater/releases/tag/introhater-enhanced-v1.0.0) |
+| **Emby plugin** | Media Segments provider for Emby servers | [Release](https://github.com/introhaterapp/IntroHater/releases/tag/emby-provider-v1.0.0.0) |
+| **Kodi add-on** | Skip prompts/buttons in Kodi | [Release](https://github.com/introhaterapp/IntroHater/releases/tag/kodi-addon-v1.0.0) |
+| **mpv script** | Automatic skipping in mpv | [Release](https://github.com/introhaterapp/IntroHater/releases/tag/mpv-script-v1.0.0) |
+| **npm package** | `introhater` client library for Node integrations | [npm](https://www.npmjs.com/package/introhater) |
+
+---
+
 ## 📡 API Reference
 
 IntroHater exposes a RESTful API for integration and data access.
@@ -389,11 +405,11 @@ IntroHater exposes a RESTful API for integration and data access.
 | `/api/leaderboard` | `GET` | Top contributors ranking |
 | `/api/catalog` | `GET` | Searchable skip segment catalog |
 | `/api/activity` | `GET` | Live feed of recent contributions |
-| `/api/skip/:videoId` | `GET` | Get skip segments for a specific video |
+| `/api/v1/segments/:videoId` | `GET` | Get skip segments for a specific video |
 
 </div>
 
-Full API documentation: **[introhater.com/api.html](https://introhater.com/api.html)**
+API overview: **[introhater.com/api.html](https://introhater.com/api.html)** · Full reference: **[introhater.com/api-docs/](https://introhater.com/api-docs/)**
 
 ---
 
@@ -404,7 +420,7 @@ Full API documentation: **[introhater.com/api.html](https://introhater.com/api.h
 | Metric | Value |
 |:------:|:-----:|
 | **Active Users** | Growing Community |
-| **Skip Segments** | 150,000+ |
+| **Skip Segments** | 260,000+ |
 | **Supported Shows** | Thousands |
 | **Time Saved** | Counting... |
 
@@ -455,7 +471,8 @@ We welcome contributions from the community! Here's how you can help:
 
 <div align="center">
 
-**MIT License** — Free and open source, forever.
+**Code: MIT License** — free and open source (see `LICENSE`).
+**Segment data: ODbL v1.0** — attribute IntroHater (see `docs/LICENSE`).
 
 Made with ❤️ by the **IntroHater Community**
 

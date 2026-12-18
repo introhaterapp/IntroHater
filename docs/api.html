@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="color-scheme" content="light only">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IntroHater API — Build on the Skip Database</title>
+    <meta name="description" content="The IntroHater API: look up intro, recap, and credit skip segments for any TV episode, submit new timings, and read live database totals. Free, no key needed for reads.">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css?v=27">
+    <script src="js/toast.js" defer></script>
+    <script src="js/main.js" defer></script>
+    <style>
+        .api-code {
+            background: #2f4a67;
+            color: #fffaf1;
+            border-radius: 14px;
+            padding: 18px 20px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            line-height: 1.55;
+            overflow-x: auto;
+            white-space: pre;
+            margin: 12px 0 0;
+        }
+        .api-endpoints { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px; }
+        .api-endpoints li { display: flex; flex-direction: column; gap: 2px; }
+        .api-endpoints code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+        .api-endpoints span { color: var(--text-muted); font-size: 0.95rem; }
+        .api-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+        .api-table th, .api-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(47, 74, 103, 0.15); }
+        .api-table th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+        .status-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(47, 74, 103, 0.12); }
+        .status-row:last-of-type { border-bottom: 0; }
+        .status-dot { width: 11px; height: 11px; border-radius: 50%; background: #b9c6d2; flex: 0 0 auto; }
+        .status-dot.on { background: #2fa84f; }
+        .status-dot.off { background: #d64541; }
+        .status-name { font-weight: 700; }
+        .status-detail { color: var(--text-muted); margin-left: auto; font-size: 0.9rem; text-align: right; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a href="/" class="logo">
+                <img src="icon.svg" alt="IntroHater logo">
+                IntroHater
+            </a>
+            <nav id="mainNav">
+                <ul class="nav-links">
+                    <li><a href="/">Home</a></li>
+                    <li><a href="catalog.html">Catalog</a></li>
+                    <li><a href="leaderboard.html">Leaderboard</a></li>
+                    <li><a href="contribute.html">Contribute</a></li>
+                    <li><a href="profile.html">Profile</a></li>
+                    <li><a href="/api-docs">API Docs</a></li>
+                    <li><a href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                </ul>
+            </nav>
+            <div class="header-actions">
+                <button class="menu-btn" id="menuOpen" type="button" aria-haspopup="true" aria-expanded="false">Menu</button>
+                <a href="configure.html" class="btn btn-primary btn-header-install">Install Addon</a>
+            </div>
+        </div>
+    </header>
+    <nav class="menu-panel" id="menuPanel" aria-label="Site menu">
+        <a class="menu-item" href="/"><span>Home</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="configure.html"><span>Install</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="catalog.html"><span>Catalog</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="leaderboard.html"><span>Leaderboard</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="contribute.html"><span>Contribute</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="profile.html"><span>Profile</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="api-keys.html"><span>API keys</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="api.html"><span>API</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="faq.html"><span>FAQ</span><span class="menu-arrow">&#8594;</span></a>
+    </nav>
+
+    <main>
+        <section class="section">
+            <div class="container max-w-600">
+                <div class="section-head-left">
+                    <p class="eyebrow">Developers</p>
+                    <h1 class="page-hero-title">The IntroHater API</h1>
+                    <p>
+                        One database of skip times for TV intros, recaps, and credits, open to any app.
+                        Look up an episode, get its segments as JSON, and skip. Reads are free and need
+                        no key. <span id="api-totals"></span>
+                    </p>
+                    <p style="margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap;">
+                        <a href="/api-docs" class="btn btn-primary">Full API reference</a>
+                        <a href="api-keys.html" class="btn btn-secondary">Get an API key</a>
+                    </p>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">What you can do</h2>
+                    <ul class="api-endpoints">
+                        <li>
+                            <code>GET /api/v1/segments/{videoId}</code>
+                            <span>The skip segments for one episode, in IntroHater's native format: label, start and end in seconds, votes, and verified status. No key needed.</span>
+                        </li>
+                        <li>
+                            <code>GET /api/v1/skipSegments</code>
+                            <span>The same segments in the SponsorBlock wire format, for clients that already speak it. No key needed.</span>
+                        </li>
+                        <li>
+                            <code>POST /api/v1/segments</code>
+                            <span>Submit a new or corrected timing. Needs a free API key with the write permission.</span>
+                        </li>
+                        <li>
+                            <code>GET /api/stats</code>
+                            <span>Live totals for the whole service: segments, episodes, shows, registered users, and skips served. No key needed.</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Quickstart</h2>
+                    <p>Ask for the segments of any episode by its IMDb episode ID
+                        (<code>tt0903747:1:1</code> is Breaking Bad, season 1, episode 1):</p>
+                    <div class="api-code">curl "https://introhater.com/api/v1/segments/tt0903747:1:1"</div>
+                    <p style="margin-top: 16px;">The answer is a JSON list of segments. Times are seconds into the episode:</p>
+                    <div class="api-code">[
+  {
+    "videoId": "tt0903747:1:1",
+    "start": 228,
+    "end": 246,
+    "label": "Intro",
+    "votes": 1,
+    "verified": true,
+    "seriesSkip": false
+  }
+]</div>
+                    <p style="margin-top: 16px;">An empty list means nobody has timed that episode yet.
+                        Episode IDs follow the pattern <code>imdbID:season:episode</code>. Every endpoint,
+                        parameter, and response field is in the <a href="/api-docs" class="text-link">full API reference</a>,
+                        and the <a href="https://github.com/introhaterapp/IntroHater/blob/main/docs/INTEGRATORS.md" target="_blank" rel="noopener noreferrer" class="text-link">integrator guide</a>
+                        covers which surface fits which kind of client.</p>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Rate limits</h2>
+                    <p>Limits are per 15 minutes unless noted. They are sized for real viewers and
+                        real integrations; a player checking the episode it is about to play never comes close.</p>
+                    <div class="table-container">
+                        <table class="api-table">
+                            <thead>
+                                <tr><th>Surface</th><th>Limit</th><th>Counted by</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Segment reads, no key</td><td>300 / 15 min</td><td>IP address</td></tr>
+                                <tr><td>Reads and writes with an API key</td><td>100 / 15 min</td><td>API key</td></tr>
+                                <tr><td>Everything under /api/</td><td>5,000 / hour</td><td>IP address</td></tr>
+                                <tr><td>Playback (manifests and stream lists)</td><td>600 / 15 min</td><td>IP address</td></tr>
+                                <tr><td>Segment submissions</td><td>10 / 15 min</td><td>IP address</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p style="margin-top: 12px;">Keys whose lookups look like a catalog sweep instead of
+                        viewer traffic are suspended automatically. There is no bulk export endpoint;
+                        cache per-episode answers on your side instead.</p>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Service status</h2>
+                    <div id="api-status">
+                        <div class="status-row"><span class="status-dot"></span><span class="status-name">Checking...</span><span class="status-detail"></span></div>
+                    </div>
+                    <p class="hint-line" id="api-status-note" style="margin-top: 10px;">Live from the status endpoint, refreshed every minute.</p>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Keys and licensing</h2>
+                    <p>Watching and reading never need a key. A key is only for submitting segments or
+                        reading keyed statistics, and it is free: sign in at the
+                        <a href="api-keys.html" class="text-link">API console</a> with Google or GitHub and create one.</p>
+                    <p style="margin-top: 10px;">The segment data is published under the
+                        <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer" class="text-link">Open Database License (ODbL) v1.0</a>.
+                        If you use the data, attribute IntroHater. The IntroHater code is open source under the MIT License.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <a href="/" class="logo">IntroHater</a>
+                    <p class="footer-tagline">
+                        Making streaming better, one skip at a time.
+                    </p>
+                </div>
+                <div class="footer-col">
+                    <h4>Product</h4>
+                    <ul>
+                        <li><a href="catalog.html">Catalog</a></li>
+                        <li><a href="leaderboard.html">Leaderboard</a></li>
+                        <li><a href="contribute.html">Contribute</a></li>
+                        <li><a href="https://github.com/introhaterapp/IntroHater/releases/tag/jellyfin-provider-v1.0.0.0" target="_blank" rel="noopener noreferrer">Jellyfin Plugin</a></li>
+                    </ul>
+                </div>
+                <div class="footer-col">
+                    <h4>Developers</h4>
+                    <ul>
+                        <li><a href="api.html">API</a></li>
+                        <li><a href="/api-docs">API Documentation</a></li>
+                        <li><a href="api-keys.html">API Console</a></li>
+                        <li><a href="https://github.com/introhaterapp/IntroHater">GitHub</a></li>
+                        <li><a href="https://github.com/introhaterapp/IntroHater/issues">Report Issue</a></li>
+                    </ul>
+                </div>
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul>
+                        <li><a href="privacy.html">Privacy Policy</a></li>
+                        <li><a href="terms.html">Terms of Service</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2026 IntroHater. Open source and community powered.</p>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        (function () {
+            var fmt = function (n) { return Number(n || 0).toLocaleString('en-US'); };
+
+            fetch('/api/stats')
+                .then(function (r) { return r.json(); })
+                .then(function (s) {
+                    var el = document.getElementById('api-totals');
+                    if (el && s && s.segments) {
+                        el.textContent = 'Right now it holds ' + fmt(s.segments) + ' segments across '
+                            + fmt(s.episodeCount) + ' episodes of ' + fmt(s.showCount) + ' shows.';
+                    }
+                })
+                .catch(function () { /* totals are a bonus; the page reads fine without them */ });
+
+            function renderStatus(data) {
+                var wrap = document.getElementById('api-status');
+                if (!wrap) return;
+                var rows = [];
+                var db = data.mongodb;
+                if (db) {
+                    rows.push({ name: 'Segment database', on: db.status === 'online', off: db.status !== 'online',
+                        detail: (db.status === 'online' ? 'Online' : 'Offline') + (db.latency ? ' · ' + Math.round(db.latency) + ' ms' : '') });
+                }
+                var streamKeys = ['torrentio', 'comet', 'mediafusion'].filter(function (k) { return data[k]; });
+                if (streamKeys.length) {
+                    var on = streamKeys.filter(function (k) { return data[k].status === 'online'; }).length;
+                    rows.push({ name: 'Stream sources', on: on === streamKeys.length, off: on === 0,
+                        detail: on + ' of ' + streamKeys.length + ' online' });
+                }
+                if (!rows.length) throw new Error('empty status');
+                wrap.innerHTML = rows.map(function (r) {
+                    return '<div class="status-row"><span class="status-dot ' + (r.on ? 'on' : (r.off ? 'off' : '')) + '"></span>'
+                        + '<span class="status-name">' + r.name + '</span>'
+                        + '<span class="status-detail">' + r.detail + '</span></div>';
+                }).join('');
+                var latest = Object.keys(data).reduce(function (m, k) {
+                    var t = data[k] && data[k].lastCheck ? new Date(data[k].lastCheck).getTime() : 0;
+                    return t > m ? t : m;
+                }, 0);
+                var note = document.getElementById('api-status-note');
+                if (note && latest) {
+                    note.textContent = 'Last checked ' + new Date(latest).toLocaleTimeString() + '. Refreshes every minute.';
+                }
+            }
+
+            function loadStatus() {
+                fetch('/api/status')
+                    .then(function (r) { return r.json(); })
+                    .then(renderStatus)
+                    .catch(function () {
+                        var wrap = document.getElementById('api-status');
+                        if (wrap) {
+                            wrap.innerHTML = '<div class="status-row"><span class="status-dot"></span>'
+                                + '<span class="status-name">Status unavailable</span>'
+                                + '<span class="status-detail">The status endpoint did not answer.</span></div>';
+                        }
+                    });
+            }
+            loadStatus();
+            setInterval(loadStatus, 60000);
+        })();
+    </script>
+</body>
+</html>

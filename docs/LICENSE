@@ -1,1 +1,26 @@
-Sorry, I don't know how to set up the contents for a LICENSE file.
+# IntroHater licensing
+
+IntroHater has two licenses, one for the code and one for the data.
+
+## Code — MIT
+
+The IntroHater software (server, addon, and clients) is licensed under the
+MIT License. The full text is in the `LICENSE` file at the repository root:
+
+https://github.com/introhaterapp/IntroHater/blob/main/LICENSE
+
+## Data — ODbL v1.0
+
+The skip segment database (the segment timestamps IntroHater serves) is
+licensed under the Open Database License (ODbL) v1.0:
+
+https://opendatacommons.org/licenses/odbl/1-0/
+
+In short:
+
+- You may use, copy, and build on the segment data, including commercially.
+- Attribute IntroHater.
+- If you publish a database built on this data, publish it under ODbL v1.0
+  as well (share-alike).
+
+Attribution: "Attribute IntroHater."

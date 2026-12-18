@@ -1,6 +1,6 @@
 # IntroHater - Status & Roadmap
 
-> Last updated: June 2026 — v2.1.0
+> Last updated: December 2026 — v2.1.0
 
 ## Architecture (v2.1.0)
 
@@ -31,6 +31,7 @@ Intro skip uses **HLS byte-range manifests only** (`/hls/manifest.m3u8` → ffpr
 | MP4 file preference from debrid | ✅ New |
 | Proxy URL resolution (StremThru/Comet) | ✅ Fixed (#10) |
 | AIOStreams config (base64url) | ✅ Fixed (#11) |
+| Database coverage expansion | ✅ New (#14) |
 | TorBox/Android TV crash/loop | ✅ Fixed (#5, #18) |
 | Desktop libVLC fallback | ✅ Fixed (#13) |
 
@@ -49,6 +50,7 @@ Select **Direct** on Android TV / Fire Stick for MKV torrents.
 - Most debrid content is MKV — dual-stream is the honest workaround
 - MP4 torrents may get full skip on TV (requires device validation)
 
-## Segment Data
+## Segment Sources
 
-All skip segments live in the IntroHater database (MongoDB) — intros, recaps, credits, and previews. FFprobe chapter discovery fills gaps as a fallback.
+1. The IntroHater database (MongoDB) — intros, recaps, credits, previews
+2. FFprobe chapter discovery (fallback)

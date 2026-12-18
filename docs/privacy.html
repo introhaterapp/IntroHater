@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 
     
-    <link rel="stylesheet" href="css/style.css?v=26">
+    <link rel="stylesheet" href="css/style.css?v=27">
 
     
     <link rel="icon" type="image/svg+xml" href="icon.svg">
@@ -59,6 +59,7 @@
         <a class="menu-item" href="contribute.html"><span>Contribute</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="profile.html"><span>Profile</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="api-keys.html"><span>API keys</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="api.html"><span>API</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="faq.html"><span>FAQ</span><span class="menu-arrow">&#8594;</span></a>
     </nav>
 
@@ -67,14 +68,14 @@
             <div class="container">
                 <div class="section-header section-header-lg text-center">
                     <h1>Privacy Policy</h1>
-                    <p>Last updated: December 27, 2025</p>
+                    <p>Last updated: December 17, 2026</p>
                 </div>
 
                 <div class="card legal-content">
                     <h2>1. Introduction</h2>
                     <p>IntroHater ("we," "our," or "us") is committed to protecting your privacy. This Privacy Policy
-                        explains how we collect, use, and safeguard your information when you use our Stremio addon and
-                        website.</p>
+                        explains how we collect, use, and safeguard your information when you use IntroHater with
+                        Stremio, Stremio Enhanced, Jellyfin, Emby, Kodi, or mpv, or visit our website.</p>
 
                     <h2>2. Information We Collect</h2>
                     <h3>2.1 Information You Provide</h3>
@@ -84,6 +85,10 @@
                             requests on your behalf.</li>
                         <li><strong>Skip Segment Contributions:</strong> When you submit skip segments, we store the
                             video identifier (IMDb ID), timing data, and an anonymized user identifier.</li>
+                        <li><strong>API Console Account:</strong> Watching never requires an account. If you sign in
+                            to the API console, we receive your name, email address, and profile image from your
+                            Google or GitHub account through our sign-in provider. We use it only to identify your
+                            account and the API keys you create.</li>
                     </ul>
 
                     <h3>2.2 Automatically Collected Information</h3>
@@ -116,6 +121,9 @@
                             authentication. We do not store or log your API key on our servers.</li>
                         <li><strong>OMDb API:</strong> Used to fetch show/movie metadata. No personal data is shared.
                         </li>
+                        <li><strong>Sign-in provider (Auth0):</strong> Handles the Google and GitHub sign-in for the
+                            API console. We receive your basic profile (name, email address, profile image) from
+                            the provider you choose.</li>
                     </ul>
 
                     <h2>6. Content Responsibility</h2>
@@ -130,7 +138,7 @@
                         <li>Request deletion of your data</li>
                         <li>Opt out of data collection by not using the service</li>
                     </ul>
-                    <p>To exercise these rights, please open an issue on our GitHub repository.</p>
+                    <p>To exercise these rights, email us at <a href="mailto:support@introhater.com">support@introhater.com</a> or open an issue on our GitHub repository.</p>
 
                     <h2>8. Children's Privacy</h2>
                     <p>IntroHater is not intended for users under 13 years of age. We do not knowingly collect personal
@@ -141,7 +149,8 @@
                         by updating the "Last updated" date.</p>
 
                     <h2>10. Contact Us</h2>
-                    <p>If you have questions about this Privacy Policy, please open an issue on our <a
+                    <p>If you have questions about this Privacy Policy, email us at <a
+                            href="mailto:support@introhater.com">support@introhater.com</a> or open an issue on our <a
                             href="https://github.com/introhaterapp/IntroHater/issues">GitHub repository</a>.</p>
                 </div>
             </div>
@@ -163,7 +172,18 @@
                     <ul>
                         <li><a href="catalog.html">Catalog</a></li>
                         <li><a href="leaderboard.html">Leaderboard</a></li>
-                        <li><a href="/#jellyfin">Jellyfin Plugin</a></li>
+                        <li><a href="contribute.html">Contribute</a></li>
+                        <li><a href="https://github.com/introhaterapp/IntroHater/releases/tag/jellyfin-provider-v1.0.0.0" target="_blank" rel="noopener noreferrer">Jellyfin Plugin</a></li>
+                    </ul>
+                </div>
+                <div class="footer-col">
+                    <h4>Developers</h4>
+                    <ul>
+                        <li><a href="api.html">API</a></li>
+                        <li><a href="/api-docs">API Documentation</a></li>
+                        <li><a href="api-keys.html">API Console</a></li>
+                        <li><a href="https://github.com/introhaterapp/IntroHater">GitHub</a></li>
+                        <li><a href="https://github.com/introhaterapp/IntroHater/issues">Report Issue</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">
@@ -171,14 +191,6 @@
                     <ul>
                         <li><a href="privacy.html">Privacy Policy</a></li>
                         <li><a href="terms.html">Terms of Service</a></li>
-                        <li><a href="admin.html">Admin</a></li>
-                    </ul>
-                </div>
-                <div class="footer-col">
-                    <h4>Developers</h4>
-                    <ul>
-                        <li><a href="https://github.com/introhaterapp/IntroHater">GitHub</a></li>
-                        <li><a href="https://github.com/introhaterapp/IntroHater/issues">Report Issue</a></li>
                     </ul>
                 </div>
             </div>

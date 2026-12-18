@@ -1,9 +1,7 @@
-version: '3.8'
-
 # IntroHater Development Environment
-# Start with: docker-compose up
-# Stop with: docker-compose down
-# View logs: docker-compose logs -f
+# Start with: docker compose up
+# Stop with: docker compose down
+# View logs: docker compose logs -f
 
 services:
   # MongoDB Database
@@ -11,7 +9,8 @@ services:
     image: mongo:7
     container_name: introhater-mongo
     ports:
-      - "27017:27017"
+      # Bound to localhost only: the database is never exposed to the network.
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo_data:/data/db
     environment:
@@ -29,20 +28,17 @@ services:
     container_name: introhater-app
     ports:
       - "7005:7005"
+    # App settings come from your .env (see .env.example); the two values
+    # below override it where compose networking differs from a bare host.
+    env_file:
+      - .env
     environment:
       - MONGODB_URI=mongodb://mongo:27017/introhater
       - PORT=7005
-      - NODE_ENV=development
+      - NODE_ENV=${NODE_ENV:-production}
     depends_on:
       mongo:
         condition: service_healthy
-    volumes:
-      # Mount source for hot-reload development (optional)
-      # Uncomment for development mode:
-      # - ./server.js:/app/server.js
-      # - ./src:/app/src
-      # - ./docs:/app/docs
-      - ./data:/app/data
     restart: unless-stopped
 
 volumes:

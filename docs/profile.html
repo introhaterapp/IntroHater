@@ -6,13 +6,14 @@
     <meta name="color-scheme" content="light only">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>IntroHater - My Profile</title>
+    <meta name="description" content="Your IntroHater profile: the skip segments you have contributed and the viewing time you have saved other people.">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
 
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=26">
+    <link rel="stylesheet" href="css/style.css?v=27">
     <meta name="theme-color" content="#6366f1">
     <script src="js/main.js" defer></script>
     <script src="js/toast.js" defer></script>
@@ -25,7 +26,7 @@
         <div class="glass-panel login-overlay-panel">
             <button id="closeOverlayBtn" class="modal-close-btn" aria-label="Close login dialog">&times;</button>
             <div class="text-center mb-16">
-                <h2 class="text-3xl">My Profile</h2>
+                <p class="text-3xl" style="font-weight: 700; margin: 0 0 8px;">My Profile</p>
                 <p class="page-hero-note">IntroHater has no accounts or passwords. Your profile is tied to your debrid key — the key for the service you watch with (Real-Debrid, TorBox, Premiumize or AllDebrid).</p>
                 <p class="page-hero-note">• Your key is stored only in this browser.</p>
                 <p class="page-hero-note">• Use the same key on another device and you'll see this same profile.</p>
@@ -86,11 +87,12 @@
         <a class="menu-item" href="contribute.html"><span>Contribute</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="profile.html"><span>Profile</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="api-keys.html"><span>API keys</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="api.html"><span>API</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="faq.html"><span>FAQ</span><span class="menu-arrow">&#8594;</span></a>
     </nav>
 
     <main>
-        <section class="section">
+        <section class="section profile-top-section">
             <div class="container container-profile">
 
                 <div id="show-login-panel" class="glass-panel d-none">
@@ -744,12 +746,13 @@
                         <li><a href="catalog.html">Catalog</a></li>
                         <li><a href="leaderboard.html">Leaderboard</a></li>
                         <li><a href="contribute.html">Contribute</a></li>
-                        <li><a href="/#jellyfin">Jellyfin Plugin</a></li>
+                        <li><a href="https://github.com/introhaterapp/IntroHater/releases/tag/jellyfin-provider-v1.0.0.0" target="_blank" rel="noopener noreferrer">Jellyfin Plugin</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">
                     <h4>Developers</h4>
                     <ul>
+                        <li><a href="api.html">API</a></li>
                         <li><a href="/api-docs">API Documentation</a></li>
                         <li><a href="api-keys.html">API Console</a></li>
                         <li><a href="https://github.com/introhaterapp/IntroHater">GitHub</a></li>
@@ -761,7 +764,6 @@
                     <ul>
                         <li><a href="privacy.html">Privacy Policy</a></li>
                         <li><a href="terms.html">Terms of Service</a></li>
-                        <li><a href="admin.html">Admin</a></li>
                     </ul>
                 </div>
             </div>

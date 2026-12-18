@@ -29,6 +29,11 @@ async function initializeCatalog() {
     
     window.jQuery('#catalogTable').DataTable({
         serverSide: true,
+        processing: true,
+        initComplete: function () {
+            const loader = document.getElementById('catalog-loading');
+            if (loader) loader.style.display = 'none';
+        },
         ajax: {
             url: `${API_BASE_URL}/api/catalog`,
             type: 'GET',

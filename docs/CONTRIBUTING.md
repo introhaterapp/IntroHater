@@ -1,43 +1,54 @@
 # Contributing to IntroHater
 
-Thank you for considering contributing to the IntroHater project! We welcome contributions from everyone. Here’s how you can help:
+Thanks for helping. This guide covers code contributions; if you just want
+to add or fix skip segments, use the
+[Contribute page](https://introhater.com/contribute.html) instead — no
+account or code needed.
 
-## How to Contribute
+## Setup
 
-1. **Fork the Repository**: Click on the "Fork" button at the top right of the repository page to create your own copy of the project.
+You need Node.js 20+, npm, and MongoDB (a local instance or an Atlas
+cluster both work). FFmpeg is used for chapter detection: on Windows the
+project uses the bundled `ffmpeg-static` binary; on Linux/macOS install
+ffmpeg with your package manager.
 
-2. **Clone Your Fork**: Use the following command to clone your forked repository to your local machine:
-   ```
-   git clone https://github.com/your-username/docs.git
-   ```
+```bash
+git clone https://github.com/introhaterapp/IntroHater.git
+cd IntroHater
+npm install
+cp .env.example .env   # then fill in at least MONGODB_URI and TOKEN_SECRET
+npm start              # server on http://localhost:7005
+```
 
-3. **Create a Branch**: Create a new branch for your feature or bug fix:
-   ```
-   git checkout -b your-feature-branch
-   ```
+`docker compose up` is an alternative: it starts MongoDB and the app
+together and reads the same `.env`.
 
-4. **Make Changes**: Make your changes in the codebase. Be sure to follow the coding style and conventions used in the project.
+## Tests and lint
 
-5. **Commit Your Changes**: Commit your changes with a descriptive message:
-   ```
-   git commit -m "Add a new feature"
-   ```
+```bash
+npm run test:unit         # Jest unit suite (the fast gate for changes)
+npm test                  # API suite in tests/api.test.js (needs the app deps installed)
+npm run test:integration  # Jest integration suite
+npx eslint .              # lint
+```
 
-6. **Push to Your Fork**: Push your changes back to your forked repository:
-   ```
-   git push origin your-feature-branch
-   ```
+The unit suite must pass before a change is merged. Commits run a Husky
+pre-commit hook (lint-staged + `eslint --fix`), so code must be
+ESLint-clean — including small things like unused variables in `catch`
+bindings; use an optional catch binding (`catch {`) when the error is
+not used.
 
-7. **Create a Pull Request**: Go to the original repository and click on "New Pull Request". Select your branch and submit the pull request.
+## Workflow
 
-## Guidelines
+1. Branch from `main` for each change.
+2. Keep changes focused; update docs in the same branch when behavior
+   changes.
+3. Run the unit suite (and the API suite if you touched routes).
+4. Open a pull request against `main` describing what changed and how
+   you verified it.
 
-- **Code Style**: Please adhere to the existing code style and conventions.
-- **Documentation**: If you add new features, please update the documentation accordingly.
-- **Testing**: Ensure that your changes do not break existing functionality. If applicable, add tests for your new features.
+## Licensing
 
-## Questions?
-
-If you have any questions or need help, feel free to reach out by opening an issue in the repository or contacting the maintainers.
-
-Thank you for your contributions!
+By contributing you agree that code contributions are licensed under the
+MIT License and segment data contributions under ODbL v1.0, both as
+described in `docs/LICENSE`.

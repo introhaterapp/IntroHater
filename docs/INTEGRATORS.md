@@ -141,3 +141,9 @@ The ODbL covers the **data only**. The IntroHater code in this
 repository is under its own license (see the repository's LICENSE
 file); using the API does not license the code, and the code license
 does not restrict the data.
+
+## Stremio addon surface
+
+This guide covers the REST API. The Stremio addon and playback
+protocol (manifest, stream, HLS, and subtitle endpoints) is documented
+separately in [STREMIO_PROTOCOL.md](STREMIO_PROTOCOL.md).

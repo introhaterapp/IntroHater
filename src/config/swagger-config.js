@@ -8,7 +8,7 @@ const options = {
         info: {
             title: 'IntroHater API',
             version: '2.1.0',
-            description: 'API for managing intro skip segments for videos. IntroHater automatically skips intros, outros, and recaps in Stremio. The Stremio addon/playback protocol surface (manifest, stream, HLS, subtitle endpoints) is documented separately in docs/STREMIO_PROTOCOL.md.\n\n**Data license:** the segment data served by this API, including the export and changes feeds, is available under the Open Database License (ODbL) v1.0 (https://opendatacommons.org/licenses/odbl/1-0/). Attribute IntroHater. The ODbL covers the data only; the IntroHater code is under the license in the repository (see `license` below).',
+            description: 'API for managing intro skip segments for videos. IntroHater automatically skips intros, outros, and recaps in Stremio. The Stremio addon/playback protocol surface (manifest, stream, HLS, subtitle endpoints) is documented separately in docs/STREMIO_PROTOCOL.md.\n\n**Data license:** the segment data served by this API is available under the Open Database License (ODbL) v1.0 (https://opendatacommons.org/licenses/odbl/1-0/). Attribute IntroHater. The ODbL covers the data only; the IntroHater code is under the license in the repository (see `license` below).',
             contact: {
                 name: 'IntroHater',
                 url: 'https://github.com/introhaterapp/IntroHater'
@@ -34,7 +34,7 @@ const options = {
                     type: 'apiKey',
                     in: 'header',
                     name: 'X-API-Key',
-                    description: 'API key for the versioned /api/v1 endpoints. Keys carry permissions (read:segments, write:segments, read:stats). Segment reads (GET /api/v1/segments/{videoId} and GET /api/v1/skipSegments) are public and need no key; a key is required for writes, the export and changes feeds, and stats, and is optional on reads, where it gives the request its own rate-limit budget. Create one in the API console (session login required).'
+                    description: 'API key for the versioned /api/v1 endpoints. Keys carry permissions (read:segments, write:segments, read:stats). Segment reads (GET /api/v1/segments/{videoId} and GET /api/v1/skipSegments) are public and need no key; a key is required for writes and stats, and is optional on reads, where it gives the request its own rate-limit budget. Create one in the API console (session login required).'
                 },
                 SessionAuth: {
                     type: 'apiKey',
@@ -61,7 +61,7 @@ const options = {
                 },
                 Segment: {
                     type: 'object',
-                    description: 'A skip segment as returned by the segment endpoints. Some segments may carry a subset of these fields.',
+                    description: 'A skip segment as stored and returned by the segment endpoints. Segments merged from external sources (AniSkip, TheIntroDB) may carry a subset of these fields.',
                     properties: {
                         videoId: { type: 'string', example: 'tt3107288:1:1', description: 'IMDb episode ID (tt<id>:<season>:<episode>), added at read time.' },
                         start: { type: 'number', example: 120.5, description: 'Segment start, seconds into the episode.' },
@@ -69,6 +69,7 @@ const options = {
                         label: { type: 'string', example: 'Intro', description: 'Intro, Outro, Recap, Preview, etc.' },
                         votes: { type: 'integer', example: 3, description: 'Net community vote count.' },
                         verified: { type: 'boolean', example: false },
+                        source: { type: 'string', example: 'community', description: 'Contributor user ID for community segments, or the external source name (aniskip, anime-skip, theintrodb, introdb).' },
                         seriesSkip: { type: 'boolean', example: false, description: 'True when the segment applies to every episode of the series.' },
                         contributors: { type: 'array', items: { type: 'string' } },
                         createdAt: { type: 'string', format: 'date-time' }
@@ -93,7 +94,15 @@ const options = {
                         skips: { type: 'number', example: 150000 },
                         savedTime: { type: 'number', example: 3600000 },
                         showCount: { type: 'number', example: 5000 },
-                        episodeCount: { type: 'number', example: 25000 }
+                        episodeCount: { type: 'number', example: 25000 },
+                        sources: {
+                            type: 'object',
+                            properties: {
+                                local: { type: 'number' },
+                                aniskip: { type: 'number' },
+                                animeSkip: { type: 'number' }
+                            }
+                        }
                     }
                 },
                 LeaderboardUser: {

@@ -187,7 +187,7 @@ router.get('/activity', async (req, res) => {
  * /api/stats:
  *   get:
  *     summary: Global statistics (integrator endpoint)
- *     description: Totals for the whole service — registered users, skips served, seconds of viewing time saved, segment counts, and catalog size.
+ *     description: Totals for the whole service — registered users, skips served, seconds of viewing time saved, segment counts, catalog size, and per-source segment counts.
  *     tags: [Public]
  *     responses:
  *       200:
@@ -210,6 +210,7 @@ router.get('/activity', async (req, res) => {
  *               segments: 160800
  *               showCount: 4249
  *               episodeCount: 51227
+ *               lastUpdated: '2026-01-01T00:00:00.000Z'
  */
 router.get('/stats', (req, res) => {
     res.json(globalStats);
