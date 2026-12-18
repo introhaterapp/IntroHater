@@ -155,7 +155,7 @@ footer .footer-bottom {
 
 .btn-primary {
     background: var(--accent);
-    color: #fff;
+    color: var(--text-main);
     box-shadow: 0 8px 20px rgba(255, 122, 92, 0.35);
 }
 
@@ -971,4 +971,15 @@ header .container .header-actions .btn-header-install {
 
 @keyframes ih-spin {
     to { transform: rotate(360deg); }
+}
+
+/* Sticky footer: on short pages the footer sits at the bottom of the viewport
+   instead of floating up under the content. */
+body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+}
+main {
+    flex: 1 0 auto;
 }

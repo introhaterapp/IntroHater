@@ -27,6 +27,10 @@ async function initializeCatalog() {
     if (!table) return;
 
     
+    window.jQuery('#catalogTable').on('draw.dt', function () {
+        const loader = document.getElementById('catalog-loading');
+        if (loader) loader.style.display = 'none';
+    });
     window.jQuery('#catalogTable').DataTable({
         serverSide: true,
         processing: true,

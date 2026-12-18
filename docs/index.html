@@ -483,7 +483,7 @@
         border: 0;
         border-radius: 8px;
         background: var(--coral);
-        color: #fff;
+        color: var(--navy);
         font-weight: 800;
         font-size: clamp(12px, 1.8vw, 15px);
         letter-spacing: 0.06em;
@@ -495,7 +495,7 @@
         transition: background 0.25s var(--ease-out), transform 0.18s var(--ease-out), opacity 0.18s var(--ease-out);
       }
       .copy-btn:active { transform: scale(0.97); opacity: 0.92; }
-      .copy-btn.copied { background: #1d9e4b; }
+      .copy-btn.copied { background: #1d9e4b; color: #fff; }
 
       /* ---------- FAQ overlay: where the words live ---------- */
       .faq {
@@ -923,17 +923,16 @@
         }
         requestAnimationFrame(frame);
 
-        /* ---------- community ticker ---------- */
-        var tickerLines = [
+        /* ---------- community ticker: live database activity ---------- */
+        var fallbackLines = [
           "A <b>94-second</b> intro just vanished mid-binge",
           "Someone's rewatch just got <b>1:12 shorter</b>",
           "Previously on? <b>Gone.</b>",
           "A theme song was <b>not</b> hummed along to, somewhere",
-          "<b>412 intros</b> skipped in the last hour",
           "Cold open ended. Intro <b>never stood a chance</b>",
-          "One less <b>\"skip intro\"</b> button hunt tonight",
-          "A <b>season 3 binge</b> just reclaimed 11 minutes"
+          "One less <b>\"skip intro\"</b> button hunt tonight"
         ];
+        var tickerLines = fallbackLines.slice();
         var ti = 0, tickerText = $("tickerText");
         tickerText.innerHTML = tickerLines[0];
         setInterval(function () {
@@ -944,6 +943,31 @@
             tickerText.classList.remove("swap");
           }, 320);
         }, 3800);
+        function escHtml(t) {
+          return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+        function agoText(ts) {
+          var mins = Math.max(1, Math.round((Date.now() - new Date(ts).getTime()) / 60000));
+          if (mins < 60) return mins + "m ago";
+          var hrs = Math.round(mins / 60);
+          if (hrs < 24) return hrs + "h ago";
+          return Math.round(hrs / 24) + "d ago";
+        }
+        function refreshTicker() {
+          fetch("/api/activity?limit=30").then(function (r) { return r.json(); }).then(function (items) {
+            if (!Array.isArray(items) || !items.length) return;
+            var seen = {}, lines = [];
+            items.forEach(function (it) {
+              if (!it || !it.title || seen[it.title]) return;
+              seen[it.title] = true;
+              var ep = it.episode ? " " + escHtml(it.episode) : "";
+              lines.push(escHtml(it.label || "Segment") + " added - <b>" + escHtml(it.title) + "</b>" + ep + " - " + agoText(it.timestamp));
+            });
+            if (lines.length >= 3) { tickerLines = lines; ti = 0; }
+          }).catch(function () { /* keep current lines */ });
+        }
+        refreshTicker();
+        setInterval(refreshTicker, 120000);
 
         /* ---------- platform picker + install bar ---------- */
         var platforms = [
@@ -952,7 +976,6 @@
           { name: "Kodi",     text: "Kodi add-on (.zip)",                  btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/kodi-addon-v1.0.0/script.service.introhater-1.0.0.zip" },
           { name: "Emby",     text: "introhater.com/emby-repo.json",       btn: "Copy",     copy: "https://introhater.com/emby-repo.json" },
           { name: "mpv",      text: "introhater.lua",                      btn: "Download", href: "https://github.com/introhaterapp/IntroHater/releases/download/mpv-script-v1.0.0/introhater.lua" },
-          { name: "Plex",     text: "introhater.com/api-docs",             btn: "Docs",     href: "/api-docs" }
         ];
         var pillsWrap = $("pills"), installLink = $("installLink"), copyBtn = $("copyBtn");
         var current = platforms[0];

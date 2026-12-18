@@ -573,6 +573,7 @@ h6 {
     display: flex;
     gap: 32px;
 }.nav-links a {
+    white-space: nowrap;
     color: var(--text-muted);
     font-size: 0.95rem;
     font-weight: 500;

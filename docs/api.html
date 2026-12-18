@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=27">
+    <link rel="stylesheet" href="css/style.css?v=28">
     <script src="js/toast.js" defer></script>
     <script src="js/main.js" defer></script>
     <style>
@@ -100,6 +100,21 @@
                     </p>
                 </div>
 
+                <div style="display: flex; gap: 16px; flex-wrap: wrap; margin-top: 24px;">
+                    <div class="glass-panel p-40" style="flex: 1 1 240px;">
+                        <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Just here to watch?</h2>
+                        <p>Install IntroHater in Stremio, Stremio Enhanced, Jellyfin, Emby, Kodi, or mpv
+                            and intros, recaps, and credits skip themselves. No account, no key.</p>
+                        <p style="margin-top: 14px;"><a href="configure.html" class="btn btn-primary">Set it up</a></p>
+                    </div>
+                    <div class="glass-panel p-40" style="flex: 1 1 240px;">
+                        <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Building something?</h2>
+                        <p>Free read access to every segment in the database, no key required.
+                            A key is only needed to submit timings of your own.</p>
+                        <p style="margin-top: 14px;"><a href="#quickstart" class="btn btn-secondary">Read the quickstart</a></p>
+                    </div>
+                </div>
+
                 <div class="glass-panel p-40 mt-24">
                     <h2 style="font-size: 1.25rem; margin-bottom: 12px;">What you can do</h2>
                     <ul class="api-endpoints">
@@ -122,7 +137,7 @@
                     </ul>
                 </div>
 
-                <div class="glass-panel p-40 mt-24">
+                <div class="glass-panel p-40 mt-24" id="quickstart">
                     <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Quickstart</h2>
                     <p>Ask for the segments of any episode by its IMDb episode ID
                         (<code>tt0903747:1:1</code> is Breaking Bad, season 1, episode 1):</p>
@@ -144,6 +159,20 @@
                         parameter, and response field is in the <a href="/api-docs" class="text-link">full API reference</a>,
                         and the <a href="https://github.com/introhaterapp/IntroHater/blob/main/docs/INTEGRATORS.md" target="_blank" rel="noopener noreferrer" class="text-link">integrator guide</a>
                         covers which surface fits which kind of client.</p>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Try it live</h2>
+                    <p>Look up any episode and see the exact JSON the API returns. Episode IDs follow
+                        the pattern <code>imdbID:season:episode</code>.</p>
+                    <p style="margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap;">
+                        <input id="try-id" type="text" value="tt0903747:1:1" spellcheck="false"
+                            style="flex: 1 1 220px; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--border, #d7e3ea); font: inherit;"
+                            aria-label="Episode ID">
+                        <button id="try-btn" type="button" class="btn btn-primary">Look up</button>
+                    </p>
+                    <p id="try-summary" class="hint-line" style="margin-top: 12px;">Breaking Bad, season 1, episode 1 is filled in. Hit Look up.</p>
+                    <div class="api-code" id="try-out" style="white-space: pre-wrap; word-break: break-word; display: none;"></div>
                 </div>
 
                 <div class="glass-panel p-40 mt-24">
@@ -175,6 +204,15 @@
                         <div class="status-row"><span class="status-dot"></span><span class="status-name">Checking...</span><span class="status-detail"></span></div>
                     </div>
                     <p class="hint-line" id="api-status-note" style="margin-top: 10px;">Live from the status endpoint, refreshed every minute.</p>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">The database, live</h2>
+                    <p id="ldb-updated">Checking the database...</p>
+                    <ul class="api-endpoints" id="ldb-recent" style="margin-top: 12px;"></ul>
+                    <p style="margin-top: 14px;">Found a timestamp that is off, or a show with no timings yet?
+                        <a href="contribute.html" class="text-link">Report a bad timestamp</a> or
+                        <a href="contribute.html" class="text-link">request a missing show</a> on the contribute page.</p>
                 </div>
 
                 <div class="glass-panel p-40 mt-24">
@@ -293,6 +331,83 @@
             }
             loadStatus();
             setInterval(loadStatus, 60000);
+        })();
+    </script>
+    <script>
+        (function () {
+            function esc(t) {
+                return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            }
+            function fmtTime(sec) {
+                sec = Math.max(0, Math.round(sec));
+                return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+            }
+            function ago(ts) {
+                var mins = Math.max(1, Math.round((Date.now() - new Date(ts).getTime()) / 60000));
+                if (mins < 60) return mins + 'm ago';
+                var hrs = Math.round(mins / 60);
+                if (hrs < 24) return hrs + 'h ago';
+                return Math.round(hrs / 24) + 'd ago';
+            }
+            var btn = document.getElementById('try-btn');
+            var input = document.getElementById('try-id');
+            var summary = document.getElementById('try-summary');
+            var out = document.getElementById('try-out');
+            function lookup() {
+                var id = (input.value || '').trim();
+                if (!id) { summary.textContent = 'Type an episode ID first.'; return; }
+                summary.textContent = 'Looking up ' + id + '...';
+                out.style.display = 'none';
+                fetch('/api/v1/segments/' + id)
+                    .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+                    .then(function (res) {
+                        var segs = Array.isArray(res.body) ? res.body : (res.body && res.body.segments) || [];
+                        out.textContent = JSON.stringify(res.body, null, 2);
+                        out.style.display = 'block';
+                        if (!segs.length) {
+                            summary.textContent = 'No segments for ' + id + ' yet. That episode has not been timed.';
+                            return;
+                        }
+                        summary.textContent = segs.length + (segs.length === 1 ? ' segment' : ' segments') + ': ' + segs.map(function (sg) {
+                            return (sg.label || 'Segment') + ' ' + fmtTime(sg.start) + '-' + fmtTime(sg.end) + (sg.verified ? ' (verified)' : '');
+                        }).join(' - ');
+                    })
+                    .catch(function () {
+                        summary.textContent = 'The lookup failed. Check the ID and try again.';
+                    });
+            }
+            if (btn && input) {
+                btn.addEventListener('click', lookup);
+                input.addEventListener('keydown', function (e) { if (e.key === 'Enter') lookup(); });
+            }
+            fetch('/api/stats')
+                .then(function (r) { return r.json(); })
+                .then(function (st) {
+                    var el = document.getElementById('ldb-updated');
+                    if (el && st) {
+                        el.textContent = Number(st.segments || 0).toLocaleString('en-US') + ' segments across '
+                            + Number(st.episodeCount || 0).toLocaleString('en-US') + ' episodes, last updated '
+                            + (st.lastUpdated ? new Date(st.lastUpdated).toLocaleString() : 'just now') + '.';
+                    }
+                })
+                .catch(function () { /* the block reads fine without it */ });
+            fetch('/api/activity?limit=12')
+                .then(function (r) { return r.json(); })
+                .then(function (items) {
+                    var ul = document.getElementById('ldb-recent');
+                    if (!ul || !Array.isArray(items)) return;
+                    var seen = {}, rows = [];
+                    items.forEach(function (it) {
+                        if (!it || !it.title || seen[it.title] || rows.length >= 6) return;
+                        seen[it.title] = true;
+                        rows.push('<li><code>' + esc(it.label || 'Segment') + '</code><span><b>' + esc(it.title) + '</b>'
+                            + (it.episode ? ' ' + esc(it.episode) : '') + ' - added ' + ago(it.timestamp) + '</span></li>');
+                    });
+                    if (rows.length) {
+                        ul.innerHTML = '<li><code>Recently added</code><span></span></li>' + rows.join('');
+                    }
+                })
+                .catch(function () { /* recent list is a bonus */ });
         })();
     </script>
 </body>
