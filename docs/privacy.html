@@ -81,8 +81,11 @@
                     <h3>2.1 Information You Provide</h3>
                     <ul>
                         <li><strong>Debrid API Key:</strong> If you use debrid integration, your API
-                            key is stored locally in your browser and Stremio configuration and is only used to authenticate
-                            requests on your behalf.</li>
+                            key is saved in your browser and in your Stremio add-on configuration. When you set up,
+                            the key is sent once to IntroHater's server, which checks it against your provider and
+                            does not keep it. After that, the key travels inside your add-on's configuration, so it
+                            passes through our server when your player loads streams, like every Stremio add-on.
+                            We do not store debrid keys in our database or write them to our logs.</li>
                         <li><strong>Skip Segment Contributions:</strong> When you submit skip segments, we store the
                             video identifier (IMDb ID), timing data, and an anonymized user identifier.</li>
                         <li><strong>API Console Account:</strong> Watching never requires an account. If you sign in
@@ -97,6 +100,10 @@
                             to improve accuracy.</li>
                         <li><strong>Server Logs:</strong> Standard web server logs including IP addresses, which are
                             retained for security purposes and automatically deleted after 30 days.</li>
+                        <li><strong>Watch History:</strong> Watching through the add-on records the titles you
+                            watch under your account identity, up to the 50 most recent, so Recently Watched and
+                            your personal stats work. This history is stored on our servers. Clearing your browser
+                            or removing the add-on does not delete it; email us and we will delete it for you.</li>
                     </ul>
 
                     <h2>3. How We Use Your Information</h2>
@@ -117,8 +124,10 @@
                     <h2>5. Third-Party Services</h2>
                     <p>IntroHater integrates with:</p>
                     <ul>
-                        <li><strong>Debrid services (Real-Debrid, TorBox, Premiumize, AllDebrid):</strong> Your API key is sent directly to your chosen provider's servers for
-                            authentication. We do not store or log your API key on our servers.</li>
+                        <li><strong>Debrid services (Real-Debrid, TorBox, Premiumize, AllDebrid):</strong> During setup,
+                            your key is sent to IntroHater's server once so we can verify it with your chosen
+                            provider; it is not stored or logged. While you watch, your add-on presents the key
+                            from its configuration so your provider can serve your streams.</li>
                         <li><strong>OMDb API:</strong> Used to fetch show/movie metadata. No personal data is shared.
                         </li>
                         <li><strong>Sign-in provider (Auth0):</strong> Handles the Google and GitHub sign-in for the
@@ -138,7 +147,7 @@
                         <li>Request deletion of your data</li>
                         <li>Opt out of data collection by not using the service</li>
                     </ul>
-                    <p>To exercise these rights, email us at <a href="mailto:support@introhater.com">support@introhater.com</a> or open an issue on our GitHub repository.</p>
+                    <p>To exercise these rights, email us at <a href="mailto:support@introhater.com">support@introhater.com</a>. Data requests are handled by email only, never in a public tracker.</p>
 
                     <h2>8. Children's Privacy</h2>
                     <p>IntroHater is not intended for users under 13 years of age. We do not knowingly collect personal

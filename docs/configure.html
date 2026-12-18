@@ -110,7 +110,10 @@
                         <p>
                             Pick your service, paste your key, press the button. We check it
                             before anything is installed, and tell you in plain words if
-                            something is wrong.
+                            something is wrong. The check sends your key to IntroHater once so
+                            we can verify it with your provider; we do not store it. Debrid
+                            services are paid subscriptions with their providers. IntroHater
+                            itself is free.
                         </p>
                         <div class="glass-panel p-40 mt-16">
                             <form id="config-form">
@@ -128,6 +131,10 @@
                                     <input type="text" id="debridKey" class="form-input mb-8" placeholder="Paste your key here"
                                         required>
                                     <p id="key-error" class="field-error d-none"></p>
+                                    <p class="hint-line">
+                                        Your key ends up inside your install link, like every Stremio
+                                        add-on, and stays on your devices.
+                                    </p>
                                     <p class="hint-line">
                                         Can't find your key?
                                         <a id="getKeyLink" href="https://real-debrid.com/apitoken" target="_blank"

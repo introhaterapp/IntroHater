@@ -5,6 +5,13 @@
 
 // B-9: catalog titles come from third-party metadata and contributor data;
 // anything interpolated into innerHTML must be escaped.
+function fmtTime(totalSeconds) {
+    const t = Math.max(0, Math.round(Number(totalSeconds) || 0));
+    const m = Math.floor(t / 60);
+    const s = t % 60;
+    return m + ':' + String(s).padStart(2, '0');
+}
+
 function esc(value) {
     return String(value ?? '').replace(/[&<>"']/g, (c) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -229,7 +236,7 @@ async function openSegmentModal(event) {
         html += `
             <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
                 <td><span class="badge" style="background: rgba(255,255,255,0.1);">${label}</span></td>
-                <td>${start}s - ${end}s <span style="color:var(--text-muted); font-size:0.8em">(${duration}s)</span></td>
+                <td>${fmtTime(start)} - ${fmtTime(end)} <span style="color:var(--text-muted); font-size:0.8em">(${fmtTime(duration)})</span></td>
             </tr>
         `;
     });

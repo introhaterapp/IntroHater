@@ -70,7 +70,7 @@
 
 | 🚀 **Instant** | 🧠 **Intelligent** | 🔒 **Private** |
 |:-:|:-:|:-:|
-| Zero-delay segment removal with pre-fetched data | Multi-source skip detection with fallback logic | Open source, no tracking, your data stays yours |
+| Zero-delay segment removal with pre-fetched data | Multi-source skip detection with fallback logic | Open source and free |
 
 </div>
 
@@ -219,9 +219,9 @@ flowchart LR
 
 1. **[Stremio](https://www.stremio.com/)** installed (desktop, mobile, or TV)
 2. A **debrid** account (Real-Debrid, TorBox, Premiumize, or AllDebrid)
-3. **[AIOstreams](https://aiostreams.elfhosted.com/stremio/configure)** configured with your debrid service + a scraper (Comet recommended)
+3. **A debrid service** (Real-Debrid, TorBox, Premiumize, or AllDebrid) set up in Stremio. A scraper add-on like [AIOstreams](https://aiostreams.elfhosted.com/stremio/configure) or Comet is optional — any stream source works
 
-IntroHater sits on top of those — it adds intro skip to streams AIOstreams finds. It is not a standalone scraper.
+IntroHater sits on top of your existing setup — it adds intro skip to the streams you already watch. It is not a standalone scraper.
 
 <div align="center">
 
@@ -229,7 +229,7 @@ IntroHater sits on top of those — it adds intro skip to streams AIOstreams fin
 
 </div>
 
-**Install flow:** Visit **[introhater.com/configure](https://introhater.com/configure.html)** → make your install link → install to Stremio. Watching needs no IntroHater account or API key; the debrid key belongs to your streaming setup (AIOstreams), not to IntroHater.
+**Install flow:** Visit **[introhater.com/configure](https://introhater.com/configure.html)** → make your install link → install to Stremio. Watching needs no IntroHater account or API key; the debrid key belongs to your streaming setup, not to IntroHater.
 
 **On Android TV / Fire Stick (MKV torrents):** pick the **Direct** stream for playback; use **Skip** on desktop for auto-skip.
 

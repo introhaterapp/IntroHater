@@ -346,7 +346,11 @@ app.use(errorHandler);
 
 
 app.use((req, res) => {
-    res.status(404).json({ success: false, error: "Route not found", path: req.path });
+    // API callers keep the JSON error; browsers get the branded 404 page.
+    if (req.path.startsWith('/api/') || req.path === '/api') {
+        return res.status(404).json({ success: false, error: "Route not found", path: req.path });
+    }
+    res.status(404).sendFile(path.join(__dirname, 'docs', '404.html'));
 });
 
 
