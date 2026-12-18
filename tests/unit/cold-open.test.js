@@ -18,6 +18,21 @@ const cacheService = require('../../src/services/cache-service');
 const { canByteRangeSkipOnClient } = require('../../src/utils/container-detection');
 
 jest.mock('axios');
+// SSRF gate stubbed open: this suite tests HLS behavior with mocked axios;
+// the gate itself is covered by ssrf.test.js. (The sandbox resolver also
+// maps public names into a reserved range, which would make these tests
+// environment-dependent if the real gate ran.)
+jest.mock('../../src/utils/ssrf', () => ({
+    isSafeUrl: jest.fn(() => true),
+    resolveAndCheck: jest.fn(async () => true),
+    fetchFollowingSafeRedirects: jest.fn(async (axios, url, opts = {}) => {
+        const method = (opts.method || 'GET').toLowerCase();
+        const res = await axios[method](url, opts);
+        const reported = res && res.request && res.request.res && res.request.res.responseUrl;
+        return { res, finalUrl: reported || url };
+    })
+}));
+
 jest.mock('child_process');
 
 // Builds a synthetic MP4 prefix: a sequence of top-level boxes with the

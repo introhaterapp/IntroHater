@@ -9,6 +9,7 @@ const axios = require('axios');
 
 const { getByteOffset, getStreamDetails, getRefinedOffsets, getChapters, generateFragmentedManifest, generateSmartManifest, smartManifestCoversIntro, generateInterstitialManifest } = require('../services/hls-proxy');
 const { getInterstitialAssetSegment, buildInterstitialAssetPlaylist } = require('../services/interstitial-asset');
+const { isSafeUrl, resolveAndCheck, fetchFollowingSafeRedirects } = require('../utils/ssrf');
 const skipService = require('../services/skip-service');
 const userService = require('../services/user-service');
 const cacheService = require('../services/cache-service');
@@ -27,24 +28,6 @@ function toVTTTime(seconds) {
 }
 
 // SSRF Protection: Block internal/private IP ranges
-function isSafeUrl(urlStr) {
-    try {
-        const url = new URL(urlStr);
-        const host = url.hostname.toLowerCase();
-
-        if (host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '::1') return false;
-
-        if (host.startsWith('10.') ||
-            host.startsWith('192.168.') ||
-            host.match(/^172\.(1[6-9]|2[0-9]|3[0-1])\./)) return false;
-
-        if (host === '169.254.169.254') return false;
-
-        return ['http:', 'https:'].includes(url.protocol);
-    } catch {
-        return false;
-    }
-}
 
 /*
  * PLATFORM COMPATIBILITY NOTES
@@ -91,6 +74,10 @@ router.get('/play', async (req, res) => {
         return res.status(400).send('Missing url parameter');
     }
 
+    if (!(await resolveAndCheck(streamUrl))) {
+        return res.status(400).send('Invalid url parameter');
+    }
+
     console.log(`${logPrefix} 📍 Resolving: ${streamUrl.substring(0, 60)}...`);
 
     // Skip resolution for proxy streaming URLs - they ARE the stream, not a redirect
@@ -106,15 +93,15 @@ router.get('/play', async (req, res) => {
     }
 
     try {
-        const resolveRes = await axios.get(streamUrl, {
-            maxRedirects: 5,
+        const { res: resolveRes, finalUrl } = await fetchFollowingSafeRedirects(axios, streamUrl, {
+            method: 'GET',
+            maxHops: 5,
             timeout: 15000,
             headers: { 'User-Agent': 'Stremio/4.4', 'Range': 'bytes=0-0' },
             responseType: 'stream'
         });
 
-        const finalUrl = resolveRes.request.res.responseUrl || resolveRes.config.url;
-        resolveRes.data.destroy();
+        if (resolveRes.data && typeof resolveRes.data.destroy === 'function') resolveRes.data.destroy();
 
         console.log(`${logPrefix} ✅ Resolved to: ${finalUrl.substring(0, 60)}...`);
         res.set('Access-Control-Allow-Origin', '*');

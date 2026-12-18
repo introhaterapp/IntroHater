@@ -23,17 +23,10 @@ const { detectContainer } = require('../utils/container-detection');
 const SMART_HEADER_SIZE = 5000000;
 
 
-// SSRF Protection (Duplicate of server logic for modularity)
-function isSafeUrl(urlStr) {
-    try {
-        const url = new URL(urlStr);
-        const host = url.hostname.toLowerCase();
-        if (host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '::1') return false;
-        if (host.startsWith('10.') || host.startsWith('192.168.') || host.match(/^172\.(1[6-9]|2[0-9]|3[0-1])\./)) return false;
-        if (host === '169.254.169.254') return false;
-        return ['http:', 'https:'].includes(url.protocol);
-    } catch { return false; }
-}
+// SSRF protection lives in one shared module (src/utils/ssrf.js): the old
+// per-file copies only string-matched a few literal prefixes and missed
+// DNS-resolved private addresses, CGNAT, mapped IPv6, and redirect hops.
+const { isSafeUrl, resolveAndCheck, fetchFollowingSafeRedirects } = require('../utils/ssrf');
 
 /**
  * Walks the top-level MP4 box headers in a buffer (typically the file's
@@ -115,7 +108,7 @@ async function detectFaststart(url) {
  * Follows redirects to get the final direct URL and Contents-Length
  */
 async function getStreamDetails(url) {
-    if (!isSafeUrl(url)) return { finalUrl: url, contentLength: null, duration: null, faststart: null };
+    if (!(await resolveAndCheck(url))) return { finalUrl: url, contentLength: null, duration: null, faststart: null };
 
     // Check cache first
     const cacheKey = `details:${url}`;
@@ -123,12 +116,11 @@ async function getStreamDetails(url) {
     if (cached) return cached;
 
     try {
-        const response = await axios.head(url, {
-            maxRedirects: 10,
-            validateStatus: (status) => status >= 200 && status < 400
+        const { res: response, finalUrl } = await fetchFollowingSafeRedirects(axios, url, {
+            method: 'HEAD',
+            maxHops: 5
         });
 
-        const finalUrl = response.request.res ? response.request.res.responseUrl : url;
         const contentLength = response.headers['content-length'] ? parseInt(response.headers['content-length']) : null;
 
         // Try to get duration via ffprobe (needed for accurate fragmentation)
@@ -136,14 +128,17 @@ async function getStreamDetails(url) {
         try {
             const args = [
                 '-v', 'error',
+                '-protocol_whitelist', 'file,http,https,tcp,tls',
                 '-show_entries', 'format=duration',
                 '-of', 'default=noprint_wrappers=1:nokey=1',
                 finalUrl
             ];
             const proc = spawn(ffprobePath, args);
+            const killTimer = setTimeout(() => { try { proc.kill('SIGKILL'); } catch { /* already gone */ } }, 20000);
             let stdout = '';
             proc.stdout.on('data', (d) => stdout += d);
             const exitCode = await new Promise(r => proc.on('close', r));
+            clearTimeout(killTimer);
             if (exitCode === 0 && stdout.trim()) duration = parseFloat(stdout.trim());
         } catch (e) {
             log.warn({ err: e.message }, 'Failed to get duration via ffprobe');
@@ -191,6 +186,7 @@ async function getByteOffset(url, startTime) {
             '-analyzeduration', '10000000',
             '-probesize', '10000000',
             '-v', 'error',
+            '-protocol_whitelist', 'file,http,https,tcp,tls',
             '-of', 'json',
             url
         ];
@@ -392,6 +388,7 @@ async function getRefinedOffsets(url, startSec, endSec) {
             '-analyzeduration', '10000000', // 10MB limit
             '-probesize', '10000000',       // 10MB limit
             '-v', 'error',
+            '-protocol_whitelist', 'file,http,https,tcp,tls',
             '-of', 'json',
             url
         ];
@@ -469,6 +466,7 @@ async function getChapters(url) {
         const args = [
             '-show_chapters',
             '-v', 'error',
+            '-protocol_whitelist', 'file,http,https,tcp,tls',
             '-of', 'json',
             url
         ];
@@ -647,7 +645,7 @@ ${videoUrl}
  */
 async function processExternalPlaylist(playlistUrl, skipStart = null, skipEnd = null) {
     try {
-        const response = await axios.get(playlistUrl);
+        const { res: response } = await fetchFollowingSafeRedirects(axios, playlistUrl, { method: 'GET', maxHops: 3 });
         const originalM3u8 = response.data;
         const lines = originalM3u8.split('\n');
 

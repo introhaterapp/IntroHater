@@ -10,6 +10,17 @@ process.env.VALIDATE_CONFIG_RATE_LIMIT_MAX = '1000';
 
 jest.mock('axios');
 
+// The SSRF gate has its own suite (ssrf.test.js); here it is stubbed open so
+// the mocked axios drives the validation behavior under test.
+jest.mock('../../src/utils/ssrf', () => ({
+    resolveAndCheck: jest.fn(async () => true),
+    fetchFollowingSafeRedirects: jest.fn(async (axios, url, opts = {}) => {
+        const method = (opts.method || 'GET').toLowerCase();
+        const res = await axios[method](url, opts);
+        return { res, finalUrl: url };
+    })
+}));
+
 jest.mock('../../src/middleware/debridAuth', () => ({
     verifyDebridKey: jest.fn(),
     getProvider: jest.fn(() => ({ name: 'Real-Debrid' }))

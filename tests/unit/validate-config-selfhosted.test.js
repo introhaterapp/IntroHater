@@ -4,6 +4,7 @@
 // self-hosted instance actually produces. (The mocked suite cannot see
 // these behaviors; the repo root __mocks__/axios.js returns {data:{}}
 // for everything, which is why this file unmocks axios.)
+process.env.ALLOW_PRIVATE_MANIFEST_URLS = 'true'; // this suite is the self-hosted case (issue #19)
 jest.unmock('axios'); // repo root __mocks__/axios.js otherwise auto-applies and returns {data:{}}
 const express = require('express');
 const http = require('http');

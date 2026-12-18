@@ -3,6 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const axios = require('axios');
+const { resolveAndCheck, fetchFollowingSafeRedirects } = require('../utils/ssrf');
 
 const skipService = require('../services/skip-service');
 const catalogService = require('../services/catalog');
@@ -230,7 +231,13 @@ router.post('/validate-config', validateConfigLimiter, async (req, res) => {
                 if (!url.endsWith('/manifest.json')) {
                     url = url + '/manifest.json';
                 }
-                const response = await axios.get(url, { timeout: 8000 });
+                const allowPrivate = process.env.ALLOW_PRIVATE_MANIFEST_URLS === 'true';
+                if (!allowPrivate && !(await resolveAndCheck(url))) {
+                    checks.scraper = { ok: false, message: "That link points at a private or local address, so it can't be checked from here." };
+                    res.json({ valid: false, checks, warnings });
+                    return;
+                }
+                const { res: response } = await fetchFollowingSafeRedirects(axios, url, { method: 'GET', timeout: 8000, maxHops: 3, allowPrivate });
                 let manifest = response.data;
                 if (typeof manifest === 'string') {
                     try {
