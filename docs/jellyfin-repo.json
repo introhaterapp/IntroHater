@@ -2,7 +2,7 @@
     {
         "guid": "7282a021-47b7-4d7e-a32e-93b6efcf85cc",
         "name": "IntroHater",
-        "description": "IntroHater is a community skip-segment database (160k+ segments, keyed by IMDb id). This plugin implements Jellyfin's IMediaSegmentProvider: for each episode or movie it looks up the item's segments in IntroHater (live, or from a locally synced copy of the database) and returns them as native Jellyfin media segments, so supported clients show their built-in Skip button. No audio fingerprinting, no file analysis.\n",
+        "description": "IntroHater is a community skip-segment database (350k+ segments, keyed by IMDb id). This plugin implements Jellyfin's IMediaSegmentProvider: for each episode or movie it looks up the item's segments in IntroHater (live, or from a locally synced copy of the database) and returns them as native Jellyfin media segments, so supported clients show their built-in Skip button. No audio fingerprinting, no file analysis.\n",
         "overview": "Media segment provider that supplies intro/outro/recap/preview segments from the IntroHater community database.",
         "owner": "IntroHater",
         "category": "Metadata",
