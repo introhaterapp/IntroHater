@@ -47,7 +47,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const observerOptions = {
-        threshold: 0.15,
+        // 0 included so elements taller than the viewport (e.g. the single
+        // .legal-content card on the privacy/terms pages) can still trigger:
+        // they can never reach 15% visibility on a phone screen.
+        threshold: [0, 0.15],
         rootMargin: '0px 0px -50px 0px'
     };
 
