@@ -1,0 +1,417 @@
+
+
+const express = require('express');
+const crypto = require('crypto');
+const router = express.Router();
+const axios = require('axios');
+
+const skipService = require('../services/skip-service');
+const userService = require('../services/user-service');
+const { requireDebridAuth: requireRdAuth, verifyDebridKey, DEBRID_PROVIDERS, sessionOrDebridAuth } = require('../middleware/debridAuth');
+const { generateUserToken, verifyUserToken } = require('../utils/auth');
+
+// Session probe for the contribute page: lets it offer the sign-in route
+// and submit under the account identity when a session exists.
+router.get('/auth/session', (req, res) => {
+    const authed = req.oidc && typeof req.oidc.isAuthenticated === 'function' && req.oidc.isAuthenticated();
+    if (!authed) return res.json({ authenticated: false });
+    const u = req.oidc.user || {};
+    res.json({ authenticated: true, user: { sub: u.sub, name: u.name || null, email: u.email || null } });
+});
+
+const rateLimit = require('express-rate-limit');
+const { SECURITY } = require('../config/constants');
+
+// Arch plan item 5: the SUBMIT / REPORT limits existed in
+// SECURITY.RATE_LIMITS but were never wired to a route — these
+// endpoints sat only under the global 5000/hr limit. They are now
+// enforced at the sizes the constants always described (both flows
+// are human-paced: a person submits or reports a segment a handful
+// of times per sitting). /generate-token mints the one-time
+// track/skip tokens, so it gets the SUBMIT size as well. /track/skip
+// deliberately keeps only the global limit: it fires once per real
+// skip during playback, and its one-time-token check is the actual
+// abuse control (decision D-1).
+const submitLimiter = rateLimit({
+    windowMs: SECURITY.RATE_LIMITS.SUBMIT.WINDOW_MS,
+    max: SECURITY.RATE_LIMITS.SUBMIT.MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many requests, please try again later.' }
+});
+const reportLimiter = rateLimit({
+    windowMs: SECURITY.RATE_LIMITS.REPORT.WINDOW_MS,
+    max: SECURITY.RATE_LIMITS.REPORT.MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many requests, please try again later.' }
+});
+
+
+/**
+ * @swagger
+ * /api/report:
+ *   post:
+ *     summary: Report a bad segment
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             allOf:
+ *               - $ref: '#/components/schemas/DebridKeyField'
+ *               - type: object
+ *                 required: [videoId]
+ *                 properties:
+ *                   videoId:
+ *                     type: string
+ *                     example: tt0903747:1:1
+ *                   segmentIndex:
+ *                     type: integer
+ *                     default: 0
+ *                   reason:
+ *                     type: string
+ *     responses:
+ *       200:
+ *         description: Report recorded
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string }
+ *       400:
+ *         description: Missing videoId or debrid key
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.post('/report', reportLimiter, requireRdAuth, async (req, res) => {
+    const { videoId, reason, segmentIndex } = req.body;
+    if (!videoId) return res.status(400).json({ success: false, error: "Video ID required" });
+
+    const userId = req.userId;
+    console.log(`[Report] User ${userId.substr(0, 6)} reported ${videoId} (Seg: ${segmentIndex}): ${reason || 'No reason'}`);
+
+    await skipService.reportSegment(videoId, segmentIndex || 0);
+    await userService.updateUserStats(userId, { votes: -1, videoId: videoId });
+
+    res.json({ success: true, message: "Issue reported. Thank you!" });
+});
+
+
+/**
+ * @swagger
+ * /api/submit:
+ *   post:
+ *     summary: Submit a skip segment (integrator endpoint)
+ *     description: |
+ *       Contributes a segment to the community database. The contributor identity is derived from the debrid key.
+ *       Duplicate segments (within 1s of an existing one for the same video) are not stored again and do not
+ *       count toward the contributor's stats: the response is `success: true` with `duplicate: true` and
+ *       `segment: null`. A newly stored segment returns the segment and increments the contributor's stats.
+ *     tags: [Segments]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             allOf:
+ *               - $ref: '#/components/schemas/DebridKeyField'
+ *               - type: object
+ *                 required: [imdbID, start, end]
+ *                 properties:
+ *                   imdbID:
+ *                     type: string
+ *                     example: tt0903747
+ *                     description: IMDb ID of the series or movie. Combine with season/episode for an episode segment.
+ *                   season:
+ *                     type: integer
+ *                     example: 1
+ *                   episode:
+ *                     type: integer
+ *                     example: 1
+ *                   start:
+ *                     type: number
+ *                     example: 0
+ *                   end:
+ *                     type: number
+ *                     example: 92.5
+ *                   label:
+ *                     type: string
+ *                     default: Intro
+ *                     example: Intro
+ *                   applyToSeries:
+ *                     type: boolean
+ *                     default: false
+ *                     description: Apply this segment to every episode of the series.
+ *           example:
+ *             rdKey: YOUR_DEBRID_KEY
+ *             imdbID: tt0903747
+ *             season: 1
+ *             episode: 1
+ *             start: 0
+ *             end: 92.5
+ *             label: Intro
+ *     responses:
+ *       200:
+ *         description: Segment stored, or flagged as a duplicate with a null segment when it already existed
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 duplicate: { type: boolean }
+ *                 segment:
+ *                   $ref: '#/components/schemas/Segment'
+ *       400:
+ *         description: Missing required fields, invalid start/end times, or debrid key
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Invalid debrid key
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.post('/submit', submitLimiter, sessionOrDebridAuth, async (req, res) => {
+    const { imdbID, season, episode, start, end, label, applyToSeries } = req.body;
+    if (!imdbID || start === undefined || end === undefined) {
+        return res.status(400).json({ success: false, error: "Something's missing — we need the show, a start time, and an end time." });
+    }
+
+    const startTime = parseFloat(start);
+    const endTime = parseFloat(end);
+    if (isNaN(startTime) || isNaN(endTime) || startTime < 0 || endTime <= startTime) {
+        return res.status(400).json({ success: false, error: "Those times don't work — the end time must be after the start time." });
+    }
+
+    const userId = req.userId;
+
+    let fullId = imdbID;
+    if (season && episode && !imdbID.includes(':')) {
+        fullId = `${imdbID}:${season}:${episode}`;
+    }
+
+    if (applyToSeries) {
+        console.log(`[Submit] User ${userId.substr(0, 6)} submitted GLOBAL SERIES SKIP ${start}-${end}s for ${imdbID}`);
+    } else {
+        console.log(`[Submit] User ${userId.substr(0, 6)} submitted ${start}-${end}s for ${fullId}`);
+    }
+
+    const newSeg = await skipService.addSkipSegment(fullId, startTime, endTime, label || "Intro", userId, applyToSeries);
+
+    // Times were already validated above, so a null segment here means the
+    // service rejected it as a duplicate. Report it as a duplicate and do
+    // not count it toward the contributor's stats.
+    if (!newSeg) {
+        return res.json({ success: true, duplicate: true, segment: null });
+    }
+
+    await userService.updateUserStats(userId, { segments: 1 });
+
+    res.json({ success: true, segment: newSeg });
+});
+
+
+/**
+ * @swagger
+ * /api/generate-token:
+ *   post:
+ *     summary: Issue a user token for skip tracking
+ *     description: |
+ *       Returns a one-time token bound to `userId`. Present it once to `POST /api/track/skip`;
+ *       the token's nonce is consumed on first successful use, so generate a fresh token per tracking call.
+ *       Authenticate with either the server `API_KEY` (x-api-key header) or a valid debrid key in the body.
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [userId]
+ *             properties:
+ *               userId:
+ *                 type: string
+ *               rdKey:
+ *                 type: string
+ *                 description: Debrid key (alternative to the x-api-key header).
+ *     responses:
+ *       200:
+ *         description: The issued token material
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 token: { type: string }
+ *                 timestamp: { type: integer, format: int64 }
+ *                 nonce: { type: string }
+ *       401:
+ *         description: No valid credential supplied
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.post('/generate-token', submitLimiter, async (req, res) => {
+    const { userId, rdKey, provider, key } = req.body || {};
+    const apiKey = req.headers['x-api-key'];
+    const serverKey = process.env.API_KEY;
+
+    // Fail closed. Two credential paths, and the token's userId is derived
+    // from whichever credential validated - never taken on trust from the
+    // request body alone. (The previous check compared the header against
+    // process.env.API_KEY even when API_KEY was unset, so undefined !==
+    // undefined was false and unauthenticated requests minted tokens for
+    // arbitrary userIds.)
+    let authorizedUserId = null;
+
+    if (serverKey && typeof apiKey === 'string' && apiKey.length > 0) {
+        const a = Buffer.from(apiKey);
+        const b = Buffer.from(serverKey);
+        if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+            // The holder of the server key vouches for the body userId.
+            if (typeof userId !== 'string' || !userId) {
+                return res.status(400).json({ error: "userId is required" });
+            }
+            authorizedUserId = userId;
+        }
+    }
+
+    // Debrid path: any of the four providers /api/submit accepts (this
+    // endpoint used to take Real-Debrid only — a leftover, not a policy).
+    // Body accepts { provider, key }, with { rdKey } kept as shorthand for
+    // a Real-Debrid key. RD binds to the account username as before; the
+    // other providers bind to the keyed hash, the same derivation the
+    // debrid middleware uses for contributor identity.
+    const debridKey = key || rdKey;
+    const debridProvider = (typeof provider === 'string' && provider ? provider : 'realdebrid').toLowerCase();
+    if (!authorizedUserId && debridKey) {
+        if (!DEBRID_PROVIDERS[debridProvider]) {
+            return res.status(400).json({ error: "Unknown debrid provider" });
+        }
+        if (debridProvider === 'realdebrid') {
+            try {
+                const rdRes = await axios.get('https://api.real-debrid.com/rest/1.0/user', {
+                    headers: { 'Authorization': `Bearer ${debridKey}` },
+                    timeout: 5000
+                });
+                const rdUser = rdRes && rdRes.data && (rdRes.data.username || rdRes.data.id);
+                if (!rdUser) {
+                    return res.status(401).json({ error: "Invalid RD Key" });
+                }
+                // Bind the token to the Real-Debrid account itself, so a valid
+                // key can only mint tokens for its own account identity.
+                authorizedUserId = `rd:${rdUser}`;
+            } catch {
+                return res.status(401).json({ error: "Invalid RD Key" });
+            }
+        } else {
+            const valid = await verifyDebridKey(debridProvider, debridKey).catch(() => false);
+            if (!valid) {
+                return res.status(401).json({ error: "Invalid debrid key" });
+            }
+            const prefix = { torbox: 'tb', premiumize: 'pm', alldebrid: 'ad' }[debridProvider];
+            authorizedUserId = `${prefix}:${crypto.createHash('sha256').update(String(debridKey)).digest('hex').substring(0, 32)}`;
+        }
+    }
+
+    if (!authorizedUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const tokenData = generateUserToken(authorizedUserId);
+    await userService.storeUserToken(authorizedUserId, tokenData.token, tokenData.timestamp, tokenData.nonce);
+    res.json({ ...tokenData, userId: authorizedUserId });
+});
+
+
+/**
+ * @swagger
+ * /api/track/skip:
+ *   post:
+ *     summary: Record time saved by a skip
+ *     description: |
+ *       Adds `duration` seconds to the user's (and the global) saved-time totals.
+ *       Authenticate with a token from `POST /api/generate-token` — send just `userId` + `token`;
+ *       the server verifies against the stored token record. Each token works once.
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [userId, token, duration]
+ *             properties:
+ *               userId:
+ *                 type: string
+ *               token:
+ *                 type: string
+ *               duration:
+ *                 type: number
+ *                 example: 92.5
+ *                 description: Seconds skipped.
+ *     responses:
+ *       200:
+ *         description: Recorded
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *       400:
+ *         description: Missing required fields
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Invalid, expired, or already-used token
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.post('/track/skip', async (req, res) => {
+    const { userId, token, duration } = req.body;
+    let { timestamp, nonce } = req.body;
+
+    if (!userId || !token || !duration) {
+        return res.status(400).json({ error: "Missing required fields" });
+    }
+
+    // verifyUserToken needs the timestamp/nonce the token was generated
+    // with. Clients only hold the token itself, so fall back to the record
+    // stored by /generate-token. Previously this called
+    // verifyUserToken(userId, token) with those arguments missing, which
+    // always returned false and made this endpoint permanently 401.
+    if (!timestamp || !nonce) {
+        const stored = await userService.getUserToken(userId);
+        if (!stored || stored.token !== token) {
+            return res.status(401).json({ error: "Invalid or expired token" });
+        }
+        timestamp = stored.timestamp;
+        nonce = stored.nonce;
+    }
+
+    const isValid = verifyUserToken(userId, token, timestamp, nonce);
+    if (!isValid) {
+        return res.status(401).json({ error: "Invalid or expired token" });
+    }
+
+    await userService.incrementSavedTime(userId, parseFloat(duration));
+    res.json({ success: true });
+});
+
+module.exports = router;

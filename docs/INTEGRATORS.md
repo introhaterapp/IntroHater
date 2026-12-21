@@ -1,0 +1,149 @@
+# IntroHater — Integrator Guide
+
+For external players, plugins, and services that want IntroHater skip
+segments **without** going through Stremio playback. (The Stremio addon /
+playback surface is documented separately in
+[STREMIO_PROTOCOL.md](STREMIO_PROTOCOL.md); the full REST reference is the
+OpenAPI spec at `/api/swagger.json`.)
+
+All endpoints below are under `/api/v1`. Auth depends on the surface:
+
+- **Reads are public — no key required.** The per-item lookup and the
+  SponsorBlock endpoint (`GET /api/v1/segments/{videoId}` and
+  `GET /api/v1/skipSegments`) work with no credentials; anonymous
+  requests are rate-limited per IP. Sending an API key
+  (`X-API-Key` header, `read:segments` permission) on a read is
+  optional and gives your client its own rate-limit budget.
+- **Writes and stats stay keyed.** Submitting segments and
+  `GET /api/v1/stats` require an API key with the matching
+  permission; get one from the API console.
+- **IDs:** segments are keyed by IMDb-style video IDs — `tt0903747:1:1`
+  is series `tt0903747`, season 1, episode 1. Movies/series roots are the
+  bare IMDb ID (`tt0903747`). Kitsu IDs (`kitsu:<id>:<episode>`) also work
+  anywhere an ID is accepted.
+- **Times:** seconds into the episode (numbers; per-item reads round to
+  whole seconds because overlapping community segments are merged).
+
+## Which surface should my client use?
+
+| Your client | Use | Why |
+|---|---|---|
+| Already speaks **SponsorBlock** (plugin, fork, script) | `GET /api/v1/skipSegments` | Drop-in wire format; only the base URL and the ID scheme differ from upstream SponsorBlock. No key needed, same as upstream. |
+| Player/plugin doing **live per-episode lookup** in IntroHater's native shape (Jellyfin, Kodi, mpv, Emby, alternative Stremio clients) | `GET /api/v1/segments/{videoId}` | Full native segment data (label, votes, verified, seriesSkip), ETag/Last-Modified so polling is cheap (304s). |
+| Service checking **many episodes for its users** | `GET /api/v1/segments/{videoId}` per episode, cached on your side | There is no bulk export; see the note below. Repeat lookups are cheap and expected. |
+| One-off / no key | `GET /api/segments/{videoId}` (unversioned) | Unauthenticated native lookup. Fine for scripts; versioned endpoints are the stable contract for real integrations. |
+
+Rule of thumb: **seek-based clients** (anything that controls its own
+player) should use one of the lookup endpoints.
+
+**Jellyfin:** a ready-made Media Segments provider plugin ships in this
+repository — see the [`jellyfin-provider/`](../jellyfin-provider/) folder
+(IMDb-id lookup against the endpoints above, native client Skip
+button on Jellyfin ≥ 10.10).
+Released as v1.0.0.0 (GitHub Release tag `jellyfin-provider-v1.0.0.0`);
+end users install it from the Jellyfin plugin Catalog via the IntroHater
+plugin repository manifest served at
+`https://introhater.com/jellyfin-repo.json` (the manifest source is
+[`docs/jellyfin-repo.json`](jellyfin-repo.json) in this repo, and its
+`sourceUrl` points at the release zip with an MD5 `checksum`). Verified
+end-to-end on Jellyfin 10.10.7: library scan → provider lookup → Media
+Segments API, the sync task, and a fresh-container Catalog install.
+
+## SponsorBlock endpoint
+
+```
+GET /api/v1/skipSegments?videoID=tt0903747:1:1&categories=["intro","outro"]
+```
+
+This is the [SponsorBlock API](https://wiki.sponsor.ajay.app/w/API_Docs)
+shape, mounted under `/api/v1` so it inherits the v1 router's
+permission check and rate limiting — the unversioned `/api`
+namespace uses debrid-key auth and is the wrong surface for it. One
+deliberate difference from upstream SponsorBlock:
+
+1. **`videoID` is an IMDb episode ID, not a YouTube ID.** SponsorBlock
+   clients must translate their item's IMDb ID (most media centers have
+   it) into `tt…:season:episode` form.
+
+Like upstream, this endpoint is unauthenticated. Anonymous requests
+are rate-limited per IP; an API key is optional and only gives the
+request its own rate-limit budget.
+
+### Parameters
+
+| Param | Required | Notes |
+|---|---|---|
+| `videoID` | yes | IntroHater video ID, e.g. `tt0903747:1:1`. Missing → `400`. |
+| `categories` | no | JSON array of SponsorBlock categories, e.g. `["intro","outro"]`. Omit for all categories. |
+| `category` | no | Single-category convenience form (`category=intro`); combined with `categories` when both are given. |
+| `actionTypes` | no | JSON array. All IntroHater segments are `skip`; a request that excludes `skip` matches nothing. |
+| `service` | no | Accepted and ignored (upstream uses it for YouTube/etc.). |
+
+### Response
+
+`200` with a JSON array, sorted by start time:
+
+```json
+[
+  {
+    "segment": [0, 92],
+    "UUID": "0f8e2c1a-…",
+    "category": "intro",
+    "actionType": "skip",
+    "locked": 0,
+    "votes": 3
+  }
+]
+```
+
+- `404` when the video is unknown **or** no segments match the requested
+  categories — SponsorBlock semantics (not `200` + `[]`).
+- `UUID` is deterministic (UUID v5 over videoId + category + start +
+  end): stored segments carry no id, so the same segment yields the same
+  UUID on every request.
+- `locked` is `1` for verified segments, else `0`.
+- **Not present:** `videoDuration` (IntroHater does not store episode
+  runtimes) and `userID` (contributor identities are never exposed, same
+)
+
+### Category mapping
+
+IntroHater stores a `label`; the endpoint translates it:
+
+| Stored label | SponsorBlock category | Note |
+|---|---|---|
+| `Intro`, `OP` | `intro` | `OP` is an anime opening. |
+| `Outro`, `Credits`, `ED` | `outro` | SponsorBlock files end credits under `outro`. |
+| `Recap`, `Preview` | `preview` | SponsorBlock's `preview` category explicitly covers recaps and previews. A recap is **not** mapped to `intro`. |
+| anything else | — | Omitted from this endpoint; still available via the native endpoints. |
+
+## No bulk export
+
+There is no endpoint that hands over the whole database, and no
+delta feed. Clients look segments up per episode and cache on their
+side. API keys are monitored for harvest patterns: a key whose
+lookups are almost always a brand-new show that is never queried
+again is suspended automatically. Serving viewers looks nothing
+like that — the same shows come back constantly — so normal
+integrations never trip it.
+
+## Data license
+
+The segment data served by this API — per-item reads and the
+SponsorBlock endpoint — is available
+under the **Open Database License (ODbL) v1.0**
+(<https://opendatacommons.org/licenses/odbl/1-0/>). You may use,
+share, and adapt the data, including commercially, provided you
+attribute IntroHater and keep derived databases open under the
+same license, as the ODbL requires.
+
+The ODbL covers the **data only**. The IntroHater code in this
+repository is under its own license (see the repository's LICENSE
+file); using the API does not license the code, and the code license
+does not restrict the data.
+
+## Stremio addon surface
+
+This guide covers the REST API. The Stremio addon and playback
+protocol (manifest, stream, HLS, and subtitle endpoints) is documented
+separately in [STREMIO_PROTOCOL.md](STREMIO_PROTOCOL.md).
