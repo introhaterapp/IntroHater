@@ -259,6 +259,16 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
         + '})();'
 }));
 
+// Social scrapers (LinkedIn etc.) fetch /og.png cross-origin; helmet's
+// default Cross-Origin-Resource-Policy: same-origin makes their image
+// pipelines refuse it. Exempt only this one public share image.
+app.use((req, res, next) => {
+    if (req.path === '/og.png') {
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    }
+    next();
+});
+
 app.use(express.static(path.join(__dirname, 'docs')));
 
 
