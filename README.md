@@ -21,11 +21,11 @@ Live counters are on the [home page](https://introhater.com). The full database 
 |--------|--------------|--------|
 | **Browser extension** | Skips on Netflix, Disney+, Max, Hulu, Prime Video, Peacock, Paramount+, Apple TV+, Crunchyroll, Stremio Web, and Plex Web. Per-type controls (auto-skip, button, or off), seek-bar markers, and in-player segment submission with no account. | [Chrome Web Store](https://chromewebstore.google.com/detail/intro-hater/jmcpbmieghlpjknnafoaejjodiefhppf) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/intro-hater/) |
 | **Stremio addon** | Serves your debrid streams with skip segments applied. Works in Stremio on every platform. | [Setup page](https://introhater.com/stremio.html) |
-| **Stremio Enhanced plugin** | Adds skipping inside the Stremio Enhanced app. | [Release](https://github.com/introhaterapp/IntroHater/releases/tag/introhater-enhanced-v1.0.0) |
+| **Stremio Enhanced plugin** | Adds skipping inside the Stremio Enhanced app. | [Download](https://introhater.com/downloads/introhater.plugin.js) |
 | **Jellyfin plugin** | Media Segments provider for Jellyfin 10.10+. See below. | [Repository manifest](https://introhater.com/jellyfin-repo.json) |
-| **Emby plugin** | Media Segments provider for Emby servers. | [Release](https://github.com/introhaterapp/IntroHater/releases/tag/emby-provider-v1.0.0.0) |
-| **Kodi add-on** | Skip prompts and buttons in Kodi. | [Release](https://github.com/introhaterapp/IntroHater/releases/tag/kodi-addon-v1.0.0) |
-| **mpv script** | Automatic skipping in the mpv player. | [Release](https://github.com/introhaterapp/IntroHater/releases/tag/mpv-script-v1.0.1) |
+| **Emby plugin** | Media Segments provider for Emby servers. | [Download](https://introhater.com/downloads/introhater_emby_1.0.0.0.zip) |
+| **Kodi add-on** | Skip prompts and buttons in Kodi. | [Download](https://introhater.com/downloads/plugin.video.introhater-1.0.0.zip) |
+| **mpv script** | Automatic skipping in the mpv player. | [Download](https://introhater.com/downloads/mpv/1.0.1/introhater.lua) |
 | **npm package** | Client library for Node integrations. | [npm](https://www.npmjs.com/package/introhater) |
 
 Every install route is also listed on the [install page](https://introhater.com/configure.html).
