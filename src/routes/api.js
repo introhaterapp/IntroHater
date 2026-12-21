@@ -13,6 +13,7 @@ const swaggerSpec = require('../config/swagger-config');
 const { searchWithProvider, fetchMetadataFromProvider } = require('../utils/data-provider');
 const { verifyDebridKey, getProvider } = require('../middleware/debridAuth');
 const { sendJsonWithETag } = require('../utils/http-cache');
+const { isValidReadId } = require('../utils/validate');
 
 const statsRoutes = require('./stats');
 const moderationRoutes = require('./moderation');
@@ -334,9 +335,9 @@ function catalogEntryToSearchItem(entry) {
  */
 router.get('/search', async (req, res) => {
     const { q } = req.query;
-    if (!q || !q.trim()) return res.json({ Search: [] });
+    if (typeof q !== 'string' || !q.trim()) return res.json({ Search: [] });
 
-    const query = q.trim();
+    const query = q.trim().slice(0, 200);
     const isImdbId = /^tt\d+$/i.test(query);
     const merged = [];
     const seen = new Set();
@@ -530,6 +531,9 @@ router.get('/catalog', async (req, res) => {
  *                 verified: false
  */
 router.get('/segments/:videoId', async (req, res) => {
+    if (!isValidReadId(req.params.videoId)) {
+        return res.status(400).json({ error: "Invalid videoId" });
+    }
     const list = (await skipService.getSegments(req.params.videoId) || []).map(({ source: _source, contributors: _contributors, ...rest }) => rest);
     // B-8: ETag/Last-Modified so integrators can poll cheaply (304s).
     const lastModified = (list || []).reduce((max, s) => {
