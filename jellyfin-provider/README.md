@@ -8,8 +8,8 @@
 
 A Jellyfin plugin that supplies **media segments from the
 [IntroHater](https://introhater.com) community database** — 160k+ crowdsourced
-intro/outro segments keyed by IMDb id — instead of computing them locally by
-audio fingerprinting (the approach of the Intro Skipper plugin).
+intro/outro segments keyed by IMDb id — instead of computing them locally
+(the approach of the Intro Skipper plugin).
 
 It implements Jellyfin's first-class **Media Segments API** provider
 interface (`IMediaSegmentProvider`, server ≥ 10.10). Jellyfin stores the
