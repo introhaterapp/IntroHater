@@ -1,0 +1,90 @@
+:root {
+    color-scheme: light only;
+    /* Design system: "One Screen, Alive" — the homepage language carried
+       site-wide. Pale sky surfaces, navy ink, ONE accent (coral), cream
+       cards. Flat only: no gradients, no glass, no glow shadows.
+       Type: Anton (display) / Archivo (body) / JetBrains Mono (numbers,
+       labels, keys, URLs). */
+    --surface: #eef6f9;
+    --surface-elevated: #fffaf1;
+    --accent: #ff7a5c;
+    --accent-ink: #2f4a67;
+    --text-main: #2f4a67;
+    --text-muted: #5b7a99;
+
+    /* Legacy aliases (keep theme compatibility) */
+    --bg-dark: var(--surface);
+    --bg-card: var(--surface-elevated);
+    --bg-elevated: #ffffff;
+
+    --primary: var(--accent);
+    --primary-hover: #e85d3f;
+    --primary-glow: rgba(255, 122, 92, 0.14);
+    --primary-dim: rgba(255, 122, 92, 0.09);
+
+    /* Aliases used by pages-v2.css */
+    --cream: #fffaf1;
+    --accent-hover: #e85d3f;
+    --font-sans: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --radius-md: 14px;
+
+    --text-dim: #7d99b4;
+
+    --border: rgba(47, 74, 103, 0.18);
+    --border-bright: rgba(47, 74, 103, 0.45);
+
+    --success: #1d9e4b;
+    --danger: #d64541;
+    --warning: #b45309;
+
+    --font-display: 'Anton', 'Archivo', sans-serif;
+    --font-body: 'Archivo', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Spacing scale */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    --space-7: 48px;
+    --space-8: 64px;
+
+    /* Type scale */
+    --text-xs: 0.75rem;
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.25rem;
+    --text-2xl: 1.5rem;
+    --text-3xl: 2rem;
+    --text-4xl: 2.75rem;
+
+    --container-width: 1200px;
+    --header-height: 72px;
+    --header-height-mobile: 64px;
+
+    --radius: 14px;
+    --radius-sm: 8px;
+    --radius-lg: 20px;
+    --radius-pill: 9999px;
+    --shadow-sm: 0 1px 2px rgba(47, 74, 103, 0.07);
+    --shadow-md: 0 2px 8px rgba(47, 74, 103, 0.08);
+    --shadow-lg: 0 6px 20px rgba(47, 74, 103, 0.10);
+    --shadow-premium: 0 6px 20px rgba(47, 74, 103, 0.10);
+
+    --transition-fast: 0.15s ease;
+    --transition-normal: 0.25s ease;
+    --transition-slow: 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+
+    /* Callout colors — flat tints with a strong left rule, no glass */
+    --callout-info-bg: rgba(47, 74, 103, 0.05);
+    --callout-info-border: var(--border-bright);
+    --callout-info-accent: var(--accent);
+    --callout-warning-bg: rgba(227, 179, 65, 0.12);
+    --callout-warning-border: #b45309;
+    --callout-warning-accent: var(--warning);
+    --callout-blue-bg: rgba(47, 74, 103, 0.05);
+    --callout-blue-border: var(--border-bright);
+}
