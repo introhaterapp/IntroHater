@@ -9,6 +9,7 @@ const skipService = require('../services/skip-service');
 const userService = require('../services/user-service');
 const { requireDebridAuth: requireRdAuth, verifyDebridKey, DEBRID_PROVIDERS, sessionOrDebridAuth } = require('../middleware/debridAuth');
 const { generateUserToken, verifyUserToken } = require('../utils/auth');
+const { isValidVideoId, isValidImdbId, isIntInRange, cleanLabelText, MAX_SEGMENT_END } = require('../utils/validate');
 
 // Session probe for the contribute page: lets it offer the sign-in route
 // and submit under the account identity when a session exists.
@@ -90,16 +91,28 @@ const reportLimiter = rateLimit({
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/report', reportLimiter, requireRdAuth, async (req, res) => {
-    const { videoId, reason, segmentIndex } = req.body;
-    if (!videoId) return res.status(400).json({ success: false, error: "Video ID required" });
+    try {
+        const { videoId, reason, segmentIndex } = req.body || {};
+        if (!videoId) return res.status(400).json({ success: false, error: "Video ID required" });
+        if (!isValidVideoId(videoId)) return res.status(400).json({ success: false, error: "Invalid video ID" });
+        if (segmentIndex !== undefined && !isIntInRange(segmentIndex, 0, 1000)) {
+            return res.status(400).json({ success: false, error: "Invalid segment index" });
+        }
+        if (reason !== undefined && (typeof reason !== 'string' || reason.length > 500)) {
+            return res.status(400).json({ success: false, error: "Invalid reason" });
+        }
 
-    const userId = req.userId;
-    console.log(`[Report] User ${userId.substr(0, 6)} reported ${videoId} (Seg: ${segmentIndex}): ${reason || 'No reason'}`);
+        const userId = req.userId;
+        console.log(`[Report] User ${userId.substr(0, 6)} reported ${videoId} (Seg: ${segmentIndex || 0}): ${reason || 'No reason'}`);
 
-    await skipService.reportSegment(videoId, segmentIndex || 0);
-    await userService.updateUserStats(userId, { votes: -1, videoId: videoId });
+        await skipService.reportSegment(videoId, segmentIndex || 0);
+        await userService.updateUserStats(userId, { votes: -1, videoId: videoId });
 
-    res.json({ success: true, message: "Issue reported. Thank you!" });
+        res.json({ success: true, message: "Issue reported. Thank you!" });
+    } catch (error) {
+        console.error('[Report] Error:', error);
+        res.status(500).json({ success: false, error: "Failed to record report" });
+    }
 });
 
 
@@ -182,42 +195,70 @@ router.post('/report', reportLimiter, requireRdAuth, async (req, res) => {
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/submit', submitLimiter, sessionOrDebridAuth, async (req, res) => {
-    const { imdbID, season, episode, start, end, label, applyToSeries } = req.body;
-    if (!imdbID || start === undefined || end === undefined) {
-        return res.status(400).json({ success: false, error: "Something's missing — we need the show, a start time, and an end time." });
+    try {
+        const { imdbID, season, episode, start, end, label, applyToSeries } = req.body || {};
+        if (!imdbID || start === undefined || end === undefined) {
+            return res.status(400).json({ success: false, error: "Something's missing — we need the show, a start time, and an end time." });
+        }
+
+        // imdbID used to be checked for presence only: an object body
+        // value reached imdbID.includes() below and threw, and a junk
+        // string became a junk fullId in the database.
+        if (!isValidImdbId(imdbID)) {
+            return res.status(400).json({ success: false, error: "That show ID doesn't look right — it should be an IMDb ID like tt0903747." });
+        }
+
+        const hasSeason = season !== undefined && season !== null && season !== '';
+        const hasEpisode = episode !== undefined && episode !== null && episode !== '';
+        if (hasSeason !== hasEpisode
+            || (hasSeason && !isIntInRange(Number(season), 0, 999))
+            || (hasEpisode && !isIntInRange(Number(episode), 0, 9999))) {
+            return res.status(400).json({ success: false, error: "Season and episode must be whole numbers, given together." });
+        }
+
+        const startTime = parseFloat(start);
+        const endTime = parseFloat(end);
+        if (isNaN(startTime) || isNaN(endTime) || startTime < 0 || endTime <= startTime || endTime > MAX_SEGMENT_END) {
+            return res.status(400).json({ success: false, error: "Those times don't work — the end time must be after the start time." });
+        }
+
+        const cleanLabel = label === undefined ? 'Intro' : cleanLabelText(label);
+        if (cleanLabel === null) {
+            return res.status(400).json({ success: false, error: "That label doesn't work — keep it short and simple." });
+        }
+
+        const userId = req.userId;
+
+        let fullId = imdbID;
+        if (hasSeason && hasEpisode) {
+            fullId = `${imdbID}:${Number(season)}:${Number(episode)}`;
+        }
+
+        // Strict boolean when the field is sent (a truthy string used
+        // to fan a segment out to a whole series); absent stays absent.
+        const toSeries = applyToSeries === undefined ? undefined : applyToSeries === true;
+        if (toSeries) {
+            console.log(`[Submit] User ${userId.substr(0, 6)} submitted GLOBAL SERIES SKIP ${start}-${end}s for ${imdbID}`);
+        } else {
+            console.log(`[Submit] User ${userId.substr(0, 6)} submitted ${start}-${end}s for ${fullId}`);
+        }
+
+        const newSeg = await skipService.addSkipSegment(fullId, startTime, endTime, cleanLabel, userId, toSeries);
+
+        // Times were already validated above, so a null segment here means the
+        // service rejected it as a duplicate. Report it as a duplicate and do
+        // not count it toward the contributor's stats.
+        if (!newSeg) {
+            return res.json({ success: true, duplicate: true, segment: null });
+        }
+
+        await userService.updateUserStats(userId, { segments: 1 });
+
+        res.json({ success: true, segment: newSeg });
+    } catch (error) {
+        console.error('[Submit] Error:', error);
+        res.status(500).json({ success: false, error: "Failed to submit segment" });
     }
-
-    const startTime = parseFloat(start);
-    const endTime = parseFloat(end);
-    if (isNaN(startTime) || isNaN(endTime) || startTime < 0 || endTime <= startTime) {
-        return res.status(400).json({ success: false, error: "Those times don't work — the end time must be after the start time." });
-    }
-
-    const userId = req.userId;
-
-    let fullId = imdbID;
-    if (season && episode && !imdbID.includes(':')) {
-        fullId = `${imdbID}:${season}:${episode}`;
-    }
-
-    if (applyToSeries) {
-        console.log(`[Submit] User ${userId.substr(0, 6)} submitted GLOBAL SERIES SKIP ${start}-${end}s for ${imdbID}`);
-    } else {
-        console.log(`[Submit] User ${userId.substr(0, 6)} submitted ${start}-${end}s for ${fullId}`);
-    }
-
-    const newSeg = await skipService.addSkipSegment(fullId, startTime, endTime, label || "Intro", userId, applyToSeries);
-
-    // Times were already validated above, so a null segment here means the
-    // service rejected it as a duplicate. Report it as a duplicate and do
-    // not count it toward the contributor's stats.
-    if (!newSeg) {
-        return res.json({ success: true, duplicate: true, segment: null });
-    }
-
-    await userService.updateUserStats(userId, { segments: 1 });
-
-    res.json({ success: true, segment: newSeg });
 });
 
 
@@ -384,11 +425,23 @@ router.post('/generate-token', submitLimiter, async (req, res) => {
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/track/skip', async (req, res) => {
-    const { userId, token, duration } = req.body;
-    let { timestamp, nonce } = req.body;
+  try {
+    const { userId, token, duration } = req.body || {};
+    let { timestamp, nonce } = req.body || {};
 
     if (!userId || !token || !duration) {
         return res.status(400).json({ error: "Missing required fields" });
+    }
+
+    if (typeof userId !== 'string' || typeof token !== 'string') {
+        return res.status(400).json({ error: "Invalid fields" });
+    }
+
+    // duration used to flow into the saved-time totals as a raw
+    // parseFloat: a NaN or negative value poisoned the totals.
+    const durationSeconds = parseFloat(duration);
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > MAX_SEGMENT_END) {
+        return res.status(400).json({ error: "Invalid duration" });
     }
 
     // verifyUserToken needs the timestamp/nonce the token was generated
@@ -410,8 +463,12 @@ router.post('/track/skip', async (req, res) => {
         return res.status(401).json({ error: "Invalid or expired token" });
     }
 
-    await userService.incrementSavedTime(userId, parseFloat(duration));
+    await userService.incrementSavedTime(userId, durationSeconds);
     res.json({ success: true });
+  } catch (error) {
+    console.error('[TrackSkip] Error:', error);
+    res.status(500).json({ error: "Failed to record skip" });
+  }
 });
 
 module.exports = router;

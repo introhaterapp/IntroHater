@@ -8,6 +8,10 @@ const analyticsService = require('../services/analytics');
 const harvestGuard = require('../services/harvest-guard');
 const cacheService = require('../services/cache-service');
 const { SECURITY } = require('../config/constants');
+const { isValidVideoId, isIntInRange } = require('../utils/validate');
+
+const MODERATION_ACTIONS = ['approve', 'delete'];
+const BANNER_LEVELS = ['info', 'warning', 'error', 'success'];
 const {
     isAdminPasswordValid,
     isAdminRequest,
@@ -149,11 +153,12 @@ router.post('/admin/keys/:id/harvest-reset', async (req, res) => {
 });
 
 router.post('/admin/pending', async (req, res) => {
+  try {
     const data = await skipService.getPendingModeration();
 
     const enrich = async (list) => {
         return Promise.all(list.map(async (item) => {
-            const parts = item.fullId.split(':');
+            const parts = String(item.fullId || '').split(':');
             const imdbId = parts[0];
             const season = parts[1];
             const episode = parts[2];
@@ -195,6 +200,10 @@ router.post('/admin/pending', async (req, res) => {
     const reported = await enrich(data.reported);
 
     res.json({ pending, reported });
+  } catch (error) {
+    console.error('Error loading moderation queue:', error);
+    res.status(500).json({ error: 'Failed to load moderation queue' });
+  }
 });
 
 
@@ -233,9 +242,17 @@ router.post('/admin/pending', async (req, res) => {
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/admin/resolve', async (req, res) => {
-    const { fullId, index, action } = req.body;
-    const success = await skipService.resolveModeration(fullId, index, action);
-    res.json({ success });
+    try {
+        const { fullId, index, action } = req.body || {};
+        if (!isValidVideoId(fullId)) return res.status(400).json({ error: "Invalid fullId" });
+        if (!isIntInRange(index, 0, 100000)) return res.status(400).json({ error: "Invalid index" });
+        if (!MODERATION_ACTIONS.includes(action)) return res.status(400).json({ error: "Invalid action" });
+        const success = await skipService.resolveModeration(fullId, index, action);
+        res.json({ success });
+    } catch (error) {
+        console.error('Error resolving moderation item:', error);
+        res.status(500).json({ error: 'Failed to resolve moderation item' });
+    }
 });
 
 
@@ -277,11 +294,22 @@ router.post('/admin/resolve', async (req, res) => {
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/admin/resolve-bulk', async (req, res) => {
-    const { items, action } = req.body;
-    if (!items || !Array.isArray(items)) return res.status(400).json({ error: "Invalid items" });
+    try {
+        const { items, action } = req.body || {};
+        if (!items || !Array.isArray(items) || items.length > 200) return res.status(400).json({ error: "Invalid items" });
+        if (!MODERATION_ACTIONS.includes(action)) return res.status(400).json({ error: "Invalid action" });
+        for (const item of items) {
+            if (!item || !isValidVideoId(item.fullId) || !isIntInRange(item.index, 0, 100000)) {
+                return res.status(400).json({ error: "Invalid item" });
+            }
+        }
 
-    const count = await skipService.resolveModerationBulk(items, action);
-    res.json({ success: true, count });
+        const count = await skipService.resolveModerationBulk(items, action);
+        res.json({ success: true, count });
+    } catch (error) {
+        console.error('Error resolving moderation items:', error);
+        res.status(500).json({ error: 'Failed to resolve moderation items' });
+    }
 });
 
 
@@ -617,7 +645,16 @@ router.get('/banner', async (req, res) => {
  *               $ref: '#/components/schemas/Error'
  */
 router.post('/admin/banner/update', async (req, res) => {
-    const { message, level, enabled } = req.body;
+    const { message, level, enabled } = req.body || {};
+    if (message !== undefined && (typeof message !== 'string' || message.length > 300)) {
+        return res.status(400).json({ error: "Invalid message" });
+    }
+    if (level !== undefined && !BANNER_LEVELS.includes(level)) {
+        return res.status(400).json({ error: "Invalid level" });
+    }
+    if (enabled !== undefined && typeof enabled !== 'boolean') {
+        return res.status(400).json({ error: "Invalid enabled flag" });
+    }
     try {
         const config = await bannerRepository.updateBannerConfig(message, level, enabled);
         res.json({ success: true, config });

@@ -7,6 +7,7 @@ const { SECURITY } = require('../config/constants');
 const { apiKeyAuth, publicReadAuth, createRateLimiter, requirePermission } = require('../middleware/apiAuth');
 const { sendJsonWithETag } = require('../utils/http-cache');
 const { toSponsorBlockResponse } = require('../utils/sponsorblock');
+const { isValidVideoId, isValidReadId, isValidSegmentTimes } = require('../utils/validate');
 const log = require('../utils/logger').api;
 
 // OpenAPI components (security schemes, schemas) live in
@@ -79,6 +80,9 @@ const publicReadLimiter = createRateLimiter({
 router.get('/segments/:videoId', publicReadAuth, publicReadLimiter, requirePermission('read:segments'), async (req, res) => {
     try {
         const { videoId } = req.params;
+        if (!isValidReadId(videoId)) {
+            return res.status(400).json({ error: "Invalid videoId" });
+        }
         const segments = (await skipService.getSegments(videoId) || []).map(({ source: _source, contributors: _contributors, ...rest }) => rest);
         const lastModified = (segments || []).reduce((max, s) => {
             const t = s.createdAt ? new Date(s.createdAt) : null;
@@ -153,6 +157,9 @@ router.get('/skipSegments', publicReadAuth, publicReadLimiter, requirePermission
         const videoID = req.query.videoID;
         if (!videoID) {
             return res.status(400).json({ error: "Query parameter 'videoID' is required" });
+        }
+        if (!isValidReadId(videoID)) {
+            return res.status(400).json({ error: "Invalid videoID" });
         }
         const segments = await skipService.getSegments(videoID);
         const result = toSponsorBlockResponse(segments, videoID, req.query);
@@ -256,14 +263,25 @@ router.post('/segments', deviceSubmitLimiter, async (req, res, next) => {
 
 router.post('/segments', apiKeyAuth, apiLimiter, requirePermission('write:segments'), async (req, res) => {
     try {
-        const { videoId, start, end, label } = req.body;
+        const { videoId, start, end, label } = req.body || {};
 
         if (!videoId || typeof start !== 'number' || typeof end !== 'number') {
             return res.status(400).json({ error: "Missing required fields: videoId, start, end" });
         }
 
-        if (start < 0 || end <= start) {
+        if (!isValidVideoId(videoId)) {
+            return res.status(400).json({ error: "Invalid videoId" });
+        }
+
+        // Number.isFinite matters here: NaN passes a typeof check and
+        // every comparison against it is false, so NaN times used to
+        // sail past the range check below into the database.
+        if (!isValidSegmentTimes(start, end)) {
             return res.status(400).json({ error: "Invalid segment times" });
+        }
+
+        if (label !== undefined && (typeof label !== 'string' || label.length > 32)) {
+            return res.status(400).json({ error: "Invalid label" });
         }
 
         const userId = req.apiKey?.userId || req.apiKey?.name || 'api_user';
