@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: introhater
+    env: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/stats
+    autoDeploy: true
+    envVars:
+      # Render assigns the port via env; the app's built-in default is 7005
+      # (src/config/constants.js) but the PORT env var always wins.
+      - key: PORT
+        value: 10000
+      - key: NODE_ENV
+        value: production
+      # Secrets and instance-specific values: set them in the Render
+      # dashboard (sync: false keeps them out of this file).
+      - key: MONGODB_URI
+        sync: false
+      - key: TOKEN_SECRET
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: AUTH0_CLIENT_ID
+        sync: false
+      - key: AUTH0_ISSUER_BASE_URL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false
+      - key: OMDB_API_KEY
+        sync: false
+      - key: RPDB_KEY
+        sync: false
+      - key: ANIME_TS_CLIENT_ID
+        sync: false
+      - key: MEDIA_LOOKUP_API_KEY
+        sync: false
+      - key: PUBLIC_READ_ENABLED
+        sync: false
+      - key: DUMP_IMPORT_ENABLED
+        sync: false

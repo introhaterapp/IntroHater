@@ -1,0 +1,1121 @@
+/* ============================================================
+   IntroHater pages v2 — the homepage design language, applied
+   to the accessory pages. Loaded last (see style.css) so these
+   rules win over components.css / pages.css at equal specificity.
+   Language: pale sky field, navy ink, coral accent, cream cards,
+   Anton display type, Archivo body, JetBrains Mono labels.
+   ============================================================ */
+
+::selection {
+    background: var(--accent);
+    color: #fff;
+}
+
+/* ---------- Header & footer ---------- */
+
+header {
+    background: rgba(255, 255, 255, 0.92);
+    border-bottom: 1.5px solid var(--text-main);
+    backdrop-filter: blur(8px);
+}
+
+.logo {
+    font-family: var(--font-sans);
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    color: var(--text-main);
+}
+
+.nav-links a {
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 6px 12px;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nav-links a:hover {
+    background: var(--surface);
+    color: var(--text-main);
+}
+
+footer {
+    background: var(--text-main);
+    color: var(--cream);
+    border-top: none;
+    margin-top: 80px;
+}
+
+footer h4,
+footer .footer-col h4 {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    color: var(--accent);
+    margin-bottom: 14px;
+}
+
+footer a {
+    color: rgba(255, 250, 241, 0.78);
+}
+
+footer a:hover {
+    color: #fff;
+}
+
+footer p,
+footer li {
+    color: rgba(255, 250, 241, 0.72);
+}
+
+footer .footer-bottom {
+    border-top: 1px solid rgba(255, 250, 241, 0.18);
+}
+
+/* ---------- Heroes ---------- */
+
+.page-hero {
+    text-align: left;
+    padding-top: 56px;
+    padding-bottom: 30px;
+    border-bottom: 2px solid var(--text-main);
+    margin-bottom: 40px;
+}
+
+.eyebrow,
+.page-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--accent-hover);
+    margin-bottom: 14px;
+}
+
+.page-hero-title,
+.section-head-left h1 {
+    font-family: var(--font-display);
+    font-size: clamp(2.9rem, 6.5vw, 4.4rem);
+    line-height: 0.98;
+    letter-spacing: 0.005em;
+    text-transform: uppercase;
+    color: var(--text-main);
+    margin-bottom: 16px;
+}
+
+.page-hero-subtitle {
+    font-size: 1.13rem;
+    line-height: 1.55;
+    color: var(--text-muted);
+    max-width: 600px;
+    margin: 0;
+}
+
+.page-hero-subtitle + .page-hero-subtitle {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.6;
+    margin-top: 14px;
+}
+
+.section-head-left {
+    border-bottom: 2px solid var(--text-main);
+    padding-bottom: 26px;
+    margin-bottom: 36px;
+}
+
+.section-head-left p {
+    font-size: 1.08rem;
+    line-height: 1.6;
+    color: var(--text-muted);
+    max-width: 600px;
+}
+
+.section-title {
+    font-family: var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    color: var(--text-main);
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+    border-radius: 999px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn:active {
+    transform: translateY(1px);
+}
+
+.btn-primary {
+    background: var(--accent);
+    color: var(--text-main);
+    box-shadow: 0 8px 20px rgba(255, 122, 92, 0.35);
+}
+
+.btn-primary:hover {
+    background: var(--accent-hover);
+    box-shadow: 0 10px 24px rgba(232, 93, 63, 0.38);
+}
+
+.btn-secondary {
+    background: #fff;
+    border: 1.5px solid var(--text-main);
+    color: var(--text-main);
+}
+
+.btn-secondary:hover {
+    background: var(--surface);
+}
+
+.btn-dashed {
+    border-style: dashed;
+}
+
+/* ---------- Cards & panels ---------- */
+
+.card,
+.glass-panel {
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 18px 40px rgba(47, 74, 103, 0.09);
+}
+
+.card h2,
+.card h3 {
+    color: var(--text-main);
+    font-weight: 800;
+    letter-spacing: -0.015em;
+}
+
+/* ---------- Forms ---------- */
+
+.form-label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-main);
+    margin-bottom: 8px;
+}
+
+.form-input,
+select.form-input,
+textarea.form-input,
+input[type="text"].form-input,
+input[type="password"].form-input {
+    background: #fff;
+    border: 1.5px solid var(--border-bright);
+    border-radius: 12px;
+    padding: 13px 15px;
+    font-size: 1rem;
+    color: var(--text-main);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.form-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px rgba(255, 122, 92, 0.18);
+}
+
+.form-input::placeholder {
+    color: var(--text-dim);
+}
+
+.hint-line {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    line-height: 1.55;
+}
+
+.text-link {
+    color: var(--accent-hover);
+    font-weight: 600;
+    text-underline-offset: 3px;
+}
+
+/* ---------- Configure steps ---------- */
+
+.step-block {
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 18px 40px rgba(47, 74, 103, 0.09);
+    padding: 30px;
+    margin-bottom: 26px;
+}
+
+.step-num-lg {
+    font-family: var(--font-display);
+    font-size: 2.7rem;
+    line-height: 1;
+    color: var(--accent);
+}
+
+.step-body h2,
+.step-body h3 {
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    color: var(--text-main);
+}
+
+.step-shot img {
+    border-radius: 14px;
+    border: 1px solid var(--border);
+}
+
+details.advanced,
+.advanced-section {
+    background: #fff;
+    border: 1.5px dashed var(--border-bright);
+    border-radius: var(--radius-md);
+    padding: 6px 18px;
+}
+
+details.advanced summary,
+.advanced-section summary {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-main);
+    cursor: pointer;
+    padding: 10px 0;
+}
+
+.validation-checklist {
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+}
+
+/* ---------- Tables (catalog, leaderboard, compat) ---------- */
+
+.table-container {
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 18px 40px rgba(47, 74, 103, 0.09);
+    overflow: hidden;
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+thead th,
+table.dataTable thead th {
+    background: var(--text-main);
+    color: var(--cream);
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 14px 16px;
+    border: none;
+    text-align: left;
+}
+
+tbody td {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-main);
+}
+
+tbody tr {
+    transition: background 0.12s ease;
+}
+
+tbody tr:hover {
+    background: #f3f9fb;
+}
+
+tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* DataTables chrome */
+.dataTables_wrapper {
+    font-family: var(--font-sans);
+}
+
+.dataTables_filter label,
+.dataTables_length label {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+}
+
+.dataTables_filter input,
+.dataTables_length select {
+    background: #fff;
+    border: 1.5px solid var(--border-bright);
+    border-radius: 999px;
+    padding: 8px 14px;
+    font-family: var(--font-sans);
+    color: var(--text-main);
+}
+
+.dataTables_filter input:focus,
+.dataTables_length select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px rgba(255, 122, 92, 0.18);
+}
+
+.dataTables_paginate .paginate_button {
+    border-radius: 999px !important;
+    border: 1.5px solid transparent !important;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+}
+
+.dataTables_paginate .paginate_button.current {
+    background: var(--text-main) !important;
+    color: var(--cream) !important;
+    border-color: var(--text-main) !important;
+}
+
+.dataTables_paginate .paginate_button:hover {
+    background: var(--surface) !important;
+    color: var(--text-main) !important;
+    border-color: var(--border-bright) !important;
+}
+
+.dataTables_info {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+/* ---------- Leaderboard tabs & ranks ---------- */
+
+.tabs-premium {
+    background: #fff;
+    border: 1.5px solid var(--text-main);
+    border-radius: 999px;
+    padding: 4px;
+    box-shadow: 0 10px 24px rgba(47, 74, 103, 0.1);
+}
+
+.tab-btn-premium {
+    border-radius: 999px;
+    font-weight: 700;
+    color: var(--text-main);
+    padding: 9px 20px;
+}
+
+.tab-btn-premium {
+    background: transparent;
+    transition: color 0.3s ease;
+}
+
+.tab-btn-premium.active {
+    background: transparent;
+    color: var(--cream);
+}
+
+/* The indicator is the liquid blob: a navy pill that springs
+   between tabs (leaderboard.html positions it on click). */
+.tab-indicator {
+    display: block;
+    background: var(--text-main);
+    border: none;
+    border-radius: 999px;
+    top: 4px;
+    box-shadow: 0 8px 18px rgba(47, 74, 103, 0.28);
+    transition: left 0.5s cubic-bezier(0.34, 1.45, 0.64, 1), width 0.5s cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+.burst-dot {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.rank-badge {
+    font-weight: 800;
+    border-radius: 999px;
+    min-width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    color: var(--text-main);
+    border: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+}
+
+.rank-badge-1 {
+    background: #ffd166;
+    border-color: #e0aa3e;
+    color: #6b4e00;
+}
+
+.rank-badge-2 {
+    background: #e8edf2;
+    border-color: #b9c6d2;
+    color: #43566b;
+}
+
+.rank-badge-3 {
+    background: #f2c29b;
+    border-color: #d69a63;
+    color: #6e4218;
+}
+
+.user-cell {
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+/* ---------- Profile ---------- */
+
+.stat-card {
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius-md);
+    box-shadow: 0 14px 30px rgba(47, 74, 103, 0.08);
+    padding: 20px 22px;
+}
+
+.stat-card .label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+}
+
+.stat-card .value {
+    font-family: var(--font-display);
+    font-size: 2.1rem;
+    line-height: 1.05;
+    color: var(--text-main);
+}
+
+.profile-avatar {
+    background: var(--text-main);
+    color: var(--cream);
+    font-family: var(--font-display);
+    border: 3px solid var(--accent);
+}
+
+.breakdown-bar {
+    background: #dcebf2;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.breakdown-bar > div,
+.breakdown-fill {
+    background: var(--accent);
+    border-radius: 999px;
+}
+
+.breakdown-label {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+}
+
+.breakdown-value {
+    font-weight: 800;
+    color: var(--text-main);
+}
+
+/* ---------- Contribute ---------- */
+
+.search-result-item,
+.result-card {
+    background: #fff;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-md);
+    transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.search-result-item:hover,
+.result-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 14px 28px rgba(47, 74, 103, 0.12);
+}
+
+.search-result-title {
+    font-weight: 800;
+    color: var(--text-main);
+    letter-spacing: -0.01em;
+}
+
+.search-result-meta {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.submit-meta-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+/* ---------- Legal pages ---------- */
+
+.legal-content h2 {
+    font-family: var(--font-display);
+    text-transform: uppercase;
+    font-size: 1.45rem;
+    letter-spacing: 0.01em;
+    color: var(--text-main);
+    border-bottom: 1.5px solid var(--border);
+    padding-bottom: 10px;
+}
+
+.legal-content h3 {
+    font-weight: 800;
+    color: var(--text-main);
+}
+
+.legal-content p,
+.legal-content li {
+    line-height: 1.7;
+    color: var(--text-muted);
+}
+
+/* ---------- Modal & toast ---------- */
+
+.modal-content {
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    box-shadow: 0 30px 60px rgba(47, 74, 103, 0.25);
+}
+
+.toast,
+.toast-container .toast {
+    background: var(--text-main);
+    color: var(--cream);
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+/* ---------- Misc ---------- */
+
+.badge {
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.page-hero-note {
+    color: var(--text-muted);
+    line-height: 1.6;
+}
+
+@media (max-width: 640px) {
+    .page-hero {
+        padding-top: 40px;
+    }
+
+    .step-block {
+        padding: 22px;
+    }
+}
+
+/* ---------- Round-2 fixes ---------- */
+
+.section-head-left {
+    padding-top: 40px;
+}
+
+footer .logo {
+    color: var(--cream);
+}
+
+footer .footer-col a {
+    color: rgba(255, 250, 241, 0.85);
+}
+
+footer .footer-col a:hover {
+    color: #fff;
+}
+
+footer .footer-col p {
+    color: rgba(255, 250, 241, 0.72) !important;
+}
+
+.login-banner {
+    background: var(--cream);
+    border: 1.5px dashed var(--accent);
+    border-radius: var(--radius-md);
+}
+
+.login-banner-title {
+    color: var(--accent-hover);
+    font-weight: 800;
+}
+
+.login-banner-text {
+    color: var(--text-muted);
+}
+
+/* ---------- Round-3 fixes (from real-phone QA) ---------- */
+
+/* DataTables (catalog): navy header must beat the CDN sheet,
+   controls stack cleanly, table scrolls inside its card. */
+.dataTables_wrapper table thead th,
+table.dataTable thead th {
+    background: var(--text-main) !important;
+    color: var(--cream) !important;
+}
+
+.table-container {
+    overflow-x: auto;
+}
+
+.dataTables_wrapper .dataTables_length,
+.dataTables_wrapper .dataTables_filter {
+    float: none;
+    text-align: left;
+    margin-bottom: 12px;
+}
+
+.dataTables_wrapper .dataTables_filter input {
+    width: min(300px, 62vw);
+    margin-left: 8px;
+}
+
+@media (max-width: 640px) {
+    .dataTables_wrapper .dataTables_filter label {
+        display: block;
+    }
+
+    .dataTables_wrapper .dataTables_filter input {
+        width: 100%;
+        margin-left: 0;
+        margin-top: 6px;
+    }
+
+    .login-banner {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+
+    .login-banner .btn {
+        justify-content: center;
+    }
+}
+
+/* Mobile: widen the working column inside nested panels */
+@media (max-width: 640px) {
+    .p-40 {
+        padding: 22px;
+    }
+
+    .step-block {
+        gap: 14px;
+    }
+
+    .step-num-lg {
+        font-size: 2.6rem;
+    }
+}
+
+/* ---------- Leaderboard tabs: fit any width ---------- */
+.tabs-premium {
+    width: 100%;
+    max-width: 560px;
+}
+
+.tab-btn-premium {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-left: 8px;
+    padding-right: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+    .tabs-premium {
+        gap: 4px;
+    }
+
+    .tab-btn-premium {
+        font-size: 13px;
+        padding: 9px 4px;
+    }
+}
+
+/* ---------- Leaderboard table sizing ---------- */
+.leaderboard-table {
+    width: 100%;
+}
+
+@media (max-width: 768px) {
+    .leaderboard-table th:first-child,
+    .leaderboard-table td:first-child {
+        width: 60px !important;
+    }
+
+    /* Phones show only the active tab's metric column */
+    .leaderboard-table[data-metric="segments"] :is(th, td):nth-child(4),
+    .leaderboard-table[data-metric="segments"] :is(th, td):nth-child(5),
+    .leaderboard-table[data-metric="votes"] :is(th, td):nth-child(3),
+    .leaderboard-table[data-metric="votes"] :is(th, td):nth-child(5),
+    .leaderboard-table[data-metric="saved"] :is(th, td):nth-child(3),
+    .leaderboard-table[data-metric="saved"] :is(th, td):nth-child(4) {
+        display: none;
+    }
+
+    .leaderboard-table[data-metric="votes"] :is(th, td):nth-child(4),
+    .leaderboard-table[data-metric="saved"] :is(th, td):nth-child(5) {
+        display: table-cell;
+    }
+}
+
+/* ---------- Springy site menu (shared pages) ---------- */
+.menu-btn {
+    background: var(--text-main);
+    color: var(--cream);
+    border: 0;
+    border-radius: 999px;
+    padding: 0 18px;
+    min-height: 38px;
+    font-family: var(--font-sans);
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    margin-right: 10px;
+}
+
+.menu-panel {
+    position: fixed;
+    top: 76px;
+    right: 16px;
+    z-index: 300;
+    width: min(272px, calc(100vw - 28px));
+    background: #fff;
+    border: 1.5px solid rgba(47, 74, 103, 0.25);
+    border-radius: 20px;
+    box-shadow: 0 24px 48px rgba(47, 74, 103, 0.22);
+    padding: 8px;
+    display: none;
+    transform-origin: top right;
+}
+
+.menu-panel.open {
+    display: block;
+}
+
+.menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-radius: 12px;
+    color: var(--text-main);
+    font-weight: 800;
+    font-size: 15px;
+    text-decoration: none;
+}
+
+.menu-item:hover {
+    background: var(--bg-main);
+}
+
+.menu-arrow {
+    font-family: var(--font-mono);
+    color: var(--accent-hover);
+}
+
+/* Phones: the actions block was display:none with the old hamburger as the
+   only nav — bring it back for the Menu button, keep the header clean. */
+@media (max-width: 768px) {
+    header .container .header-actions {
+        display: flex;
+        align-items: center;
+    }
+
+    .header-actions a.btn-header-install[href="configure.html"] {
+        display: none;
+    }
+
+    .menu-btn {
+        margin-right: 0;
+    }
+}
+
+/* Phones: keep header actions in a row (an old rule stacks them into a
+   column that bursts out of the 64px header), shrink the wordmark so it
+   never runs under the Menu button, and let api-keys' in-page login card
+   do the work instead of the header pill. */
+@media (max-width: 768px) {
+    header .container {
+        display: flex;
+        justify-content: space-between;
+    }
+
+    .header-actions {
+        flex-direction: row !important;
+        gap: 10px !important;
+    }
+
+    .logo {
+        font-size: 1.22rem;
+        gap: 8px;
+        white-space: nowrap;
+    }
+
+    .logo img {
+        width: 30px;
+        height: 30px;
+    }
+
+    .menu-btn {
+        padding: 9px 16px;
+        font-size: 13px;
+    }
+
+    #login-actions {
+        display: none !important;
+    }
+
+    /* components.css zeroes .container padding-top on phones, which kills
+       api-keys' pt-100 and slides its first card under the fixed header. */
+    .pt-100 {
+        padding-top: 100px;
+    }
+}
+
+/* ---------- Audit fix: header actions stay on one row ---------- */
+/* The Menu pill and the header CTA used to wrap onto two lines and burst
+   out of the fixed header. Keep them on a single row at every width. */
+header .container .header-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: nowrap;
+}
+
+header .container .header-actions .menu-btn {
+    margin-right: 0;
+    flex: 0 0 auto;
+}
+
+header .container .header-actions .btn-header-install {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+@media (max-width: 1150px) and (min-width: 901px) {
+    .nav-links {
+        gap: 20px;
+    }
+
+    .nav-links a {
+        font-size: 0.9rem;
+    }
+}
+
+/* Profile: the first section must clear the fixed header, or the
+   signed-out card slides underneath it at scrollY 0. */
+.profile-top-section {
+    padding-top: calc(var(--header-height) + 28px);
+}
+
+/* ---------- Catalog loading state ---------- */
+.catalog-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 32px 0;
+    color: var(--text-muted);
+}
+
+.spinner {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid rgba(47, 74, 103, 0.18);
+    border-top-color: var(--accent);
+    animation: ih-spin 0.8s linear infinite;
+}
+
+@keyframes ih-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* Sticky footer: on short pages the footer sits at the bottom of the viewport
+   instead of floating up under the content. */
+body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+}
+main {
+    flex: 1 0 auto;
+}
+
+/* ---------- Header declunk + install chooser (owner feedback, Dec 17) ----------
+   The nav links grouped by the logo instead of spread across the bar,
+   and the Menu button demoted from a heavy navy pill to a plain nav
+   item, so the coral Install button is the only pill in the header. */
+@media (min-width: 901px) {
+    header .container {
+        grid-template-columns: auto 1fr auto;
+    }
+
+    header .container nav {
+        justify-self: start;
+        margin-left: 40px;
+    }
+
+    .nav-links {
+        gap: 4px;
+    }
+}
+
+.menu-btn {
+    background: transparent;
+    color: var(--text-muted);
+    border-radius: 999px;
+    padding: 6px 12px;
+    min-height: 0;
+    font-weight: 600;
+    font-size: 0.95rem;
+    letter-spacing: 0;
+    text-transform: none;
+    margin-right: 6px;
+}
+
+.menu-btn:hover {
+    background: var(--surface);
+    color: var(--text-main);
+}
+
+/* Install page: the ways-in chooser above the Stremio flow. */
+.install-ways {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 14px;
+    margin-top: 24px;
+}
+
+.install-way {
+    background: var(--cream);
+    border: 1.5px solid rgba(47, 74, 103, 0.18);
+    border-radius: 18px;
+    padding: 20px;
+}
+
+.install-way h3 {
+    font-size: 1.05rem;
+    margin: 0 0 6px;
+}
+
+.install-way p {
+    font-size: 0.92rem;
+    color: var(--text-muted);
+    margin: 0 0 14px;
+}
+
+.install-way .way-links {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* Step cards on the Stremio setup page get air above them too — they
+   were butting straight into the panel before them. */
+.step-block {
+    margin-top: 26px;
+}
+
+/* Catalog controls: the DataTables length/filter used floats and
+   stacked tight against the table. One flex row instead — length on
+   the left, search on the right, table and footer rows full width,
+   even air between all of it. */
+.dataTables_wrapper {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px 16px;
+}
+.dataTables_wrapper .dataTables_length,
+.dataTables_wrapper .dataTables_filter {
+    float: none;
+    margin: 0;
+}
+.dataTables_wrapper .dataTables_filter {
+    margin-left: auto;
+}
+.dataTables_filter label,
+.dataTables_length label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.dataTables_filter input {
+    min-height: 38px;
+    margin-left: 0;
+}
+.dataTables_length select {
+    min-height: 38px;
+    margin-left: 0;
+}
+.dataTables_wrapper table.dataTable {
+    flex: 0 0 100%;
+    margin: 0 !important;
+}
+.dataTables_wrapper .dataTables_info {
+    margin: 0;
+    padding: 0;
+}
+.dataTables_wrapper .dataTables_paginate {
+    margin: 0 0 0 auto;
+    padding: 0;
+}
+@media (max-width: 640px) {
+    .dataTables_wrapper .dataTables_filter {
+        flex: 1 1 100%;
+        margin-left: 0;
+    }
+    .dataTables_filter label {
+        display: flex;
+    }
+    .dataTables_filter input {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .dataTables_wrapper .dataTables_paginate {
+        margin-left: 0;
+    }
+}

@@ -1,0 +1,420 @@
+
+
+require('dotenv').config();
+const express = require('express');
+const { redactUrl } = require('./src/utils/redact');
+const axios = require('axios');
+const cors = require('cors');
+const path = require('path');
+const helmet = require('helmet');
+const hpp = require('hpp');
+const { auth } = require('express-openid-connect');
+
+const rateLimit = require('express-rate-limit');
+const log = require('./src/utils/logger').server;
+
+
+const { SECURITY, SERVER, validateEnv } = require('./src/config/constants');
+const { getTokenSecret } = require('./src/utils/auth');
+
+
+const ffmpeg = require('fluent-ffmpeg');
+if (process.platform === 'win32') {
+    try {
+        const ffmpegPath = require('ffmpeg-static');
+        const ffprobePath = require('ffprobe-static').path;
+        ffmpeg.setFfmpegPath(ffmpegPath);
+        ffmpeg.setFfprobePath(ffprobePath);
+    } catch { log.info("Using system ffmpeg"); }
+} else {
+    ffmpeg.setFfmpegPath('ffmpeg');
+    ffmpeg.setFfprobePath('ffprobe');
+}
+
+
+const indexerService = require('./src/services/indexer');
+const wsTicker = require('./src/services/ws-ticker');
+
+
+const apiRoutes = require('./src/routes/api');
+const v1Routes = require('./src/routes/v1');
+const apiKeyRoutes = require('./src/routes/apiKeys');
+const installTokenRoutes = require('./src/routes/installTokens');
+const hlsRoutes = require('./src/routes/hls');
+const addonRoutes = require('./src/routes/addon');
+const swaggerUi = require('swagger-ui-express');
+const swaggerSpec = require('./src/config/swagger-config');
+
+
+
+const app = express();
+const PORT = SERVER.PORT;
+const PUBLIC_URL = SERVER.PUBLIC_URL || `http://127.0.0.1:${PORT}`;
+
+// OIDC Configuration
+const config = {
+    authRequired: false,
+    auth0Logout: true,
+    // B-7: no hard-coded fallback secret. getTokenSecret() returns
+    // TOKEN_SECRET when set, otherwise an ephemeral per-boot secret with a
+    // warning; validateEnv() refuses a real boot without TOKEN_SECRET.
+    secret: getTokenSecret(),
+    baseURL: PUBLIC_URL,
+    clientID: process.env.AUTH0_CLIENT_ID,
+    issuerBaseURL: process.env.AUTH0_ISSUER_BASE_URL,
+};
+
+// Global status for diagnostics
+const oidcStatus = {
+    configured: !!(config.clientID && config.issuerBaseURL),
+    discovery: {
+        status: 'pending',
+        lastChecked: null,
+        error: null,
+        url: config.issuerBaseURL ? `${config.issuerBaseURL.replace(/\/$/, '')}/.well-known/openid-configuration` : null
+    },
+    config: {
+        hasClientId: !!config.clientID,
+        hasIssuer: !!config.issuerBaseURL,
+        hasSecret: !!process.env.TOKEN_SECRET,
+        baseURL: config.baseURL
+    }
+};
+
+// Arch plan item 5: the OIDC login-adjacent pages (/login, /callback,
+// /logout) are served by express-openid-connect itself and previously
+// had no local rate limit at all. A generous human-scale limit blunts
+// credential-stuffing loops without touching real sign-ins (Auth0
+// applies its own upstream limits as well).
+const oidcPageLimiter = rateLimit({
+    windowMs: SECURITY.RATE_LIMITS.OIDC_PAGES.WINDOW_MS,
+    max: SECURITY.RATE_LIMITS.OIDC_PAGES.MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many requests, please try again later." }
+});
+app.use(['/login', '/callback', '/logout'], oidcPageLimiter);
+
+// auth router attaches /login, /logout, and /callback routes to the baseURL
+if (config.clientID && config.issuerBaseURL) {
+    app.use(auth(config));
+    // Verify discovery endpoint asynchronously
+    async function verifyOidcDiscovery(issuerBaseURL) {
+        oidcStatus.discovery.lastChecked = new Date().toISOString();
+        try {
+            const discoveryURL = `${issuerBaseURL.replace(/\/$/, '')}/.well-known/openid-configuration`;
+            log.info({ url: discoveryURL }, 'Verifying OIDC discovery...');
+            const response = await axios.get(discoveryURL, { timeout: 5000 });
+            if (response.status === 200) {
+                log.info('✅ OIDC discovery successful');
+                oidcStatus.discovery.status = 'success';
+                oidcStatus.discovery.error = null;
+            } else {
+                log.warn(`⚠️ OIDC discovery returned status ${response.status}`);
+                oidcStatus.discovery.status = 'warning';
+                oidcStatus.discovery.error = `HTTP ${response.status}`;
+            }
+        } catch (e) {
+            log.error({ err: e.message }, '❌ OIDC discovery failed. OIDC login will likely fail.');
+            oidcStatus.discovery.status = 'failed';
+            oidcStatus.discovery.error = e.message;
+            if (e.response) {
+                log.error({
+                    status: e.response.status,
+                    data: e.response.data
+                }, 'OIDC Discovery Error Details');
+                oidcStatus.discovery.details = {
+                    status: e.response.status,
+                    data: e.response.data
+                };
+            }
+        }
+    }
+    verifyOidcDiscovery(config.issuerBaseURL);
+} else {
+    log.info('Auth0 (OIDC) not configured. API Console auth will be disabled.');
+}
+
+
+app.set('trust proxy', 1);
+
+
+// Request log line via the pino logger (replaces morgan).
+app.use((req, res, next) => {
+    const startedAt = Date.now();
+    res.on('finish', () => {
+        log.info(`${req.ip || '-'} ${req.method} ${redactUrl(req.originalUrl)} ${res.statusCode} ${Date.now() - startedAt} ms - ${res.getHeader('content-length') || '-'}`);
+    });
+    next();
+});
+
+// Daily usage counters for the admin analytics dashboard
+// (fire-and-forget; see src/services/daily-stats.js).
+const dailyStatsService = require('./src/services/daily-stats');
+const liveActivityService = require('./src/services/live-activity');
+app.use((req, res, next) => {
+    // Capture method + path NOW: Express routers rewrite req.path as
+    // the request descends into a mount, so reading it at 'finish'
+    // would see the stripped remainder (e.g. '/stats', not
+    // '/api/stats') and misclassify the request.
+    const method = req.method;
+    const path = req.path;
+    res.on('finish', () => {
+        dailyStatsService.recordRequest(method, path);
+        liveActivityService.record(method, path, req);
+    });
+    next();
+});
+
+
+app.use(helmet({
+    contentSecurityPolicy: {
+        directives: {
+            defaultSrc: ["'self'"],
+            scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net", "https://cdn.datatables.net", "https://code.jquery.com", "https://static.cloudflareinsights.com"],
+            styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdn.datatables.net", "https://cdn.jsdelivr.net"],
+            fontSrc: ["'self'", "https://fonts.gstatic.com"],
+            imgSrc: ["'self'", "data:", "https:"],
+            connectSrc: ["'self'", "https://www.omdbapi.com", "wss:", "ws:"],
+            frameSrc: ["'none'"],
+            objectSrc: ["'none'"],
+            baseUri: ["'self'"],
+            formAction: ["'self'"],
+            upgradeInsecureRequests: [],
+        }
+    },
+    crossOriginEmbedderPolicy: false,
+}));
+app.use(hpp());
+
+// Arch plan item 5: CORS split. The global policy stays permissive
+// ('*') because Stremio clients and third-party players load the
+// addon/manifest surface cross-origin by design. The admin API is the
+// opposite case: it is cookie-authenticated and only ever called
+// same-origin by docs/admin.html, so /api/admin/* reflects ONLY the
+// site's own public origin, with credentials — a foreign origin gets
+// no Access-Control-Allow-Origin at all and can neither read admin
+// responses nor ride a logged-in admin's browser.
+const publicCors = cors({
+    origin: '*',
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
+    preflightContinue: false,
+    optionsSuccessStatus: 204
+});
+const adminCors = cors({
+    origin: [PUBLIC_URL],
+    credentials: true,
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
+    preflightContinue: false,
+    optionsSuccessStatus: 204
+});
+app.use('/api/admin', adminCors);
+app.use((req, res, next) => {
+    if (req.path.startsWith('/api/admin')) return next();
+    return publicCors(req, res, next);
+});
+
+app.use(express.json({ limit: '1mb' }));
+
+
+const globalLimiter = rateLimit({
+    windowMs: SECURITY.RATE_LIMITS.GLOBAL.WINDOW_MS,
+    max: SECURITY.RATE_LIMITS.GLOBAL.MAX_REQUESTS,
+    message: { error: "Too many requests, please try again later." }
+});
+app.use('/api/', globalLimiter);
+
+
+
+
+// Arch plan item 5: stock Swagger UI at /api-docs replaced the old
+// hand-wrapped docs page. The /api.html URL now serves the API
+// landing page (docs/api.html, static) again; it links onward to
+// /api-docs for the full reference, so no redirect is needed.
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+    customSiteTitle: 'IntroHater API Docs',
+    customCss: '.swagger-ui .topbar-wrapper { display: flex; align-items: center; }'
+        + ' .swagger-ui .ih-back { margin-left: auto; color: #ffffff; font-weight: 600;'
+        + ' text-decoration: none; font-size: 14px; white-space: nowrap; }'
+        + ' .swagger-ui .ih-back:hover { text-decoration: underline; }',
+    customJsStr: '(function () {'
+        + ' function addChrome() {'
+        + '   var wrapper = document.querySelector(".swagger-ui .topbar-wrapper");'
+        + '   if (!wrapper) { setTimeout(addChrome, 300); return; }'
+        + '   if (!document.querySelector(".ih-back")) {'
+        + '     var a = document.createElement("a");'
+        + '     a.className = "ih-back";'
+        + '     a.href = "/";'
+        + '     a.textContent = "\\u2190 Back to IntroHater";'
+        + '     wrapper.appendChild(a);'
+        + '   }'
+        + '   if (!document.querySelector("meta[name=\\"description\\"]")) {'
+        + '     var m = document.createElement("meta");'
+        + '     m.name = "description";'
+        + '     m.content = "The IntroHater API reference: look up intro, recap, and credit skip segments for TV episodes, and submit new timings.";'
+        + '     document.head.appendChild(m);'
+        + '   }'
+        + ' }'
+        + ' if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", addChrome); } else { addChrome(); }'
+        + '})();'
+}));
+
+app.use(express.static(path.join(__dirname, 'docs')));
+
+
+
+
+
+app.use('/api/v1', v1Routes);
+
+// Arch plan item 5: defense-in-depth limit on the OIDC session-gated
+// API-key console (key creation is a credential-minting surface).
+const keysLimiter = rateLimit({
+    windowMs: SECURITY.RATE_LIMITS.KEYS.WINDOW_MS,
+    max: SECURITY.RATE_LIMITS.KEYS.MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many requests, please try again later." }
+});
+app.use('/api/keys', keysLimiter, apiKeyRoutes);
+
+// Auth diagnostics
+app.get('/api/auth/status', (req, res) => {
+    res.json({
+        configured: oidcStatus.configured,
+        discovery: { status: oidcStatus.discovery.status },
+        config: oidcStatus.config
+    });
+});
+
+app.use('/api', installTokenRoutes);
+
+app.use('/api', apiRoutes);
+
+
+// Arch plan item 5: the HLS/addon routers are mounted at '/', OUTSIDE
+// the /api/ global limiter, and manifest generation does per-request
+// ffprobe/upstream work — previously with no limit at all. This per-IP
+// limiter covers only the work-doing playback paths (HLS manifest
+// generation, /play, Stremio stream lists and addon manifests). It is
+// sized far above real viewing — a VOD session fetches a manifest per
+// rendition once, plus occasional reloads — while still capping
+// scripted abuse; see docs/RATE-LIMITS.md for the full reasoning.
+// Media bytes never transit this server (byte-range playlists point
+// at the debrid file directly), so there is no segment hot path to
+// exempt; the cheap /hls/interstitial/* and /sub/status routes are
+// deliberately not matched.
+const playbackLimiter = rateLimit({
+    windowMs: SECURITY.RATE_LIMITS.PLAYBACK.WINDOW_MS,
+    max: parseInt(process.env.PLAYBACK_RATE_LIMIT_MAX, 10) || SECURITY.RATE_LIMITS.PLAYBACK.MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many requests, please try again later." }
+});
+const PLAYBACK_PATHS = [
+    /^\/hls\/manifest\.m3u8$/,
+    /^\/[^/]+\/hls\/manifest\.m3u8$/,
+    /^\/play$/,
+    // Only the per-config addon manifest is matched: the bare
+    // /manifest.json is the site's PWA manifest, served as a static
+    // file before these routers ever see it (cheap, no limit needed).
+    /^\/[^/]+\/manifest\.json$/,
+    /^\/stream\//,
+    /^\/[^/]+\/stream\//
+];
+app.use((req, res, next) => {
+    return PLAYBACK_PATHS.some((re) => re.test(req.path)) ? playbackLimiter(req, res, next) : next();
+});
+
+app.use('/', hlsRoutes);
+
+app.use('/', addonRoutes);
+
+
+
+
+app.get('/api/me', (req, res) => {
+    if (req.oidc && req.oidc.isAuthenticated()) {
+        res.json(req.oidc.user);
+    } else {
+        res.status(401).json({ error: 'Not authenticated' });
+    }
+});
+
+app.get('/me', (req, res) => res.json(req.oidc ? (req.oidc.user || null) : null));
+
+
+app.get('/ping', (req, res) => res.send('pong'));
+
+
+const { errorHandler, setupGlobalErrorHandlers } = require('./src/middleware/errorHandler');
+setupGlobalErrorHandlers();
+app.use(errorHandler);
+
+
+app.use((req, res) => {
+    // API callers keep the JSON error; browsers get the branded 404 page.
+    if (req.path.startsWith('/api/') || req.path === '/api') {
+        return res.status(404).json({ success: false, error: "Route not found", path: req.path });
+    }
+    res.status(404).sendFile(path.join(__dirname, 'docs', '404.html'));
+});
+
+
+
+
+const mongoService = require('./src/services/mongodb');
+
+function gracefulShutdown(signal, server) {
+    log.info({ signal }, 'Received shutdown signal. Shutting down gracefully...');
+
+
+    wsTicker.close();
+
+    server.close(async () => {
+        log.info('HTTP server closed');
+
+        try {
+            await mongoService.close();
+            log.info('MongoDB connection closed');
+        } catch (e) {
+            log.error({ err: e.message }, 'Error closing MongoDB');
+        }
+
+        log.info('Goodbye!');
+        process.exit(0);
+    });
+
+
+    setTimeout(() => {
+        log.error('Force shutdown after timeout');
+        process.exit(1);
+    }, 10000);
+}
+
+if (require.main === module) {
+
+    validateEnv();
+
+
+    try {
+        require('./src/services/harvest-guard').seed();
+    } catch (e) { log.error({ err: e }, 'Failed to seed harvest guard'); }
+
+    try {
+        indexerService.start();
+    } catch (e) { log.error({ err: e }, 'Failed to start indexer'); }
+
+    const server = app.listen(PORT, () => {
+        log.info({ port: PORT, publicUrl: PUBLIC_URL }, 'IntroHater running');
+    });
+
+
+    wsTicker.init(server);
+
+
+    process.on('SIGTERM', () => gracefulShutdown('SIGTERM', server));
+    process.on('SIGINT', () => gracefulShutdown('SIGINT', server));
+}
+
+module.exports = app;

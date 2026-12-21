@@ -1,0 +1,130 @@
+<div align="center">
+  <img alt="IntroHater logo" src="docs/icon.svg" width="96" height="96">
+  <h1>IntroHater</h1>
+  <p>A community database of intro, recap, and credits timings for TV and movies, and the software that skips them.</p>
+  <p><a href="https://introhater.com">introhater.com</a> · <a href="https://introhater.com/configure.html">Install</a> · <a href="https://introhater.com/api-docs/">API docs</a></p>
+</div>
+
+Players query the database by IMDb ID. When a segment is known for an episode, the player jumps past it or shows a skip button. Segments are submitted by the community, voted on, and moderated.
+
+## Coverage
+
+| Segments | Episodes | Shows | Skips served |
+|---------:|---------:|------:|-------------:|
+| 350,000+ | 100,000+ | 5,500+ | 530,000+ |
+
+Live counters are on the [home page](https://introhater.com). The full database is searchable in the [catalog](https://introhater.com/catalog.html).
+
+## Clients
+
+| Client | What it does | Get it |
+|--------|--------------|--------|
+| **Browser extension** | Skips on Netflix, Disney+, Max, Hulu, Prime Video, Peacock, Paramount+, Apple TV+, Crunchyroll, Stremio Web, and Plex Web. Per-type controls (auto-skip, button, or off), seek-bar markers, and in-player segment submission with no account. | [Chrome Web Store](https://chromewebstore.google.com/detail/intro-hater/jmcpbmieghlpjknnafoaejjodiefhppf) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/intro-hater/) |
+| **Stremio addon** | Serves your debrid streams with skip segments applied. Works in Stremio on every platform. | [Setup page](https://introhater.com/stremio.html) |
+| **Stremio Enhanced plugin** | Adds skipping inside the Stremio Enhanced app. | [Release](https://github.com/introhaterapp/IntroHater/releases/tag/introhater-enhanced-v1.0.0) |
+| **Jellyfin plugin** | Media Segments provider for Jellyfin 10.10+. See below. | [Repository manifest](https://introhater.com/jellyfin-repo.json) |
+| **Emby plugin** | Media Segments provider for Emby servers. | [Release](https://github.com/introhaterapp/IntroHater/releases/tag/emby-provider-v1.0.0.0) |
+| **Kodi add-on** | Skip prompts and buttons in Kodi. | [Release](https://github.com/introhaterapp/IntroHater/releases/tag/kodi-addon-v1.0.0) |
+| **mpv script** | Automatic skipping in the mpv player. | [Release](https://github.com/introhaterapp/IntroHater/releases/tag/mpv-script-v1.0.1) |
+| **npm package** | Client library for Node integrations. | [npm](https://www.npmjs.com/package/introhater) |
+
+Every install route is also listed on the [install page](https://introhater.com/configure.html).
+
+## How it works
+
+1. A player asks IntroHater for segments for an IMDb ID (`tt1234567`, or `tt1234567:1:5` for season 1, episode 5).
+2. IntroHater checks its database, then the video's embedded chapters as a fallback.
+3. With segment data, the client skips: the Stremio addon generates an HLS manifest with the segments cut out, the extension seeks past them in the page's player, and the Jellyfin/Emby plugins hand the times to the player's native segment support.
+4. Without segment data, playback is untouched.
+
+For the Stremio addon, your debrid account (Real-Debrid, TorBox, Premiumize, or AllDebrid) fetches the streams through an aggregator you configure, such as AIOStreams or Comet. IntroHater itself stores no streams and keeps no copy of your debrid key: install links carry an opaque token, and the configuration behind it is stored encrypted server-side.
+
+### Submitting segments
+
+- On the web: [contribute page](https://introhater.com/contribute.html), signed in or with a debrid key.
+- In the browser extension: mark the start and end on the video and submit. No account or API key; submissions carry a random per-device ID.
+- Through the [API](https://introhater.com/api-docs/).
+
+Submissions from identities without history are reviewed by moderators before they go live.
+
+## IntroHater for Jellyfin
+
+The Jellyfin plugin is a Media Segments provider for Jellyfin 10.10 and newer, and it lives in this repository: [`jellyfin-provider/`](jellyfin-provider/).
+
+For each episode or movie in your library, the plugin looks up the item's IMDb ID in the IntroHater database and hands the segment times to Jellyfin through its Media Segments API. Jellyfin clients then show their built-in Skip button. No audio fingerprinting, no file analysis, and playback is not modified. Because Jellyfin plays your local files itself, this also covers files the Stremio addon's stream cutting cannot touch, such as MKV files on TV apps.
+
+Install (about a minute):
+
+1. In Jellyfin: **Dashboard → Plugins → Repositories** → add a repository with the URL **`https://introhater.com/jellyfin-repo.json`**
+2. **Dashboard → Plugins → Catalog** → install **IntroHater**, then restart Jellyfin
+3. **Dashboard → Libraries** → enable **IntroHater** under each library's **Media Segment Providers**, then run the Media Segment Scan task
+
+Your items need IMDb IDs from normal metadata scanning. The plugin works out of the box with a built-in public read-only key; for your own rate-limit budget you can paste a personal API key (from the [API console](https://introhater.com/api-keys.html)) into the plugin's settings. Full details: [`jellyfin-provider/README.md`](jellyfin-provider/README.md).
+
+## API
+
+| Endpoint | Method | Description |
+|----------|:------:|-------------|
+| `/api/stats` | GET | Global statistics |
+| `/api/leaderboard` | GET | Top contributors |
+| `/api/catalog` | GET | Searchable segment catalog |
+| `/api/activity` | GET | Recent contributions |
+| `/api/v1/segments/:videoId` | GET | Segments for a video |
+| `/api/v1/skipSegments` | GET | SponsorBlock-compatible segment lookup |
+
+Overview: [introhater.com/api.html](https://introhater.com/api.html) · Full reference: [introhater.com/api-docs](https://introhater.com/api-docs/) · Rate limits: [docs/RATE-LIMITS.md](docs/RATE-LIMITS.md)
+
+Personal API keys are managed in the [API console](https://introhater.com/api-keys.html). Keys are stored as SHA-256 hashes.
+
+## Self-hosting
+
+Production at introhater.com is self-hosted on Oracle Cloud behind Cloudflare. To run your own instance:
+
+Prerequisites: Node.js 20+, MongoDB, FFmpeg.
+
+```bash
+git clone https://github.com/introhaterapp/IntroHater.git
+cd IntroHater
+npm install
+cp .env.example .env   # edit with your settings
+npm start              # http://localhost:7005
+```
+
+Required environment: `MONGODB_URI`. Optional: `OMDB_API_KEY`, `ADMIN_PASSWORD`, `PORT` (default 7005). See `.env.example` for the full list.
+
+Docker:
+
+```bash
+docker-compose up -d   # MongoDB + IntroHater
+```
+
+or
+
+```bash
+docker build -t introhater .
+docker run -d -p 7005:7005 \
+  -e MONGODB_URI=mongodb://host.docker.internal:27017/introhater \
+  --name introhater introhater
+```
+
+A `render.yaml` is kept in the repo as a fallback deploy option for Render.
+
+## Development
+
+```bash
+npm run test:unit    # jest unit tests
+npm run test:all     # unit + integration
+```
+
+Backend: Node.js and Express. Database: MongoDB. Media processing: FFmpeg/FFprobe. Stremio integration: `stremio-addon-sdk`.
+
+## Contributing
+
+- **Segments:** the fastest way to help is adding missing timings on the [contribute page](https://introhater.com/contribute.html) or from the extension.
+- **Bugs and ideas:** open an issue with reproduction steps.
+- **Code:** fork, develop, open a pull request. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
+
+## License
+
+Code: MIT (see `LICENSE`).
+Segment data: ODbL v1.0 — attribute IntroHater (see `docs/LICENSE`).

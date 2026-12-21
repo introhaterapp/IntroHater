@@ -1,0 +1,305 @@
+const express = require('express');
+const crypto = require('crypto');
+const router = express.Router();
+const skipService = require('../services/skip-service');
+const userService = require('../services/user-service');
+const { SECURITY } = require('../config/constants');
+const { apiKeyAuth, publicReadAuth, createRateLimiter, requirePermission } = require('../middleware/apiAuth');
+const { sendJsonWithETag } = require('../utils/http-cache');
+const { toSponsorBlockResponse } = require('../utils/sponsorblock');
+const log = require('../utils/logger').api;
+
+// OpenAPI components (security schemes, schemas) live in
+// src/config/swagger-config.js — the single source. This file only
+// carries per-route @swagger annotations.
+
+// Rate limiting for public API — applied per route (not router-wide).
+const apiLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 100, // limit each key to 100 requests per window
+    message: { error: "Too many requests, please try again later." }
+});
+
+// Phase 0 — the two read routes (GET /segments/:videoId, GET
+// /skipSegments) carry a larger per-IP budget for anonymous public
+// reads. The anonymous identity's _id is null, so this limiter keys it
+// per IP; keyed requests on those routes are keyed by key id as usual.
+// Default 300/15min, tunable via PUBLIC_READ_RATE_LIMIT.
+const publicReadLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: parseInt(process.env.PUBLIC_READ_RATE_LIMIT) || 300,
+    message: { error: "Too many requests, please try again later." }
+});
+
+// Authentication is per-route (Phase 0): the two read routes use
+// publicReadAuth (keyless when PUBLIC_READ_ENABLED=true, apiKeyAuth
+// otherwise); every other route keeps apiKeyAuth in its chain, so
+// writes and stats still require a key exactly as before.
+
+/**
+ * @swagger
+ * /api/v1/segments/{videoId}:
+ *   get:
+ *     summary: Get skip segments for a video
+ *     description: >
+ *       Public read — no API key required. Anonymous requests are
+ *       rate-limited per IP; sending a key with the read:segments
+ *       permission is optional and gives the request its own
+ *       rate-limit budget.
+ *     tags: [Segments]
+ *     security: []
+ *     parameters:
+ *       - in: path
+ *         name: videoId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: The IMDB ID or Kitsu ID of the video
+ *     responses:
+ *       200:
+ *         description: A list of skip segments
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Segment'
+ *             example:
+ *               - videoId: tt0903747:1:1
+ *                 start: 0
+ *                 end: 92.5
+ *                 label: Intro
+ *                 votes: 3
+ *                 verified: false
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: API key lacks the read:segments permission
+ */
+router.get('/segments/:videoId', publicReadAuth, publicReadLimiter, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const { videoId } = req.params;
+        const segments = (await skipService.getSegments(videoId) || []).map(({ source: _source, contributors: _contributors, ...rest }) => rest);
+        const lastModified = (segments || []).reduce((max, s) => {
+            const t = s.createdAt ? new Date(s.createdAt) : null;
+            return t && (!max || t > max) ? t : max;
+        }, null);
+        sendJsonWithETag(req, res, segments, lastModified);
+    } catch (error) {
+        log.error({ err: error, videoId: req.params.videoId }, "Error fetching segments in v1 API");
+        res.status(500).json({ error: "Failed to retrieve segments" });
+    }
+});
+
+/**
+ * @swagger
+ * /api/v1/skipSegments:
+ *   get:
+ *     summary: Get skip segments in SponsorBlock format
+ *     description: >
+ *       SponsorBlock-compatible read endpoint for clients that already
+ *       speak the SponsorBlock wire format. Same data as
+ *       `GET /api/v1/segments/{videoId}`, translated: stored labels map to
+ *       SponsorBlock categories (Intro/OP to `intro`, Outro/Credits/ED to
+ *       `outro`, Recap/Preview to `preview`; unmapped labels are omitted).
+ *       Unlike upstream SponsorBlock, `videoID` is an IntroHater IMDb
+ *       episode ID (e.g. `tt0903747:1:1`), not a YouTube video ID. No
+ *       API key is required — this is a public read, like
+ *       `GET /api/v1/segments/{videoId}`. Returns 404 when no segments
+ *       match, matching SponsorBlock semantics.
+ *     tags: [Segments]
+ *     security: []
+ *     parameters:
+ *       - in: query
+ *         name: videoID
+ *         required: true
+ *         schema: { type: string }
+ *         description: IntroHater video ID (IMDb episode ID, e.g. tt0903747:1:1)
+ *       - in: query
+ *         name: categories
+ *         schema: { type: string }
+ *         description: 'JSON array of SponsorBlock categories, e.g. ["intro","outro"]. Omit for all categories.'
+ *       - in: query
+ *         name: category
+ *         schema: { type: string }
+ *         description: Single-category convenience form of `categories`
+ *     responses:
+ *       200:
+ *         description: Matching segments in SponsorBlock format
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/SponsorBlockSegment'
+ *             example:
+ *               - segment: [0, 92]
+ *                 UUID: 3f6b0f5e-1c2a-5b3c-8d4e-9f0a1b2c3d4e
+ *                 category: intro
+ *                 actionType: skip
+ *                 locked: 0
+ *                 votes: 3
+ *       400:
+ *         description: Missing `videoID` query parameter
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: API key lacks the read:segments permission
+ *       404:
+ *         description: No segments found for the video (SponsorBlock semantics)
+ */
+router.get('/skipSegments', publicReadAuth, publicReadLimiter, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const videoID = req.query.videoID;
+        if (!videoID) {
+            return res.status(400).json({ error: "Query parameter 'videoID' is required" });
+        }
+        const segments = await skipService.getSegments(videoID);
+        const result = toSponsorBlockResponse(segments, videoID, req.query);
+        if (result.length === 0) {
+            // SponsorBlock semantics: an unknown video, or one whose
+            // segments are all outside the requested categories, is a 404,
+            // not a 200 with an empty array.
+            return res.status(404).json({ error: 'Not Found' });
+        }
+        const lastModified = (segments || []).reduce((max, s) => {
+            const t = s.createdAt ? new Date(s.createdAt) : null;
+            return t && (!max || t > max) ? t : max;
+        }, null);
+        sendJsonWithETag(req, res, result, lastModified);
+    } catch (error) {
+        log.error({ err: error, videoID: req.query.videoID }, "Error fetching SponsorBlock segments in v1 API");
+        res.status(500).json({ error: "Failed to retrieve segments" });
+    }
+});
+
+/**
+ * @swagger
+ * /api/v1/segments:
+ *   post:
+ *     summary: Submit a new skip segment
+ *     tags: [Segments]
+ *     security:
+ *       - ApiKeyAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [videoId, start, end]
+ *             properties:
+ *               videoId:
+ *                 type: string
+ *               start:
+ *                 type: number
+ *               end:
+ *                 type: number
+ *               label:
+ *                 type: string
+ *                 default: Intro
+ *     responses:
+ *       201:
+ *         description: Segment submitted successfully
+ *       400:
+ *         description: Invalid input
+ *       403:
+ *         description: Insufficient permissions
+ */
+// Device-identity submissions (extension contribution flow v2): a client
+// with no API key and no debrid account presents an X-Device-Id header
+// (dev_ + 32 hex, generated locally by the extension). The contributor
+// identity is the SHA-256 of that ID, prefixed dev:, and segments land
+// UNVERIFIED — addSkipSegment only trusts named sources — so they sit in
+// the moderation queue until a human approves them. The moderation queue
+// and this rate limit carry the abuse load; the device ID is an identity,
+// not a credential. Requests with an API key, or without a device header,
+// fall through to the keyed route below unchanged.
+const deviceSubmitLimiter = createRateLimiter({
+    windowMs: SECURITY.RATE_LIMITS.SUBMIT.WINDOW_MS,
+    max: SECURITY.RATE_LIMITS.SUBMIT.MAX_REQUESTS,
+    message: { error: "Too many requests, please try again later." }
+});
+const DEVICE_ID_PATTERN = /^dev_[0-9a-f]{32}$/;
+const VIDEO_ID_PATTERN = /^tt\d{7,10}(:\d{1,3}:\d{1,4})?$/;
+const SEGMENT_LABELS = ['Intro', 'Recap', 'Credits', 'Preview', 'Outro'];
+
+router.post('/segments', deviceSubmitLimiter, async (req, res, next) => {
+    const deviceId = req.headers['x-device-id'];
+    if (!deviceId || req.headers['x-api-key']) return next();
+    try {
+        if (!DEVICE_ID_PATTERN.test(deviceId)) {
+            return res.status(400).json({ error: "Malformed device ID" });
+        }
+        const { videoId, start, end, label } = req.body || {};
+        if (typeof videoId !== 'string' || !VIDEO_ID_PATTERN.test(videoId)) {
+            return res.status(400).json({ error: "Invalid videoId" });
+        }
+        if (typeof start !== 'number' || typeof end !== 'number'
+            || !Number.isFinite(start) || !Number.isFinite(end)
+            || start < 0 || end <= start || end > 86400) {
+            return res.status(400).json({ error: "Invalid segment times" });
+        }
+        const cleanLabel = SEGMENT_LABELS.includes(label) ? label : 'Intro';
+        const userId = 'dev:' + crypto.createHash('sha256').update(deviceId).digest('hex').substring(0, 32);
+        const segment = await skipService.addSkipSegment(videoId, start, end, cleanLabel, userId);
+        if (!segment) {
+            return res.status(409).json({ message: "Duplicate or invalid segment" });
+        }
+        await userService.updateUserStats(userId, { segments: 1 });
+        res.status(201).json({ message: "Segment submitted for moderation", status: "pending", segment });
+    } catch (error) {
+        log.error({ err: error }, "Error submitting device segment in v1 API");
+        res.status(500).json({ error: "Failed to submit segment" });
+    }
+});
+
+router.post('/segments', apiKeyAuth, apiLimiter, requirePermission('write:segments'), async (req, res) => {
+    try {
+        const { videoId, start, end, label } = req.body;
+
+        if (!videoId || typeof start !== 'number' || typeof end !== 'number') {
+            return res.status(400).json({ error: "Missing required fields: videoId, start, end" });
+        }
+
+        if (start < 0 || end <= start) {
+            return res.status(400).json({ error: "Invalid segment times" });
+        }
+
+        const userId = req.apiKey?.userId || req.apiKey?.name || 'api_user';
+        const segment = await skipService.addSkipSegment(videoId, start, end, label || 'Intro', userId);
+
+        if (segment) {
+            res.status(201).json({ message: "Segment submitted successfully", segment });
+        } else {
+            res.status(409).json({ message: "Duplicate or invalid segment" });
+        }
+    } catch (error) {
+        log.error({ err: error, body: req.body }, "Error submitting segment in v1 API");
+        res.status(500).json({ error: "Failed to submit segment" });
+    }
+});
+
+/**
+ * @swagger
+ * /api/v1/stats:
+ *   get:
+ *     summary: Get global statistics
+ *     tags: [Stats]
+ *     security:
+ *       - ApiKeyAuth: []
+ *     responses:
+ *       200:
+ *         description: Global statistics
+ */
+router.get('/stats', apiKeyAuth, apiLimiter, requirePermission('read:stats'), async (req, res) => {
+    try {
+        const count = await skipService.getSegmentCount();
+        res.json({ totalSegments: count });
+    } catch (error) {
+        log.error({ err: error }, "Error fetching stats in v1 API");
+        res.status(500).json({ error: "Failed to retrieve statistics" });
+    }
+});
+
+module.exports = router;

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light only" />
+<title>FAQ — IntroHater</title>
+<meta name="description" content="Questions and answers about IntroHater: what it does, which apps it works with, and how the skip times get made." />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&display=swap" rel="stylesheet" />
+<style>
+  :root{ color-scheme: light only;
+    --sky:#eef6f9; --navy:#2f4a67; --navy-soft:rgba(47,74,103,.58);
+    --coral:#ff7a5c; --coral-deep:#e85d3f; --cream:#fffaf1;
+    --line:rgba(47,74,103,.28); --ease:cubic-bezier(.22,1,.36,1);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:var(--sky);color:var(--navy);font-family:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;padding:20px clamp(16px,4vw,44px) 44px;max-width:860px;margin:0 auto}
+  a{color:var(--navy)}
+  .topbar{display:flex;align-items:center;justify-content:space-between}
+  .wordmark{font-weight:900;font-size:19px;letter-spacing:.04em;text-decoration:none;text-transform:uppercase}
+  .wordmark span{color:var(--coral)}
+  .home-pill{background:var(--navy);color:var(--sky);border-radius:999px;padding:0 18px;min-height:38px;display:inline-flex;align-items:center;font-weight:800;font-size:13px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none;transition:transform .18s var(--ease),opacity .18s var(--ease)}
+  .home-pill:active{transform:scale(.97);opacity:.88}
+  h1{font-family:"Anton","Archivo",sans-serif;text-transform:uppercase;font-size:clamp(44px,9vw,84px);line-height:.95;margin:30px 0 8px}
+  h1 .dot{color:var(--coral)}
+  .sub{color:var(--navy-soft);font-size:17px;margin-bottom:30px}
+  section{border-top:1.5px solid var(--line);padding:20px 0}
+  section:last-of-type{border-bottom:1.5px solid var(--line)}
+  h2{font-size:19px;font-weight:900;margin-bottom:7px}
+  p{line-height:1.55;color:#3d5a76}
+  p + p{margin-top:8px}
+  p a{font-weight:700}
+  footer{padding-top:18px;margin-top:26px;font-size:13.5px;color:var(--navy-soft);display:flex;gap:18px;flex-wrap:wrap}
+  footer a{color:var(--navy-soft);text-decoration:none;font-weight:700}
+  footer a:hover{color:var(--navy);text-decoration:underline}
+
+  .menu-btn { background:#2f4a67; color:#fffaf1; border:0; border-radius:999px; padding:0 18px; min-height:38px; font-weight:800; font-size:13px; letter-spacing:.12em; text-transform:uppercase; cursor:pointer; font-family:inherit; }
+  .menu-panel { position:fixed; top:64px; right:14px; z-index:300; width:min(272px, calc(100vw - 28px)); background:#fff; border:1.5px solid rgba(47,74,103,.25); border-radius:20px; box-shadow:0 24px 48px rgba(47,74,103,.22); padding:8px; display:none; transform-origin:top right; font-family:'Archivo',sans-serif; }
+  .menu-panel.open { display:block; }
+  .menu-item { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-radius:12px; color:#2f4a67; font-weight:800; font-size:15px; text-decoration:none; }
+  .menu-item:hover { background:#eef6f9; }
+  .menu-arrow { font-family:'JetBrains Mono',monospace; color:#e85d3f; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a class="wordmark" href="/">IntroHater<span>.</span></a>
+  <button class="menu-btn home-pill" id="menuOpen" type="button" aria-haspopup="true" aria-expanded="false">Menu</button>
+</div>
+    <nav class="menu-panel" id="menuPanel" aria-label="Site menu">
+        <a class="menu-item" href="/"><span>Home</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="configure.html"><span>Install</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="catalog.html"><span>Catalog</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="leaderboard.html"><span>Leaderboard</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="contribute.html"><span>Contribute</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="profile.html"><span>Profile</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="api.html"><span>API</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="api-keys.html"><span>API keys</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="faq.html"><span>FAQ</span><span class="menu-arrow">&#8594;</span></a>
+    </nav>
+
+<h1>Questions<span class="dot">.</span></h1>
+<p class="sub">Everything else lives here, so the front page doesn't have to shout it.</p>
+
+<section>
+  <h2>What is IntroHater?</h2>
+  <p>A free service that knows exactly where the intro, recap, and credits are in your episode — and skips them for you. It runs on community-timed segments: real people mark the start and end of the parts you don't want to watch, and your app jumps straight past them.</p>
+</section>
+
+<section>
+  <h2>Which apps does it work with?</h2>
+  <p>Stremio (addon), Stremio Enhanced (plugin), the browser extension (Chrome and Firefox), Jellyfin (plugin), Emby (plugin), Kodi (add-on), and mpv (script). Pick yours on the <a href="/">front page</a> and follow the steps shown there. Developers can also use the open API directly — see the <a href="/api-docs">API docs</a>.</p>
+</section>
+
+<section>
+  <h2>Do I need an account or an API key?</h2>
+  <p>No IntroHater account or API key is needed for watching: install for your app and press play. The Stremio install page asks for a debrid key — that key belongs to your streaming service (Real-Debrid, TorBox, Premiumize, or AllDebrid), not to IntroHater, and it is only used to fetch your streams. Submitting timings through the API needs a free key with write permission; the browser extension can contribute anonymously instead.</p>
+</section>
+
+<section>
+  <h2>Is it free?</h2>
+  <p>Yes. IntroHater is free to use, and the segment data is published under the ODbL license.</p>
+</section>
+
+<section>
+  <h2>What gets skipped?</h2>
+  <p>Intros, recaps, and end credits. If an episode has a cold open before the intro, playback starts at the beginning and skips only the intro itself.</p>
+</section>
+
+<section>
+  <h2>An episode I watch has no skip. Why?</h2>
+  <p>Nobody has timed it yet. The library covers tens of thousands of episodes and grows every day. If you know the times, you can <a href="contribute.html">add them yourself</a> — it takes about a minute and helps everyone after you.</p>
+</section>
+
+<section>
+  <h2>A skip is wrong. What do I do?</h2>
+  <p>Segments are community-checked, and bad timings get voted down and fixed. You can submit a corrected timing the same way you would a new one, on the <a href="contribute.html">contribute page</a>.</p>
+</section>
+
+<section>
+  <h2>Can I use the data in my own app?</h2>
+  <p>Yes. The API is open and the segment data is licensed under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License (ODbL)</a>. If you use the data, attribute IntroHater. Start with the <a href="/api-docs">API documentation</a>.</p>
+</section>
+
+<section>
+  <h2>Something is broken.</h2>
+  <p>Open an issue on <a href="https://github.com/introhaterapp/IntroHater/issues">GitHub</a> with the app you're using and the episode that misbehaved.</p>
+</section>
+
+<footer>
+  <a href="/">Home</a>
+  <a href="/api-docs">API Docs</a>
+  <a href="contribute.html">Contribute</a>
+  <a href="catalog.html">Catalog</a>
+  <a href="privacy.html">Privacy</a>
+  <a href="terms.html">Terms</a>
+</footer>
+
+
+<script>
+(function () {
+    var btn = document.getElementById('menuOpen');
+    var panel = document.getElementById('menuPanel');
+    if (!btn || !panel) return;
+    var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var open = false;
+    function openMenu() {
+        open = true;
+        panel.classList.add('open');
+        btn.setAttribute('aria-expanded', 'true');
+        if (!reduceMotion && panel.animate) {
+            panel.animate([
+                { transform: 'scale(0.9) translateY(-8px)', opacity: 0 },
+                { transform: 'scale(1) translateY(0)', opacity: 1 }
+            ], { duration: 320, easing: 'cubic-bezier(0.34, 1.45, 0.64, 1)', fill: 'backwards' });
+            panel.querySelectorAll('.menu-item').forEach(function (item, i) {
+                item.animate([
+                    { transform: 'translateY(10px)', opacity: 0 },
+                    { transform: 'translateY(0)', opacity: 1 }
+                ], { duration: 260, delay: 40 + i * 35, easing: 'ease-out', fill: 'backwards' });
+            });
+        }
+    }
+    function closeMenu() {
+        open = false;
+        panel.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+    }
+    btn.addEventListener('click', function (e) { e.stopPropagation(); if (open) { closeMenu(); } else { openMenu(); } });
+    document.addEventListener('click', function (e) { if (open && !panel.contains(e.target)) closeMenu(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && open) { closeMenu(); btn.focus(); } });
+})();
+</script>
+</body>
+</html>
