@@ -194,3 +194,31 @@ describe('Loop 1 — skip-service fixes', () => {
         });
     });
 });
+
+describe('Loop 6 — reportSegment reporter dedupe (F2)', () => {
+    let skipService;
+    let skipRepository;
+    beforeAll(() => {
+        skipService = require('../../src/services/skip-service');
+        skipRepository = require('../../src/repositories/skip.repository');
+    });
+    beforeEach(() => { jest.clearAllMocks(); });
+
+    test('the same reporter reporting twice counts once', async () => {
+        const doc = { fullId: 'tt9:1:1', segments: [{ start: 1, end: 9, label: 'Intro' }] };
+        skipRepository.findByFullId.mockResolvedValue(doc);
+        await skipService.reportSegment('tt9:1:1', 0, 'rd:same');
+        await skipService.reportSegment('tt9:1:1', 0, 'rd:same');
+        expect(doc.segments[0].reportCount).toBe(1);
+        expect(doc.segments[0].reports).toHaveLength(1);
+    });
+
+    test('distinct reporters add up; legacy counts are preserved as a base', async () => {
+        const doc = { fullId: 'tt9:1:2', segments: [{ start: 1, end: 9, label: 'Intro', reportCount: 4 }] };
+        skipRepository.findByFullId.mockResolvedValue(doc);
+        await skipService.reportSegment('tt9:1:2', 0, 'rd:a');
+        await skipService.reportSegment('tt9:1:2', 0, 'rd:b');
+        expect(doc.segments[0].reportsBase).toBe(4);
+        expect(doc.segments[0].reportCount).toBe(6);
+    });
+});

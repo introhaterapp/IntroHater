@@ -663,5 +663,47 @@ router.post('/admin/banner/update', async (req, res) => {
     }
 });
 
+// ---- Auto-moderation (Loop 6) ------------------------------------
+// Recent auto actions, one-call revert, and the config kill switch.
+// All under the /admin session guard above.
+const automod = require('../services/automod');
+
+router.post('/admin/automod/recent', async (req, res) => {
+    try {
+        const limit = isIntInRange(req.body?.limit, 1, 200) ? req.body.limit : 50;
+        const entries = await automod.recent(limit);
+        res.json({ success: true, entries });
+    } catch (e) {
+        res.status(500).json({ error: 'Failed to load automod activity' });
+    }
+});
+
+router.post('/admin/automod/revert', async (req, res) => {
+    try {
+        const { auditId } = req.body || {};
+        if (!auditId || typeof auditId !== 'string') {
+            return res.status(400).json({ error: 'auditId required' });
+        }
+        const result = await automod.revert(auditId, 'admin');
+        if (!result.ok) return res.status(400).json({ error: result.error });
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: 'Failed to revert automod action' });
+    }
+});
+
+router.post('/admin/automod/toggle', async (req, res) => {
+    try {
+        const { disabled } = req.body || {};
+        if (typeof disabled !== 'boolean') {
+            return res.status(400).json({ error: 'disabled (boolean) required' });
+        }
+        const state = await automod.setDisabled(disabled);
+        res.json({ success: true, ...state });
+    } catch (e) {
+        res.status(500).json({ error: 'Failed to toggle automod' });
+    }
+});
+
 module.exports = router;
 
