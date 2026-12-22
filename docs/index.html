@@ -19,9 +19,22 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;450;500;550;600;650;700;750;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;450;500;550;600;650;700;750;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
   <style>
+    /* Keep the narrow headline stable when third-party fonts are unavailable. */
+    @font-face {
+      font-family: "Anton";
+      src: url("/assets/fonts/anton-latin-400-normal.woff2") format("woff2");
+      font-display: swap;
+      font-weight: 400;
+    }
+    @font-face {
+      font-family: "Anton Fallback";
+      src: local("Arial Bold"), local("Liberation Sans Bold"), local("Arial");
+      size-adjust: 68%;
+    }
+
     :root {
       --sky: #eef6f9;
       --navy: #2f4a67;
@@ -30,7 +43,7 @@
       --cream: #fffaf1;
       --muted: #546c82;
       --line: #d4e2e9;
-      --display: "Anton", Impact, "Arial Narrow", sans-serif;
+      --display: "Anton", Impact, "Anton Fallback", "Arial Narrow", sans-serif;
       --body: "Archivo", Arial, sans-serif;
       --mono: "JetBrains Mono", monospace;
     }
