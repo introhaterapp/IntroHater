@@ -5,6 +5,15 @@
 // segmentServes }. Counting is fire-and-forget on the response
 // 'finish' event, so it never slows a request down, and a counting
 // failure never breaks one.
+//
+// apiRequests and addonRequests also carry a keyed/keyless split
+// (apiRequestsKeyed / apiRequestsKeyless, addonRequestsKeyed /
+// addonRequestsKeyless). "Keyed" means a real per-user API key was
+// validated for the request; the built-in public client key and the
+// synthetic anonymous-read identity do NOT count as keyed. The split
+// lives only in these counters — anonymous traffic is never written
+// to the per-request apiUsage log, whose rows other services
+// (harvest-guard, the key deep-dive) assume are real keys.
 
 const mongoService = require('./mongodb');
 
@@ -45,17 +54,42 @@ function classifyRequest(method, path) {
     return counters;
 }
 
+// True only when the request was authenticated with a real per-user
+// API key (src/middleware/apiAuth.js sets req.apiKey). The built-in
+// public client key gets an _id of 'public_key_<name>' and the
+// keyless public-read path gets a synthetic identity flagged
+// isPublicAnonymous with a null _id — both are anonymous traffic.
+function isKeyedRequest(req) {
+    const key = req && req.apiKey;
+    if (!key || !key._id || key.isPublicAnonymous) return false;
+    if (String(key._id).startsWith('public_key_')) return false;
+    return true;
+}
+
+// Build the $inc document for a classified request, including the
+// keyed/keyless split for the api/addon counters. Pure, so the split
+// is unit-testable without a database.
+function buildIncrements(counters, keyed) {
+    const inc = {};
+    for (const name of counters) {
+        inc[name] = 1;
+        if (name === 'apiRequests' || name === 'addonRequests') {
+            inc[name + (keyed ? 'Keyed' : 'Keyless')] = 1;
+        }
+    }
+    return inc;
+}
+
 let collection = null;
 async function getCollection() {
     if (!collection) collection = await mongoService.getCollection('dailyStats');
     return collection;
 }
 
-function recordRequest(method, path) {
+function recordRequest(method, path, keyed = false) {
     const counters = classifyRequest(method, path);
     if (!counters.length) return;
-    const inc = {};
-    for (const name of counters) inc[name] = 1;
+    const inc = buildIncrements(counters, keyed);
     getCollection()
         .then(col => (col ? col.updateOne({ date: hstDateKey() }, { $inc: inc }, { upsert: true }) : null))
         .catch(() => {});
@@ -67,4 +101,4 @@ async function getDailyStats(days = 30) {
     return col.find({}).sort({ date: -1 }).limit(days).toArray();
 }
 
-module.exports = { hstDateKey, classifyRequest, recordRequest, getDailyStats };
+module.exports = { hstDateKey, classifyRequest, recordRequest, getDailyStats, isKeyedRequest, buildIncrements };

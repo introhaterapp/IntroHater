@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const apiKeyService = require('../services/apiKey');
+const eventsService = require('../services/events');
 
 
 const requireAuth = (req, res, next) => {
@@ -225,6 +226,17 @@ router.post('/', async (req, res) => {
             grantedPermissions
         );
 
+        // Account event: a key creation is the first thing a new API
+        // user observably does here (signup itself happens at the
+        // identity provider). The key value and name are never recorded.
+        eventsService.recordFromRequest({
+            type: 'account',
+            signal: 'api-key-created',
+            endpoint: '/api/keys',
+            status: 201,
+            auth: 'session',
+            visitor: eventsService.visitorHashForActor('user:' + userId)
+        }, req, '/api/keys');
         res.status(201).json({
             message: 'API key created successfully',
             apiKey: {

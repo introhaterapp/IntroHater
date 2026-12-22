@@ -73,6 +73,35 @@ function extractShowId(url) {
     return null;
 }
 
+// Episode-granular ID extraction for IP buckets. Key tracking above
+// intentionally counts distinct SHOWS (the tuned harvest signature),
+// but an anonymous sweep of 250 episodes of one show is still a sweep:
+// IP buckets count distinct EPISODES so that pattern trips too.
+function extractEpisodeId(url) {
+    if (!url) return null;
+    const raw = String(url);
+    const path = raw.split('?')[0];
+    const m = path.match(/\/segments\/([^/]+)/);
+    let seg = null;
+    if (m) {
+        seg = m[1];
+        try { seg = decodeURIComponent(seg); } catch { /* keep raw */ }
+    } else {
+        const q = raw.split('?')[1];
+        if (q) {
+            const params = new URLSearchParams(q);
+            seg = params.get('videoID') || params.get('videoId') || params.get('video_id');
+        }
+    }
+    if (!seg) return null;
+    const s = String(seg);
+    const imdb = s.match(/^(tt\d+(?::\d+:\d+)?)/i);
+    if (imdb) return imdb[1].toLowerCase();
+    const prefixed = s.match(/^((?:kitsu|mal|anidb|tvdb):\d+(?::\d+)?)/i);
+    if (prefixed) return prefixed[1].toLowerCase();
+    return null;
+}
+
 function statsFor(entry) {
     if (!entry || entry.calls === 0) {
         return { calls: 0, distinctShows: 0, distinctRatio: 0, singletonShare: 0 };
@@ -90,10 +119,50 @@ function statsFor(entry) {
     };
 }
 
-function looksLikeHarvest(stats) {
-    return stats.calls >= MIN_CALLS
+function looksLikeHarvest(stats, minCalls = MIN_CALLS) {
+    return stats.calls >= minCalls
         && stats.distinctRatio >= MIN_DISTINCT_RATIO
         && stats.singletonShare >= MIN_SINGLETON_SHARE;
+}
+
+// IP buckets for callers the key guard cannot see: anonymous public
+// reads and the shared built-in public key (every caller of that key
+// collapses into one synthetic identity, so abuse hides inside it).
+// A lower call floor than keys — a single viewer IP does not make
+// 250 distinct-episode lookups — and episode granularity, per above.
+const IP_MIN_CALLS = 250;
+const ipState = new Map(); // bucketId -> { calls, shows: Map<episodeId, count> }
+
+function ipEntryFor(bucketId) {
+    let entry = ipState.get(bucketId);
+    if (!entry) {
+        if (ipState.size >= MAX_TRACKED_KEYS) {
+            const oldest = ipState.keys().next().value;
+            if (oldest !== undefined) ipState.delete(oldest);
+        }
+        entry = { calls: 0, shows: new Map() };
+        ipState.set(bucketId, entry);
+    }
+    return entry;
+}
+
+function observeIp(ip, url) {
+    if (!ip) return;
+    const episodeId = extractEpisodeId(url);
+    if (!episodeId) return;
+    const bucketId = `ip:${ip}`;
+    const entry = ipEntryFor(bucketId);
+    entry.calls++;
+    trackShow(entry, episodeId);
+    if (!blocked.has(bucketId)) {
+        const stats = statsFor(entry);
+        if (looksLikeHarvest(stats, IP_MIN_CALLS)) blockKey(bucketId, stats);
+    }
+}
+
+function isBlockedIp(ip) {
+    if (!ip) return false;
+    return blocked.has(`ip:${ip}`);
 }
 
 async function persistBlock(keyId, info) {
@@ -151,6 +220,7 @@ async function reset(keyId) {
     const id = String(keyId);
     blocked.delete(id);
     state.delete(id);
+    ipState.delete(id);
     try {
         const col = await mongoService.getCollection('harvestBlocks');
         await col.deleteOne({ keyId: id });
@@ -194,13 +264,17 @@ async function seed() {
 module.exports = {
     observe,
     isBlocked,
+    observeIp,
+    isBlockedIp,
     status,
     reset,
     seed,
     extractShowId,
+    extractEpisodeId,
     looksLikeHarvest,
     statsFor,
-    THRESHOLDS: { MIN_CALLS, MIN_DISTINCT_RATIO, MIN_SINGLETON_SHARE },
+    THRESHOLDS: { MIN_CALLS, MIN_DISTINCT_RATIO, MIN_SINGLETON_SHARE, IP_MIN_CALLS },
     _state: state,
-    _blocked: blocked
+    _blocked: blocked,
+    _ipState: ipState
 };

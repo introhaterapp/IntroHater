@@ -558,10 +558,21 @@ ${videoUrl}
 
     let currentTime = 0;
     let currentByte = headerSize;
-    const skipStart = skipPoints ? skipPoints.startTime : -1;
-    const skipEnd = skipPoints ? skipPoints.endTime : -1;
-    const skipStartByte = skipPoints ? skipPoints.startOffset : -1;
-    const skipEndByte = skipPoints ? skipPoints.endOffset : -1;
+
+    // Phase 0 WS4: skipPoints may be a single span (every legacy caller)
+    // or an array of spans (a chained recap+intro under MERGE_V2).
+    // Normalize to a start-sorted array; the zero- and one-span paths
+    // behave exactly as the single-span code always did.
+    const spans = (!skipPoints ? [] : (Array.isArray(skipPoints) ? skipPoints : [skipPoints]))
+        .filter(s => s && s.endTime > s.startTime)
+        .map(s => ({
+            startTime: s.startTime,
+            endTime: s.endTime,
+            startOffset: s.startOffset !== undefined ? s.startOffset : -1,
+            endOffset: s.endOffset !== undefined ? s.endOffset : -1
+        }))
+        .sort((a, b) => a.startTime - b.startTime);
+    const firstSpan = spans[0] || null;
 
     // VBR mitigation (HLS review §3.2): a single whole-file average bitrate
     // makes synthetic segment boundaries drift from real byte positions on
@@ -572,20 +583,21 @@ ${videoUrl}
     // region instead of accumulating across the whole file, and both skip
     // boundaries land exactly on the probed offsets.
     let activeBitrate = avgBitrate;
-    if (skipPoints && skipStartByte > 0 && skipStart > 0) {
-        activeBitrate = skipStartByte / skipStart;
+    if (firstSpan && firstSpan.startOffset > 0 && firstSpan.startTime > 0) {
+        activeBitrate = firstSpan.startOffset / firstSpan.startTime;
     }
 
     let segmentsAdded = 0;
 
     while (currentTime < realDuration) {
-        // Handle Skip
-        if (skipPoints && currentTime >= skipStart && currentTime < skipEnd) {
+        // Handle Skip — inside any span's zone, jump to its end.
+        const activeSpan = spans.find(s => currentTime >= s.startTime && currentTime < s.endTime);
+        if (activeSpan) {
             // We are inside the skip zone. Jump to the end of the skip.
-            currentTime = skipEnd;
-            currentByte = skipEndByte !== -1 ? skipEndByte : (skipEnd * avgBitrate);
-            if (totalLength && skipEndByte > 0 && realDuration > skipEnd) {
-                activeBitrate = (totalLength - skipEndByte) / (realDuration - skipEnd);
+            currentTime = activeSpan.endTime;
+            currentByte = activeSpan.endOffset !== -1 ? activeSpan.endOffset : (activeSpan.endTime * avgBitrate);
+            if (totalLength && activeSpan.endOffset > 0 && realDuration > activeSpan.endTime) {
+                activeBitrate = (totalLength - activeSpan.endOffset) / (realDuration - activeSpan.endTime);
             }
             m3u8 += `\n#EXT-X-DISCONTINUITY\n`;
             continue;
@@ -594,14 +606,15 @@ ${videoUrl}
         let segDur = Math.min(SEGMENT_DURATION, realDuration - currentTime);
         let segLen = Math.floor(segDur * activeBitrate);
 
-        // Never overshoot the probed skip-start offset: the last pre-skip
-        // segment ends exactly where the intro actually begins.
-        if (skipPoints && skipStartByte > 0 && currentTime < skipStart) {
-            segLen = Math.min(segLen, skipStartByte - currentByte);
+        // Never overshoot the next probed skip-start offset: the last
+        // pre-skip segment ends exactly where that skip actually begins.
+        const nextSpan = spans.find(s => s.startTime > currentTime);
+        if (nextSpan && nextSpan.startOffset > 0 && currentTime < nextSpan.startTime) {
+            segLen = Math.min(segLen, nextSpan.startOffset - currentByte);
             if (segLen <= 0) {
                 // Header alone already covers the skip start (very short
                 // intro); jump straight into the skip branch.
-                currentTime = skipStart;
+                currentTime = nextSpan.startTime;
                 continue;
             }
         }

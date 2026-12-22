@@ -121,11 +121,16 @@ function isOidcAdmin(req) {
     }
     const user = req.oidc.user;
     if (!user) return false;
-    const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').map((e) => e.trim()).filter(Boolean);
+    const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
     const adminGithubIds = (process.env.ADMIN_GITHUB_IDS || '').split(',').map((id) => id.trim()).filter(Boolean);
     const githubId = user.sub && user.sub.includes('|') ? user.sub.split('|')[1] : undefined;
-    return (user.email && adminEmails.includes(user.email))
-        || (githubId && adminGithubIds.includes(githubId));
+    // The email path requires a VERIFIED email, compared
+    // case-insensitively — the same standard requireAdmin enforces in
+    // src/routes/apiKeys.js (F10). An unverified profile email is
+    // attacker-controlled at some providers.
+    return !!((user.email && user.email_verified === true
+            && adminEmails.includes(String(user.email).trim().toLowerCase()))
+        || (githubId && adminGithubIds.includes(githubId)));
 }
 
 function isAdminRequest(req) {

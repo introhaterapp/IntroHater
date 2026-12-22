@@ -1193,7 +1193,7 @@
         </button>
 
         <p class="proof">
-          <strong id="proofEpisodes">104,989 episodes</strong> across <strong id="proofShows">5,588 shows</strong>
+          <strong id="proofSegments">355,893 segments</strong> · <strong id="proofEpisodes">104,989 episodes</strong> across <strong id="proofShows">5,588 shows</strong> · <strong id="proofHours">268 hours saved</strong>
         </p>
       </section>
 
@@ -1466,23 +1466,23 @@
         <span>Stremio<small>Set up the add-on</small></span>
         <svg aria-hidden="true"><use href="#external"/></svg>
       </a>
-      <a class="option" href="https://github.com/introhaterapp/IntroHater/releases/tag/jellyfin-provider-v1.0.0.0" target="_blank" rel="noopener noreferrer">
+      <a class="option" href="https://introhater.com/downloads/introhater_1.0.1.0.zip" target="_blank" rel="noopener noreferrer">
         <span>Jellyfin<small>Server plugin</small></span>
         <svg aria-hidden="true"><use href="#external"/></svg>
       </a>
-      <a class="option" href="https://github.com/introhaterapp/IntroHater/releases/tag/emby-provider-v1.0.0.0" target="_blank" rel="noopener noreferrer">
+      <a class="option" href="https://introhater.com/downloads/introhater_emby_1.0.0.0.zip" target="_blank" rel="noopener noreferrer">
         <span>Emby<small>Server plugin</small></span>
         <svg aria-hidden="true"><use href="#external"/></svg>
       </a>
-      <a class="option" href="https://github.com/introhaterapp/IntroHater/releases/tag/kodi-addon-v1.0.0" target="_blank" rel="noopener noreferrer">
+      <a class="option" href="https://introhater.com/downloads/plugin.video.introhater-1.0.0.zip" target="_blank" rel="noopener noreferrer">
         <span>Kodi<small>Player add-on</small></span>
         <svg aria-hidden="true"><use href="#external"/></svg>
       </a>
-      <a class="option" href="https://github.com/introhaterapp/IntroHater/releases/tag/mpv-script-v1.0.1" target="_blank" rel="noopener noreferrer">
+      <a class="option" href="https://introhater.com/downloads/mpv/1.0.1/introhater.lua" target="_blank" rel="noopener noreferrer">
         <span>mpv<small>Player script</small></span>
         <svg aria-hidden="true"><use href="#external"/></svg>
       </a>
-      <a class="option" href="https://github.com/introhaterapp/IntroHater/releases/tag/introhater-enhanced-v1.0.0" target="_blank" rel="noopener noreferrer">
+      <a class="option" href="https://introhater.com/downloads/introhater.plugin.js" target="_blank" rel="noopener noreferrer">
         <span>Stremio Enhanced<small>Player plugin</small></span>
         <svg aria-hidden="true"><use href="#external"/></svg>
       </a>
@@ -1850,14 +1850,46 @@
 
 
   <script>
-    // Integration prep: proof line fed by the live stats API, fallback above stays if it fails.
-    fetch('/api/stats').then(function(r){return r.ok?r.json():null}).then(function(s){
-      if(!s) return;
+    // Proof line fed by the live stats API, fallback above stays if it fails.
+    // The numbers count up to the live values when the line scrolls into view;
+    // reduced-motion users get the final numbers immediately.
+    (function(){
       var fmt=function(n){return Number(n).toLocaleString('en-US')};
-      var ep = Number(s.episodeCount), sh = Number(s.showCount);
-      if(Number.isFinite(ep) && ep > 0) document.getElementById('proofEpisodes').textContent = fmt(ep)+' episodes';
-      if(Number.isFinite(sh) && sh > 0) document.getElementById('proofShows').textContent = fmt(sh)+' shows';
-    }).catch(function(){});
+      var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var jobs=[], seen=false, ran=false;
+      function render(job,val){ job.el.textContent = fmt(val)+job.suffix; }
+      function run(){
+        if(ran || !seen || !jobs.length) return;
+        ran=true;
+        if(reduce){ jobs.forEach(function(j){ render(j,j.value); }); return; }
+        var t0=null, dur=1200;
+        function frame(t){
+          if(!t0) t0=t;
+          var p=Math.min((t-t0)/dur,1), e=1-Math.pow(1-p,3);
+          jobs.forEach(function(j){ render(j, Math.round(j.value*e)); });
+          if(p<1) requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      }
+      var anchor=document.getElementById('proofEpisodes');
+      if('IntersectionObserver' in window && anchor){
+        var io=new IntersectionObserver(function(entries){
+          if(entries[0].isIntersecting){ seen=true; io.disconnect(); run(); }
+        },{threshold:0.4});
+        io.observe(anchor);
+      } else { seen=true; }
+      fetch('/api/stats').then(function(r){return r.ok?r.json():null}).then(function(s){
+        if(!s) return;
+        var sg=Number(s.segments), ep=Number(s.episodeCount), sh=Number(s.showCount);
+        var hrs=Math.floor(Number(s.savedTime)/3600);
+        var sgEl=document.getElementById('proofSegments'), epEl=document.getElementById('proofEpisodes'), shEl=document.getElementById('proofShows'), hrEl=document.getElementById('proofHours');
+        if(Number.isFinite(sg) && sg>0 && sgEl) jobs.push({el:sgEl, value:sg, suffix:' segments'});
+        if(Number.isFinite(ep) && ep>0 && epEl) jobs.push({el:epEl, value:ep, suffix:' episodes'});
+        if(Number.isFinite(sh) && sh>0 && shEl) jobs.push({el:shEl, value:sh, suffix:' shows'});
+        if(Number.isFinite(hrs) && hrs>0 && hrEl) jobs.push({el:hrEl, value:hrs, suffix:' hours saved'});
+        run();
+      }).catch(function(){});
+    })();
   </script>
 </body>
 </html>

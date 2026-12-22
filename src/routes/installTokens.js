@@ -13,6 +13,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const installTokens = require('../services/install-tokens');
+const eventsService = require('../services/events');
 const { SECURITY } = require('../config/constants');
 const log = require('../utils/logger').child({ component: '[InstallTokens]' });
 
@@ -49,6 +50,17 @@ router.post('/install-tokens', tokenLimiter, async (req, res) => {
     }
     try {
         const { token, providers, createdAt } = await installTokens.createToken(config, { ownerSub: sessionSub(req) });
+        // An install-token creation is a completed install: the user
+        // finished configuring and generated their install link. The
+        // token itself is never recorded, only its daily hash.
+        eventsService.recordFromRequest({
+            type: 'configure',
+            signal: 'install-token',
+            endpoint: '/api/install-tokens',
+            client: 'stremio',
+            status: 201,
+            visitor: eventsService.visitorHashForActor('tok:' + token)
+        }, req, '/api/install-tokens');
         res.status(201).json({
             token,
             providers,

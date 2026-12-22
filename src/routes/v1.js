@@ -3,7 +3,8 @@ const crypto = require('crypto');
 const router = express.Router();
 const skipService = require('../services/skip-service');
 const userService = require('../services/user-service');
-const { SECURITY } = require('../config/constants');
+const eventsService = require('../services/events');
+const { SECURITY, SEGMENTS } = require('../config/constants');
 const { apiKeyAuth, publicReadAuth, createRateLimiter, requirePermission } = require('../middleware/apiAuth');
 const { sendJsonWithETag } = require('../utils/http-cache');
 const { toSponsorBlockResponse } = require('../utils/sponsorblock');
@@ -83,7 +84,23 @@ router.get('/segments/:videoId', publicReadAuth, publicReadLimiter, requirePermi
         if (!isValidReadId(videoId)) {
             return res.status(400).json({ error: "Invalid videoId" });
         }
-        const segments = (await skipService.getSegments(videoId) || []).map(({ source: _source, contributors: _contributors, ...rest }) => rest);
+        const startedAt = Date.now();
+        const rawSegments = await skipService.getSegmentsWithFallback(videoId) || [];
+        // Lookup event recording (restored in Loop 3 — the deploy36
+        // rebuild dropped every recording call from this file).
+        eventsService.recordFromRequest({
+            type: 'lookup',
+            videoId,
+            endpoint: '/api/v1/segments',
+            hit: rawSegments.length > 0,
+            // Internal only: sources of the segments served (parity
+            // with api.js; the response below strips source). Loop 5:
+            // the Loop 3 restore dropped this field from v1 only.
+            sources: eventsService.sourcesForSegments(rawSegments),
+            status: 200,
+            responseTimeMs: Date.now() - startedAt
+        }, req, '/api/v1/segments');
+        const segments = rawSegments.map(({ source: _source, contributors: _contributors, ...rest }) => rest);
         const lastModified = (segments || []).reduce((max, s) => {
             const t = s.createdAt ? new Date(s.createdAt) : null;
             return t && (!max || t > max) ? t : max;
@@ -161,8 +178,22 @@ router.get('/skipSegments', publicReadAuth, publicReadLimiter, requirePermission
         if (!isValidReadId(videoID)) {
             return res.status(400).json({ error: "Invalid videoID" });
         }
-        const segments = await skipService.getSegments(videoID);
+        const startedAt = Date.now();
+        const segments = await skipService.getSegmentsWithFallback(videoID);
         const result = toSponsorBlockResponse(segments, videoID, req.query);
+        eventsService.recordFromRequest({
+            type: 'lookup',
+            videoId: videoID,
+            endpoint: '/api/v1/skipSegments',
+            // Hit means the catalog has segments for this video, even
+            // when the requested categories filter the result to a 404.
+            hit: (segments || []).length > 0,
+            // Internal only: sources of the segments served (parity
+            // with api.js; never part of the SponsorBlock response).
+            sources: eventsService.sourcesForSegments(segments),
+            status: result.length === 0 ? 404 : 200,
+            responseTimeMs: Date.now() - startedAt
+        }, req, '/api/v1/skipSegments');
         if (result.length === 0) {
             // SponsorBlock semantics: an unknown video, or one whose
             // segments are all outside the requested categories, is a 404,
@@ -239,7 +270,15 @@ router.post('/segments', deviceSubmitLimiter, async (req, res, next) => {
             return res.status(400).json({ error: "Malformed device ID" });
         }
         const { videoId, start, end, label } = req.body || {};
-        if (typeof videoId !== 'string' || !VIDEO_ID_PATTERN.test(videoId)) {
+        // Phase 0 WS3 (restored in Loop 3 — deploy36 regressed this
+        // door to legacy rules): with VALIDATION_V2 on, the shared
+        // service validator is the one rulebook — the door uses the
+        // shared ID pattern (kitsu included) and passes the label
+        // through untouched; unknown labels are rejected by the
+        // validator and mapped to 400 below. Flag off: legacy rules.
+        const validationV2 = process.env.VALIDATION_V2 === 'true';
+        const idPattern = validationV2 ? SEGMENTS.ID_PATTERN : VIDEO_ID_PATTERN;
+        if (typeof videoId !== 'string' || !idPattern.test(videoId)) {
             return res.status(400).json({ error: "Invalid videoId" });
         }
         if (typeof start !== 'number' || typeof end !== 'number'
@@ -247,15 +286,27 @@ router.post('/segments', deviceSubmitLimiter, async (req, res, next) => {
             || start < 0 || end <= start || end > 86400) {
             return res.status(400).json({ error: "Invalid segment times" });
         }
-        const cleanLabel = SEGMENT_LABELS.includes(label) ? label : 'Intro';
+        const cleanLabel = validationV2 ? label : (SEGMENT_LABELS.includes(label) ? label : 'Intro');
         const userId = 'dev:' + crypto.createHash('sha256').update(deviceId).digest('hex').substring(0, 32);
         const segment = await skipService.addSkipSegment(videoId, start, end, cleanLabel, userId);
         if (!segment) {
             return res.status(409).json({ message: "Duplicate or invalid segment" });
         }
+        eventsService.recordFromRequest({
+            type: 'submit',
+            videoId,
+            segmentType: segment.label || cleanLabel,
+            durationSec: end - start,
+            endpoint: '/api/v1/segments',
+            auth: 'device',
+            client: 'extension'
+        }, req, '/api/v1/segments');
         await userService.updateUserStats(userId, { segments: 1 });
         res.status(201).json({ message: "Segment submitted for moderation", status: "pending", segment });
     } catch (error) {
+        if (error && error.isValidationError) {
+            return res.status(400).json({ error: error.message });
+        }
         log.error({ err: error }, "Error submitting device segment in v1 API");
         res.status(500).json({ error: "Failed to submit segment" });
     }
@@ -269,7 +320,15 @@ router.post('/segments', apiKeyAuth, apiLimiter, requirePermission('write:segmen
             return res.status(400).json({ error: "Missing required fields: videoId, start, end" });
         }
 
-        if (!isValidVideoId(videoId)) {
+        // Same door parity as the device route (Loop 3): with
+        // VALIDATION_V2 on, the shared ID pattern applies (kitsu
+        // included) and the service validator is the rulebook for
+        // labels; flag off, the strict IMDb-only door check applies.
+        const validationV2 = process.env.VALIDATION_V2 === 'true';
+        const idOk = validationV2
+            ? (typeof videoId === 'string' && SEGMENTS.ID_PATTERN.test(videoId))
+            : isValidVideoId(videoId);
+        if (!idOk) {
             return res.status(400).json({ error: "Invalid videoId" });
         }
 
@@ -288,11 +347,21 @@ router.post('/segments', apiKeyAuth, apiLimiter, requirePermission('write:segmen
         const segment = await skipService.addSkipSegment(videoId, start, end, label || 'Intro', userId);
 
         if (segment) {
+            eventsService.recordFromRequest({
+                type: 'submit',
+                videoId,
+                segmentType: label || 'Intro',
+                durationSec: end - start,
+                endpoint: '/api/v1/segments'
+            }, req, '/api/v1/segments');
             res.status(201).json({ message: "Segment submitted successfully", segment });
         } else {
             res.status(409).json({ message: "Duplicate or invalid segment" });
         }
     } catch (error) {
+        if (error && error.isValidationError) {
+            return res.status(400).json({ error: error.message });
+        }
         log.error({ err: error, body: req.body }, "Error submitting segment in v1 API");
         res.status(500).json({ error: "Failed to submit segment" });
     }

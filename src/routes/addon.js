@@ -5,6 +5,7 @@ const router = express.Router();
 const path = require('path');
 
 const skipService = require('../services/skip-service');
+const eventsService = require('../services/events');
 const {
     parseConfig,
     getProvider
@@ -29,7 +30,23 @@ const manifest = {
     }
 };
 
-function buildStreamOutputs(s, skipSeg, clientInfo, finalBaseUrl, id, effectiveKey, effectiveProvider) {
+// Phase 0 WS4: when merge containment keeps a recap and the intro as
+// separate segments, Stremio playback still needs both skipped. The
+// chain candidate is a Recap whose end touches the picked intro's
+// start (±1s, the merge-touch tolerance) — it rides along as a second
+// span in the manifest URL. Anything else stays single-span.
+function findChainSegment(segments, skipSeg) {
+    if (!segments || !skipSeg) return null;
+    return segments.find(s =>
+        s.label === 'Recap' &&
+        s.videoId === skipSeg.videoId &&
+        s.start < skipSeg.start &&
+        s.end >= skipSeg.start - 1 &&
+        s.end <= skipSeg.start + 1
+    ) || null;
+}
+
+function buildStreamOutputs(s, skipSeg, clientInfo, finalBaseUrl, id, effectiveKey, effectiveProvider, chainSeg = null) {
     const streamUrl = s.url || s.externalUrl;
     let infoHash = s.infoHash || s.infohash;
     const streamName = s.name || 'IntroHater';
@@ -47,7 +64,9 @@ function buildStreamOutputs(s, skipSeg, clientInfo, finalBaseUrl, id, effectiveK
         client: clientInfo.client,
         preferMp4: clientInfo.needsConstrainedPlayer,
         skipStart: skipSeg?.start,
-        skipEnd: skipSeg?.end
+        skipEnd: skipSeg?.end,
+        skip2Start: chainSeg?.start,
+        skip2End: chainSeg?.end
     };
 
     if (skipSeg) {
@@ -167,10 +186,24 @@ async function handleStreamRequest(type, id, config, baseUrl, userAgent = '', or
     if (proxyUrl) console.log(`[Stream ${requestId}] 🛡️ Using proxy: ${proxyUrl}`);
 
     let skipSeg = null;
+    let chainSeg = null;
     try {
         skipSeg = await skipService.getSkipSegment(id);
         if (skipSeg) {
             console.log(`[Stream ${requestId}] 🎯 Skip segment found: ${skipSeg.start}s - ${skipSeg.end}s (${skipSeg.end - skipSeg.start}s duration)`);
+            // WS4: with MERGE_V2 on, a recap that used to be fused into
+            // this intro is now a separate segment — chain it so both
+            // are skipped in Stremio playback.
+            if (process.env.MERGE_V2 === 'true') {
+                try {
+                    chainSeg = findChainSegment(await skipService.getSegments(id), skipSeg);
+                    if (chainSeg) {
+                        console.log(`[Stream ${requestId}] ⛓️ Chained recap found: ${chainSeg.start}s - ${chainSeg.end}s`);
+                    }
+                } catch (e) {
+                    console.error(`[Stream ${requestId}] ⚠️ Chain lookup error: ${e.message}`);
+                }
+            }
         } else {
             console.log(`[Stream ${requestId}] 🔍 No skip segment for this content`);
         }
@@ -243,7 +276,7 @@ async function handleStreamRequest(type, id, config, baseUrl, userAgent = '', or
             }
         }
 
-        const outputs = buildStreamOutputs(s, skipSeg, clientInfo, finalBaseUrl, id, effectiveKey, effectiveProvider);
+        const outputs = buildStreamOutputs(s, skipSeg, clientInfo, finalBaseUrl, id, effectiveKey, effectiveProvider, chainSeg);
 
         if (!skipSeg && streamUrl && isProxyStreamUrl(streamUrl)) {
             proxyStreamCount++;
@@ -261,6 +294,13 @@ async function handleStreamRequest(type, id, config, baseUrl, userAgent = '', or
 };
 
 router.get(['/configure', '/:config/configure', '/t/:token/configure'], (req, res) => {
+    eventsService.recordFromRequest({
+        type: 'configure',
+        signal: 'configure-view',
+        endpoint: '/configure',
+        client: 'web',
+        status: 200
+    }, req, req.path);
     res.sendFile(path.join(__dirname, '../../docs', 'configure.html'));
 });
 
@@ -270,6 +310,21 @@ router.get(['/:config/manifest.json', '/manifest.json'], (req, res) => {
 
     if (config) {
         manifestClone.description += " (Configured)";
+    }
+
+    // A configured manifest fetch is the addon's install heartbeat:
+    // Stremio fetches it when the addon is installed and on refresh.
+    // The bare /manifest.json is the website's PWA manifest (served
+    // statically before this router), so anything reaching here with
+    // a config segment is a real addon install asking.
+    if (config) {
+        eventsService.recordFromRequest({
+            type: 'configure',
+            signal: 'manifest',
+            endpoint: '/:config/manifest.json',
+            client: 'stremio',
+            status: 200
+        }, req, req.path);
     }
 
     res.json(manifestClone);
@@ -291,6 +346,16 @@ router.get('/t/:token/manifest.json', async (req, res) => {
     if (!configStr) {
         return res.status(404).json({ error: 'Install link not found or revoked' });
     }
+    eventsService.recordFromRequest({
+        type: 'configure',
+        signal: 'manifest',
+        endpoint: '/t/:token/manifest.json',
+        client: 'stremio',
+        status: 200,
+        // The install token is the install's identity; hash it like
+        // any other actor, never store the token itself.
+        visitor: eventsService.visitorHashForActor('tok:' + req.params.token)
+    }, req, req.path);
     const manifestClone = { ...manifest };
     manifestClone.description += " (Configured)";
     res.json(manifestClone);
@@ -344,3 +409,4 @@ async function streamRouteHandler(req, res, config) {
 module.exports = router;
 // Exported for unit tests; not used by the router itself.
 module.exports.buildStreamOutputs = buildStreamOutputs;
+module.exports.findChainSegment = findChainSegment;

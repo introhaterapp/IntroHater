@@ -74,10 +74,17 @@ class SkipRepository extends BaseRepository {
     }
 
     async getContributorBreakdown(userId) {
+        // Phase 0 WS2: with SOFT_DELETE_V2 on, soft-deleted segments no
+        // longer count toward contributor stats. The post-$unwind match
+        // is the precise per-segment filter.
+        const postUnwindMatch = { 'segments.contributors': userId };
+        if (process.env.SOFT_DELETE_V2 === 'true') {
+            postUnwindMatch['segments.deletedAt'] = { $exists: false };
+        }
         return await this.aggregate([
             { $match: { 'segments.contributors': userId } },
             { $unwind: '$segments' },
-            { $match: { 'segments.contributors': userId } },
+            { $match: postUnwindMatch },
             {
                 $group: {
                     _id: '$segments.label',

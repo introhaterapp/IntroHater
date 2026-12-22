@@ -26,6 +26,7 @@ jest.mock('../../src/services/user-service', () => ({
 jest.mock('../../src/middleware/apiAuth', () => ({
     apiKeyAuth: (req, res, next) => { req.apiKey = { userId: 'tester' }; next(); },
     publicReadAuth: (req, res, next) => next(),
+    clientIp: () => 'test-ip',
     createRateLimiter: () => (req, res, next) => next(),
     requirePermission: () => (req, res, next) => next(),
 }));
@@ -63,6 +64,7 @@ jest.mock('../../src/repositories/banner.repository', () => ({
 }));
 
 const skipService = require('../../src/services/skip-service');
+skipService.getSegmentsWithFallback = jest.fn((...a) => skipService.getSegments(...a));
 const userService = require('../../src/services/user-service');
 
 function buildApp() {

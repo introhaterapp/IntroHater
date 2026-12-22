@@ -1,0 +1,38 @@
+# IntroHater mpv script options.
+# Copy to script-opts/introhater.conf (in your mpv config dir) and edit.
+# Every option can also be passed per-invocation:
+#   mpv --script-opts=introhater-imdb_id=tt0212671,introhater-season=4 file.mkv
+
+# API endpoints (defaults are the public IntroHater service; reads are
+# keyless, there is no API key option because none is needed)
+#api_url=https://introhater.com/api/v1/segments
+#search_url=https://introhater.com/api/search
+
+# When the filename has no IMDB id, look the parsed title up via search
+auto_search=yes
+
+# Manual identification overrides (win over anything in the filename)
+#imdb_id=tt0212671
+#season=4
+#episode=7
+
+# Auto-skip segments as they are reached (intro & recap by default).
+# Credits/previews are never auto-skipped unless listed here.
+auto_skip=no
+auto_skip_types=intro,recap
+
+# Key bindings (set empty to disable a binding)
+key_skip_intro=Alt+i
+key_skip_recap=Alt+r
+key_skip_credits=Alt+c
+key_skip_preview=Alt+p
+key_skip_next=n
+key_toggle_auto_skip=Alt+a
+
+# OSD prompt ("IntroHater: Skip Intro [n]") and notifications
+show_osd=yes
+prompt_secs=6
+
+# Fetch retry behaviour
+retry_secs=5
+max_retries=3

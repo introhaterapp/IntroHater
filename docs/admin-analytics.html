@@ -83,9 +83,47 @@
 
             <div class="an-section">
                 <h2>Daily traffic</h2>
-                <p class="an-note">Counting started December 17, 2026, so earlier days do not appear.</p>
-                <div id="dailyTable"></div>
+                <p class="an-note">Counting started December 17, 2026, so earlier days do not appear. Keyed means the request carried a real API key; keyless means it went through the public read path. Visitors are distinct people per day, counted with a rotating daily hash.</p>
+                <div id="dailyTable" style="overflow-x:auto"></div>
             </div>
+
+            <div class="an-section">
+                <h2>API usage</h2>
+                <p class="an-note">Every request made with an API key is logged. Totals and the busiest keys:</p>
+                <div class="an-tiles" id="apiTiles"></div>
+                <div id="topKeysTable" style="overflow-x:auto"></div>
+            </div>
+
+            <div class="an-section">
+                <h2>Events</h2>
+                <p class="an-note">Lookups, skips, plays and the rest of the event stream, rolled up by day (Hawaii time). A miss is a lookup for a title the database has no segments for yet.</p>
+                <div class="an-tiles" id="eventTiles"></div>
+                <div id="eventDaily" style="overflow-x:auto; margin-top:14px"></div>
+            </div>
+
+            <div class="an-section an-cols">
+                <div>
+                    <h2>Events by client</h2>
+                    <div id="clientTable"></div>
+                </div>
+                <div>
+                    <h2>Top missed titles, last 7 days</h2>
+                    <div id="missTable"></div>
+                </div>
+            </div>
+
+            <div class="an-section an-cols">
+                <div>
+                    <h2>Errors by endpoint</h2>
+                    <div id="errorTable"></div>
+                </div>
+                <div>
+                    <h2>Lookups served, by source</h2>
+                    <div id="sourceTable"></div>
+                </div>
+            </div>
+
+            <div id="extraSplits"></div>
 
             <div class="an-section">
                 <h2>Top API users, up close</h2>
@@ -111,6 +149,7 @@
         const fmt = n => (n == null ? '—' : Number(n).toLocaleString('en-US'));
         const hours = s => (s == null ? '—' : (Number(s) / 3600).toLocaleString('en-US', { maximumFractionDigits: 1 }) + ' h');
         const day = t => (t ? new Date(t).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
+        const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
         function showLogin() { $('panel').style.display = 'none'; $('login-panel').style.display = 'block'; }
         function showPanel() { $('login-panel').style.display = 'none'; $('panel').style.display = 'block'; }
@@ -157,6 +196,103 @@
                 '</div>';
         }
 
+        // The events block is rendered generically from the
+        // /api/admin/analytics payload: known fields get their own
+        // tables, and any NEW per-day split the server adds later
+        // (a plain object of numbers, the way bySource arrived) is
+        // picked up by the sweep at the bottom with no page change.
+        const EV_SCALARS = ['lookups', 'lookupHits', 'lookupMisses', 'skips', 'skipSeconds', 'plays', 'submits', 'votes', 'configures', 'searches', 'accounts', 'errors'];
+        const EV_KNOWN = new Set(['date', 'hitRate', 'byClient', 'bySource', 'errorsByEndpoint', 'topMisses', ...EV_SCALARS]);
+
+        function mergeCounts(days, field) {
+            const out = {};
+            for (const d of days) {
+                const map = d[field];
+                if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
+                for (const [k, v] of Object.entries(map)) {
+                    if (typeof v === 'number') out[k] = (out[k] || 0) + v;
+                }
+            }
+            return Object.entries(out).sort((a, b) => b[1] - a[1]);
+        }
+
+        function renderEvents(ev) {
+            const days = ev.days || [];
+            const sum = f => days.reduce((a, d) => a + (d[f] || 0), 0);
+            const lookups = sum('lookups'), hits = sum('lookupHits');
+            const pct = (h, l) => (l ? (100 * h / l).toFixed(1) + '%' : '—');
+
+            tiles($('eventTiles'), [
+                { num: fmt(lookups), lbl: 'Lookups, ' + days.length + ' days', hot: true },
+                { num: pct(hits, lookups), lbl: 'Lookup hit rate' },
+                { num: fmt(sum('lookupMisses')), lbl: 'Misses (nothing to serve)' },
+                { num: fmt(sum('skips')), lbl: 'Skips' },
+                { num: hours(sum('skipSeconds')), lbl: 'Skip time in events' },
+                { num: fmt(sum('plays')), lbl: 'Plays' },
+                { num: fmt(sum('submits')), lbl: 'Submissions' },
+                { num: fmt(sum('votes')), lbl: 'Votes' },
+                { num: fmt(sum('searches')), lbl: 'Site searches' },
+                { num: fmt(sum('errors')), lbl: 'API errors' }
+            ]);
+
+            $('eventDaily').innerHTML = table(
+                ['<th>Date</th>', '<th class="n">Lookups</th>', '<th class="n">Hit rate</th>', '<th class="n">Misses</th>', '<th class="n">Skips</th>', '<th class="n">Plays</th>', '<th class="n">Submits</th>', '<th class="n">Votes</th>', '<th class="n">Configures</th>', '<th class="n">Searches</th>', '<th class="n">Errors</th>'],
+                days.map(d => '<tr><td>' + d.date + '</td><td class="n">' + fmt(d.lookups) + '</td><td class="n">' + pct(d.lookupHits || 0, d.lookups || 0) +
+                    '</td><td class="n">' + fmt(d.lookupMisses) + '</td><td class="n">' + fmt(d.skips) + '</td><td class="n">' + fmt(d.plays) +
+                    '</td><td class="n">' + fmt(d.submits) + '</td><td class="n">' + fmt(d.votes) + '</td><td class="n">' + fmt(d.configures) +
+                    '</td><td class="n">' + fmt(d.searches) + '</td><td class="n">' + fmt(d.errors) + '</td></tr>')
+            );
+
+            const clientRows = {};
+            for (const d of days) {
+                for (const [client, b] of Object.entries(d.byClient || {})) {
+                    const r = clientRows[client] || (clientRows[client] = { lookups: 0, hits: 0, misses: 0, skips: 0, plays: 0 });
+                    r.lookups += b.lookups || 0; r.hits += b.hits || 0; r.misses += b.misses || 0; r.skips += b.skips || 0; r.plays += b.plays || 0;
+                }
+            }
+            $('clientTable').innerHTML = table(
+                ['<th>Client</th>', '<th class="n">Lookups</th>', '<th class="n">Hits</th>', '<th class="n">Misses</th>', '<th class="n">Skips</th>', '<th class="n">Plays</th>'],
+                Object.entries(clientRows).sort((a, b) => b[1].lookups - a[1].lookups)
+                    .map(([c, r]) => '<tr><td>' + esc(c) + '</td><td class="n">' + fmt(r.lookups) + '</td><td class="n">' + fmt(r.hits) + '</td><td class="n">' + fmt(r.misses) + '</td><td class="n">' + fmt(r.skips) + '</td><td class="n">' + fmt(r.plays) + '</td></tr>')
+            );
+
+            $('missTable').innerHTML = table(
+                ['<th>Video ID</th>', '<th class="n">Misses</th>'],
+                (ev.topMisses7d || []).map(m => '<tr><td>' + esc(m.videoId) + '</td><td class="n">' + fmt(m.misses) + '</td></tr>')
+            );
+
+            const errRows = {};
+            for (const d of days) {
+                for (const e of d.errorsByEndpoint || []) {
+                    const key = (e.endpoint || 'unknown') + '|' + (e.status || 0);
+                    errRows[key] = (errRows[key] || 0) + (e.count || 0);
+                }
+            }
+            $('errorTable').innerHTML = table(
+                ['<th>Endpoint</th>', '<th class="n">Status</th>', '<th class="n">Errors</th>'],
+                Object.entries(errRows).sort((a, b) => b[1] - a[1]).slice(0, 15)
+                    .map(([key, n]) => { const [ep, st] = key.split('|'); return '<tr><td>' + esc(ep) + '</td><td class="n">' + esc(st) + '</td><td class="n">' + fmt(n) + '</td></tr>'; })
+            );
+
+            $('sourceTable').innerHTML = table(
+                ['<th>Source</th>', '<th class="n">Lookups served</th>'],
+                mergeCounts(days, 'bySource').map(([s, n]) => '<tr><td>' + esc(s) + '</td><td class="n">' + fmt(n) + '</td></tr>')
+            );
+
+            // Generic sweep: any other numeric-map split the server
+            // adds to a day gets a table of its own, no page edit.
+            const extraFields = new Set();
+            for (const d of days) for (const k of Object.keys(d)) if (!EV_KNOWN.has(k)) extraFields.add(k);
+            $('extraSplits').innerHTML = [...extraFields].map(f => {
+                const rows = mergeCounts(days, f);
+                if (!rows.length) return '';
+                const title = f.replace(/^by/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
+                return '<div class="an-section"><h2>Events by ' + esc(title.toLowerCase()) + '</h2>' +
+                    table(['<th>' + esc(title) + '</th>', '<th class="n">Count</th>'],
+                        rows.map(([k, n]) => '<tr><td>' + esc(k) + '</td><td class="n">' + fmt(n) + '</td></tr>')) + '</div>';
+            }).join('');
+        }
+
         async function load() {
             const [statsRes, anRes] = await Promise.all([fetch('/api/stats'), fetch('/api/admin/analytics')]);
             if (anRes.status === 401 || anRes.status === 403) { showLogin(); return; }
@@ -181,19 +317,44 @@
                 { num: fmt(stats.showCount), lbl: 'Shows' },
                 { num: fmt(stats.users), lbl: 'Registered users' },
                 { num: fmt((an.connectedUsers || {}).total), lbl: 'Connected user tokens' },
+                { num: fmt(an.keylessVisitorsThisMonth), lbl: 'Distinct keyless visitors this month' },
                 { num: hours(stats.savedTime), lbl: 'Viewer time saved' }
             ]);
 
             const maxDaily = Math.max(1, ...an.daily.map(d => d.pageViews + d.apiRequests + d.addonRequests));
             $('dailyTable').innerHTML = table(
-                ['<th>Date</th>', '<th class="n">Page views</th>', '<th class="n">API requests</th>', '<th class="n">Addon requests</th>', '<th class="n">Segment serves</th>', '<th>Total</th>'],
+                ['<th>Date</th>', '<th class="n">Page views</th>', '<th class="n">API requests</th>', '<th class="n">API keyed</th>', '<th class="n">API keyless</th>', '<th class="n">Addon requests</th>', '<th class="n">Addon keyed</th>', '<th class="n">Addon keyless</th>', '<th class="n">Segment serves</th>', '<th class="n">Visitors</th>', '<th>Total</th>'],
                 an.daily.map(d => {
                     const total = d.pageViews + d.apiRequests + d.addonRequests;
                     return '<tr><td>' + d.date + '</td><td class="n">' + fmt(d.pageViews) + '</td><td class="n">' + fmt(d.apiRequests) +
-                        '</td><td class="n">' + fmt(d.addonRequests) + '</td><td class="n">' + fmt(d.segmentServes) +
-                        '</td><td style="width:20%"><div class="an-bar" style="width:' + Math.round(total / maxDaily * 100) + '%"></div></td></tr>';
+                        '</td><td class="n">' + fmt(d.apiRequestsKeyed) + '</td><td class="n">' + fmt(d.apiRequestsKeyless) +
+                        '</td><td class="n">' + fmt(d.addonRequests) + '</td><td class="n">' + fmt(d.addonRequestsKeyed) +
+                        '</td><td class="n">' + fmt(d.addonRequestsKeyless) + '</td><td class="n">' + fmt(d.segmentServes) +
+                        '</td><td class="n">' + fmt(d.uniqueVisitors) +
+                        '</td><td style="width:14%"><div class="an-bar" style="width:' + Math.round(total / maxDaily * 100) + '%"></div></td></tr>';
                 })
             );
+
+            const apiUse = an.apiUsage;
+            if (apiUse) {
+                tiles($('apiTiles'), [
+                    { num: fmt(apiUse.total), lbl: 'Keyed calls, all time', hot: true },
+                    { num: fmt(apiUse.last24h), lbl: 'Last 24 hours' },
+                    { num: fmt(apiUse.last7d), lbl: 'Last 7 days' },
+                    { num: fmt(apiUse.last30d), lbl: 'Last 30 days' },
+                    { num: fmt(apiUse.activeKeys7d), lbl: 'Active keys, 7 days' },
+                    { num: fmt(apiUse.activeKeys30d), lbl: 'Active keys, 30 days' }
+                ]);
+                $('topKeysTable').innerHTML = table(
+                    ['<th>Key</th>', '<th class="n">Calls</th>', '<th>Last call</th>'],
+                    (apiUse.topKeys || []).map(k => '<tr><td>' + esc(k.name) + '</td><td class="n">' + fmt(k.calls) + '</td><td>' + day(k.lastCall) + '</td></tr>')
+                );
+            } else {
+                $('apiTiles').innerHTML = '';
+                $('topKeysTable').innerHTML = '<p class="an-note">No API usage data.</p>';
+            }
+
+            renderEvents(an.events || { days: [], topMisses7d: [] });
 
             $('keyDives').innerHTML = (an.keyDeepDive || []).map(keyCard).join('') || '<p class="an-note">No API key usage recorded.</p>';
 

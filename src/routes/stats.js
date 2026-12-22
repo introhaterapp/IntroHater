@@ -97,9 +97,18 @@ setInterval(refreshGlobalStats, STATS.REFRESH_INTERVAL_MS).unref();
  *                   type: string
  *                   format: date-time
  */
+// The leaderboard aggregation takes ~4s on the production box (it
+// scans the users collection and the contributor breakdown) and the
+// board changes slowly — cache the payload for 60s (Loop 4).
+let leaderboardCache = null;
+const LEADERBOARD_CACHE_TTL_MS = 60 * 1000;
+
 router.get('/leaderboard', async (req, res) => {
+    if (leaderboardCache && Date.now() - leaderboardCache.at < LEADERBOARD_CACHE_TTL_MS) {
+        return res.json(leaderboardCache.payload);
+    }
     const board = await userService.getLeaderboard(100);
-    res.json({
+    const payload = {
         users: board.map((u, i) => ({
             rank: i + 1,
             userId: u.userId ? u.userId.substring(0, 8) + '...' : 'anonymous',
@@ -108,7 +117,9 @@ router.get('/leaderboard', async (req, res) => {
             savedTime: u.savedTime || 0
         })),
         lastUpdated: new Date().toISOString()
-    });
+    };
+    leaderboardCache = { at: Date.now(), payload };
+    res.json(payload);
 });
 
 

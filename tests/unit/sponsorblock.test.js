@@ -21,6 +21,7 @@ jest.mock('../../src/services/apiKey', () => ({
 
 jest.mock('../../src/services/skip-service', () => ({
     getSegments: jest.fn(async (videoId) => videoId === 'tt0903747:1:1' ? EPISODE_SEGMENTS : []),
+    getSegmentsWithFallback: jest.fn(async (videoId) => videoId === 'tt0903747:1:1' ? EPISODE_SEGMENTS : []),
     addSkipSegment: jest.fn(),
     getSegmentCount: jest.fn(),
     getAllSegmentsFlat: jest.fn(),
