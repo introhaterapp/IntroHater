@@ -21,6 +21,7 @@ const moderationRoutes = require('./moderation');
 const submissionsRoutes = require('./submissions');
 
 const rateLimit = require('express-rate-limit');
+const { createRateLimiter } = require('../middleware/apiAuth');
 const { SECURITY } = require('../config/constants');
 
 // Arch plan item 5: /validate-config fans out to live upstream checks
@@ -34,6 +35,40 @@ const validateConfigLimiter = rateLimit({
     legacyHeaders: false,
     message: { error: 'Too many requests, please try again later.' }
 });
+
+// Loop 9: /api/search fans out to the external metadata provider on
+// every call (~0.6s on-box) and burns the provider's daily quota —
+// previously bounded only by the global 5000/window limiter. Repeat
+// queries are now served from a short in-memory cache, and the route
+// gets its own per-identity limiter sized for human search-as-you-type
+// (the contribute page debounces at 3+ chars) while capping how fast
+// any one client can burn distinct-query provider calls.
+const searchLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: parseInt(process.env.SEARCH_RATE_LIMIT_MAX, 10) || 120,
+    message: { error: 'Too many requests, please try again later.' }
+});
+
+const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
+const SEARCH_CACHE_MAX = 500;
+const searchCache = new Map();
+
+function searchCacheGet(key) {
+    const entry = searchCache.get(key);
+    if (!entry) return null;
+    if (Date.now() - entry.at > SEARCH_CACHE_TTL_MS) {
+        searchCache.delete(key);
+        return null;
+    }
+    return entry.body;
+}
+
+function searchCacheSet(key, body) {
+    if (searchCache.size >= SEARCH_CACHE_MAX) {
+        searchCache.delete(searchCache.keys().next().value);
+    }
+    searchCache.set(key, { body, at: Date.now() });
+}
 
 const net = require('net');
 
@@ -336,11 +371,28 @@ function catalogEntryToSearchItem(entry) {
  *                   imdbID: tt0903747
  *                   inCatalog: true
  */
-router.get('/search', async (req, res) => {
+router.get('/search', searchLimiter, async (req, res) => {
     const { q } = req.query;
     if (typeof q !== 'string' || !q.trim()) return res.json({ Search: [] });
 
     const query = q.trim().slice(0, 200);
+
+    // Loop 9: serve repeats from the in-memory cache — no local scan,
+    // no provider call. The search event is still recorded so served
+    // searches stay visible in analytics.
+    const cacheKey = query.toLowerCase();
+    const cached = searchCacheGet(cacheKey);
+    if (cached) {
+        eventsService.recordFromRequest({
+            type: 'search',
+            query,
+            results: cached.Search.length,
+            endpoint: '/api/search',
+            status: 200
+        }, req, '/api/search');
+        return res.json(cached);
+    }
+
     const isImdbId = /^tt\d+$/i.test(query);
     const merged = [];
     const seen = new Set();
@@ -392,7 +444,11 @@ router.get('/search', async (req, res) => {
         endpoint: '/api/search',
         status: 200
     }, req, '/api/search');
-    res.json(providerError ? { Search: merged, providerError } : { Search: merged });
+    const body = providerError ? { Search: merged, providerError } : { Search: merged };
+    // Loop 9: only clean responses are cached — a provider error must
+    // not pin an empty result set for the whole TTL.
+    if (!providerError) searchCacheSet(cacheKey, body);
+    res.json(body);
 });
 
 
