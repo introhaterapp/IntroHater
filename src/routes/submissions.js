@@ -10,6 +10,7 @@ const userService = require('../services/user-service');
 const { requireDebridAuth: requireRdAuth, verifyDebridKey, DEBRID_PROVIDERS, sessionOrDebridAuth } = require('../middleware/debridAuth');
 const { generateUserToken, verifyUserToken } = require('../utils/auth');
 const { isValidVideoId, isValidImdbId, isIntInRange, cleanLabelText, MAX_SEGMENT_END } = require('../utils/validate');
+const eventsService = require('../services/events');
 
 // Session probe for the contribute page: lets it offer the sign-in route
 // and submit under the account identity when a session exists.
@@ -22,6 +23,15 @@ router.get('/auth/session', (req, res) => {
 
 const rateLimit = require('express-rate-limit');
 const { SECURITY } = require('../config/constants');
+const { clientIp } = require('../middleware/apiAuth');
+
+// The app sits behind Cloudflare + Caddy with no trust-proxy, so
+// req.ip is the proxy for every request — express-rate-limit's
+// default keying would put ALL users in one shared bucket (the
+// REPORT limit is 5 per 15 minutes, total). Key by the debrid
+// identity when auth ran first, else by the real client IP from
+// the proxy headers (Loop 5).
+const identityKey = (req) => req.userId ? 'user:' + req.userId : 'ip:' + clientIp(req);
 
 // Arch plan item 5: the SUBMIT / REPORT limits existed in
 // SECURITY.RATE_LIMITS but were never wired to a route — these
@@ -38,6 +48,7 @@ const submitLimiter = rateLimit({
     max: SECURITY.RATE_LIMITS.SUBMIT.MAX_REQUESTS,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: identityKey,
     message: { error: 'Too many requests, please try again later.' }
 });
 const reportLimiter = rateLimit({
@@ -45,6 +56,7 @@ const reportLimiter = rateLimit({
     max: SECURITY.RATE_LIMITS.REPORT.MAX_REQUESTS,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: identityKey,
     message: { error: 'Too many requests, please try again later.' }
 });
 
@@ -90,7 +102,7 @@ const reportLimiter = rateLimit({
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.post('/report', reportLimiter, requireRdAuth, async (req, res) => {
+router.post('/report', requireRdAuth, reportLimiter, async (req, res) => {
     try {
         const { videoId, reason, segmentIndex } = req.body || {};
         if (!videoId) return res.status(400).json({ success: false, error: "Video ID required" });
@@ -107,6 +119,13 @@ router.post('/report', reportLimiter, requireRdAuth, async (req, res) => {
 
         await skipService.reportSegment(videoId, segmentIndex || 0);
         await userService.updateUserStats(userId, { votes: -1, videoId: videoId });
+
+        eventsService.recordFromRequest({
+            type: 'vote',
+            vote: 'report',
+            videoId,
+            endpoint: '/api/report'
+        }, req, '/api/report');
 
         res.json({ success: true, message: "Issue reported. Thank you!" });
     } catch (error) {
@@ -243,7 +262,18 @@ router.post('/submit', submitLimiter, sessionOrDebridAuth, async (req, res) => {
             console.log(`[Submit] User ${userId.substr(0, 6)} submitted ${start}-${end}s for ${fullId}`);
         }
 
-        const newSeg = await skipService.addSkipSegment(fullId, startTime, endTime, cleanLabel, userId, toSeries);
+        // Phase 0 WS3 (restored in Loop 3): the service validator
+        // throws for human submissions that break the shared rules —
+        // surface that as a 400 with the reason instead of a 500.
+        let newSeg;
+        try {
+            newSeg = await skipService.addSkipSegment(fullId, startTime, endTime, cleanLabel, userId, toSeries);
+        } catch (err) {
+            if (err && err.isValidationError) {
+                return res.status(400).json({ success: false, error: err.message });
+            }
+            throw err;
+        }
 
         // Times were already validated above, so a null segment here means the
         // service rejected it as a duplicate. Report it as a duplicate and do
@@ -251,6 +281,14 @@ router.post('/submit', submitLimiter, sessionOrDebridAuth, async (req, res) => {
         if (!newSeg) {
             return res.json({ success: true, duplicate: true, segment: null });
         }
+
+        eventsService.recordFromRequest({
+            type: 'submit',
+            videoId: fullId,
+            segmentType: cleanLabel,
+            durationSec: endTime - startTime,
+            endpoint: '/api/submit'
+        }, req, '/api/submit');
 
         await userService.updateUserStats(userId, { segments: 1 });
 
@@ -427,6 +465,10 @@ router.post('/generate-token', submitLimiter, async (req, res) => {
 router.post('/track/skip', async (req, res) => {
   try {
     const { userId, token, duration } = req.body || {};
+    // Optional event detail newer clients send alongside the saved
+    // time; older clients send only { userId, token, duration } and
+    // the event simply carries less. (Restored in Loop 3.)
+    const { videoId: skipVideoId, segmentType: skipSegmentType, segmentId: skipSegmentId, client: skipClient } = req.body || {};
     let { timestamp, nonce } = req.body || {};
 
     if (!userId || !token || !duration) {
@@ -464,6 +506,19 @@ router.post('/track/skip', async (req, res) => {
     }
 
     await userService.incrementSavedTime(userId, durationSeconds);
+    eventsService.recordFromRequest({
+        type: 'skip',
+        videoId: skipVideoId,
+        segmentType: skipSegmentType,
+        segmentId: skipSegmentId,
+        client: eventsService.CLIENT_TYPES.includes(skipClient) ? skipClient : undefined,
+        durationSec: durationSeconds,
+        endpoint: '/api/track/skip',
+        auth: 'debrid',
+        // The reporter identity here is the token's userId (a debrid-
+        // derived id), not anything in the request headers.
+        visitor: eventsService.visitorHashForActor('user:' + userId)
+    }, req, '/api/track/skip');
     res.json({ success: true });
   } catch (error) {
     console.error('[TrackSkip] Error:', error);

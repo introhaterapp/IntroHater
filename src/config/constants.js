@@ -64,8 +64,35 @@ const SECURITY = {
 const SEGMENTS = {
     DURATION: {
         MIN: 5,
-        MAX: 300
+        MAX: 300,
+        // Phase 0 WS3: Credits are the one label allowed past MAX —
+        // end-credit sequences on films run far longer than intros.
+        MAX_CREDITS: 900,
+        // Absolute end-time ceiling for any submission (6 hours). The
+        // device door historically accepted ends up to 86400 (24h),
+        // which let whole episodes be stored as one "intro".
+        MAX_END: 21600
     },
+    // Phase 0 WS3: the single source of truth for submission validation
+    // (SPEC-PHASE0.md WS3). Every door enforces these through
+    // skip-service; the extension's label set (lib/api.ts SegmentType)
+    // is exactly LABELS.
+    LABELS: ['Intro', 'Recap', 'Credits', 'Preview', 'Outro'],
+    LABEL_ALIASES: {
+        'OP': 'Intro',
+        'Opening': 'Intro',
+        'ED': 'Outro'
+    },
+    // tt + optional season/episode (the device door's long-standing
+    // pattern), widened in the Phase 0 build to cover exactly the
+    // well-formed legacy shapes found in the catalogue (enumeration
+    // over all 126,022 skip docs, Dec 20 2026): tt:s:e (125,796),
+    // bare tt (25), kitsu:id:episode (79). The ~40 remaining docs carry
+    // malformed IDs from bad imports (':null' episode parts, named
+    // seasons like "Director's Cut", 'OVA 5', 'All') — validation gates
+    // writes, not reads, so those stay readable but no new submission
+    // may mint an ID like them.
+    ID_PATTERN: /^(?:tt\d{7,10}(?::\d{1,3}:\d{1,4})?|kitsu:\d+(?::\d{1,4})?)$/,
     GROUPING: {
         TIME_THRESHOLD: 10,
         MIN_VOTES: -3,
@@ -201,9 +228,10 @@ const INTRO_LOOKUP = {
 };
 
 const MEDIA_LOOKUP = {
-    // Per-episode media lookup service. It is a different service from IntroLookup
-    // above, with a different response shape. This used to point at the other service's host, so
-    // every MediaLookup lookup silently hit the wrong service.
+    // Per-episode media lookup service. It is a different service from
+    // INTRO_LOOKUP above, with a different response shape. This used to
+    // point at the other service's host, so every lookup silently hit
+    // the wrong service.
     BASE_URL: 'https://api.theintrodb.org/v4',
     // Optional. Env only, never committed. Without a key the API allows
     // 5,000 lookups/day per IP; with one it allows 100,000/day.
@@ -211,9 +239,9 @@ const MEDIA_LOOKUP = {
 };
 
 const DUMP_IMPORT = {
-    // A public segment catalog publishes its whole database as a daily JSON
-    // dump. The importer is opt-in: it only runs when the env flag is
-    // set to 'true', so a deploy never starts an import on its own.
+    // A public segment catalog publishes its whole database as a daily
+    // JSON dump. The importer is opt-in: it only runs when the env flag
+    // is set to 'true', so a deploy never starts an import on its own.
     DUMP_URL: 'https://api.skipdb.tv/api/dump',
     // The dump is also published as a daily GitHub release asset; the
     // importer resolves the current asset URL from the Releases API

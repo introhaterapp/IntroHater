@@ -1,4 +1,4 @@
-// Standalone DumpImport import runner.
+// Standalone catalog dump import runner.
 // Loads production env, connects to Mongo, and calls the importer's
 // capped pass (20k episodes) repeatedly until the full pass completes
 // (watermark set). Progress lives in the shared DB state key, so this

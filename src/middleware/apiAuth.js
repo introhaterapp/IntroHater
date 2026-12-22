@@ -12,18 +12,49 @@ const ALLOWED_PUBLIC_KEYS = {
 };
 
 
+// The app sits behind Cloudflare and Caddy with no trust-proxy setting,
+// so req.ip is the proxy, not the caller. Cloudflare's connecting-IP
+// header is the real caller; X-Forwarded-For is the fallback.
+function clientIp(req) {
+    const cf = req.headers && req.headers['cf-connecting-ip'];
+    if (cf) return String(cf).trim();
+    const xff = req.headers && req.headers['x-forwarded-for'];
+    if (xff) return String(xff).split(',')[0].trim();
+    return req.ip || null;
+}
+
+// Harvest tracking for identities the per-key guard cannot see
+// (anonymous reads, the shared public key): bucket by caller IP at
+// episode granularity. Returns true when the bucket is blocked and
+// the request has been answered with 429.
+function guardIpBucket(req, res) {
+    const ip = clientIp(req);
+    if (!ip) return false;
+    if (harvestGuard.isBlockedIp(ip)) {
+        res.status(429).json({ error: 'Too many requests: bulk harvesting pattern detected. If this is a mistake, contact the IntroHater team.' });
+        return true;
+    }
+    const oldSend = res.send;
+    res.send = function () {
+        try { harvestGuard.observeIp(ip, req.originalUrl); } catch { /* guard must never break a request */ }
+        return oldSend.apply(this, arguments);
+    };
+    return false;
+}
+
 const apiKeyAuth = async (req, res, next) => {
     try {
-        
+
         const apiKey = req.headers['x-api-key'];
 
         if (!apiKey) {
             return res.status(401).json({ error: 'API key is required' });
         }
 
-        
+
         if (ALLOWED_PUBLIC_KEYS[apiKey]) {
-            
+            if (guardIpBucket(req, res)) return;
+
             req.apiKey = {
                 _id: `public_key_${apiKey}`,
                 key: apiKey,
@@ -88,6 +119,7 @@ const apiKeyAuth = async (req, res, next) => {
 // is off this is apiKeyAuth, byte for byte.
 const publicReadAuth = (req, res, next) => {
     if (process.env.PUBLIC_READ_ENABLED === 'true' && !req.headers['x-api-key']) {
+        if (guardIpBucket(req, res)) return;
         req.apiKey = {
             _id: null,
             key: null,
@@ -163,13 +195,16 @@ const validateAdminAccess = (req, res, next) => {
             return res.status(401).json({ error: 'Authentication required' });
         }
 
-        const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').map(email => email.trim());
+        const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').map(email => email.trim().toLowerCase()).filter(Boolean);
         if (!adminEmails.length) {
             console.error('No admin emails configured');
             return res.status(500).json({ error: 'Server configuration error' });
         }
 
-        if (!req.oidc.user?.email || !adminEmails.includes(req.oidc.user.email)) {
+        // Verified email + case-insensitive match, same standard as
+        // the other admin paths (F10).
+        if (!req.oidc.user?.email || req.oidc.user.email_verified !== true
+            || !adminEmails.includes(String(req.oidc.user.email).trim().toLowerCase())) {
             return res.status(403).json({ error: 'Admin access required' });
         }
 
@@ -186,5 +221,6 @@ module.exports = {
     createRateLimiter,
     requirePermission,
     validateAdminAccess,
-    ALLOWED_PUBLIC_KEYS  
+    clientIp,
+    ALLOWED_PUBLIC_KEYS
 };

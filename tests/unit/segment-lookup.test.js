@@ -13,6 +13,7 @@ jest.mock('../../src/repositories/skip.repository', () => ({
 jest.mock('../../src/repositories/cache.repository', () => ({
     ensureInit: jest.fn().mockResolvedValue(),
     getCache: jest.fn().mockResolvedValue(null),
+    getCacheEntry: jest.fn().mockResolvedValue(null),
     setCache: jest.fn().mockResolvedValue()
 }));
 

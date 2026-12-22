@@ -67,6 +67,8 @@ function buildHlsManifestUrl(baseUrl, params) {
         rdKey,
         skipStart,
         skipEnd,
+        skip2Start,
+        skip2End,
         client,
         preferMp4
     } = params;
@@ -86,6 +88,10 @@ function buildHlsManifestUrl(baseUrl, params) {
     if (rdKey) query.push(`rdKey=${rdKey}`);
     if (skipStart != null && skipEnd != null) {
         query.push(`start=${skipStart}`, `end=${skipEnd}`);
+    }
+    // Phase 0 WS4: chained second span (recap ending at the intro start).
+    if (skip2Start != null && skip2End != null) {
+        query.push(`start2=${skip2Start}`, `end2=${skip2End}`);
     }
     if (client) query.push(`client=${client}`);
     if (preferMp4) query.push('preferMp4=true');
