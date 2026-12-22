@@ -1,4 +1,5 @@
 const { BaseRepository, LRUCache } = require('./base.repository');
+const { parseFullId } = require('../utils/validate');
 
 class SkipRepository extends BaseRepository {
     constructor() {
@@ -53,7 +54,7 @@ class SkipRepository extends BaseRepository {
 
         
         this.cache.delete(`full:${fullId}`);
-        const actualSeriesId = seriesId || (fullId.includes(':') ? fullId.split(':')[0] : null);
+        const actualSeriesId = seriesId || parseFullId(fullId).seriesId || null;
         if (actualSeriesId) {
             this.cache.delete(`series:${actualSeriesId}`);
         }
@@ -114,7 +115,7 @@ class SkipRepository extends BaseRepository {
 
     async updateSegments(fullId, segments) {
         this.cache.delete(`full:${fullId}`);
-        const seriesId = fullId.includes(':') ? fullId.split(':')[0] : null;
+        const seriesId = parseFullId(fullId).seriesId;
         if (seriesId) {
             this.cache.delete(`series:${seriesId}`);
         }

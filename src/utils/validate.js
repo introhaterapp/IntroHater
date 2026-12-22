@@ -60,6 +60,36 @@ function cleanLabelText(label) {
     return trimmed;
 }
 
+// Canonical fullId parser (Loop 7). ID families:
+//   tt0903747:1:2          IMDb:  series = tt0903747, season/episode follow
+//   kitsu:12345:7          Kitsu: series = kitsu:12345, season implied 1,
+//                          the last part is the EPISODE number
+//   mal:/anidb:/tvdb:<id>:<s>:<e>  prefixed, series = first two parts
+// A bare series ID returns isEpisode: false with seriesId = the ID
+// itself. The naive split(':')[0] parse used across the codebase
+// silently produced seriesId 'kitsu' / 'mal' and wrong season/episode
+// for every prefixed family (audit F14/F16).
+function parseFullId(fullId) {
+    const id = String(fullId || '');
+    const parts = id.split(':');
+    if (id.startsWith('kitsu:')) {
+        if (parts.length >= 3) {
+            return { seriesId: parts.slice(0, 2).join(':'), season: 1, episode: parseInt(parts[2], 10) || null, isEpisode: true };
+        }
+        return { seriesId: id, season: null, episode: null, isEpisode: false };
+    }
+    if (/^(mal|anidb|tvdb):/.test(id)) {
+        if (parts.length >= 4) {
+            return { seriesId: parts.slice(0, 2).join(':'), season: parseInt(parts[2], 10) || null, episode: parseInt(parts[3], 10) || null, isEpisode: true };
+        }
+        return { seriesId: parts.slice(0, 2).join(':'), season: null, episode: null, isEpisode: false };
+    }
+    if (parts.length >= 3) {
+        return { seriesId: parts[0], season: parseInt(parts[1], 10) || null, episode: parseInt(parts[2], 10) || null, isEpisode: true };
+    }
+    return { seriesId: parts[0], season: null, episode: null, isEpisode: false };
+}
+
 module.exports = {
     VIDEO_ID_PATTERN,
     IMDB_ID_PATTERN,
@@ -72,4 +102,5 @@ module.exports = {
     isValidSegmentTimes,
     isIntInRange,
     cleanLabelText,
+    parseFullId,
 };
