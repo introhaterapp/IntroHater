@@ -143,31 +143,6 @@
       color: #b74430;
     }
 
-    .navigation .divider {
-      width: 1px;
-      height: 20px;
-      background: #cbdce5;
-    }
-
-    .github svg {
-      width: 21px;
-      height: 21px;
-    }
-
-    .navigation .install-btn {
-      min-height: 44px;
-      padding: 0 20px;
-      border-radius: 100px;
-      background: var(--coral);
-      color: #1b354d;
-      font-weight: 700;
-    }
-
-    .navigation .install-btn:hover {
-      background: #ff8d72;
-      color: #1b354d;
-    }
-
     .mobile-menu {
       display: grid;
       gap: 2px;
@@ -623,8 +598,8 @@
     }
 
     .control {
-      min-height: 38px;
-      min-width: 32px;
+      min-height: 44px;
+      min-width: 44px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -736,7 +711,6 @@
       .confirmation { bottom: 15px; padding: 8px 12px 8px 9px; gap: 7px; }
       .confirmation .check { width: 19px; height: 19px; }
       .confirmation .check svg { width: 13px; height: 13px; }
-      .control { min-width: 29px; min-height: 35px; }
       .control svg { width: 19px; height: 19px; }
       .replay svg { width: 16px; height: 16px; }
       .replay { gap: 5px; }
@@ -801,8 +775,8 @@
     }
 
     .close {
-      width: 37px;
-      height: 37px;
+      width: 44px;
+      height: 44px;
       flex-shrink: 0;
       border-radius: 50%;
       background: #e6f0f5;
@@ -851,7 +825,7 @@
       border-color: #ffab94;
     }
 
-    .option svg, .browser-links svg {
+    .option svg {
       width: 16px;
       height: 16px;
       flex-shrink: 0;
@@ -873,30 +847,36 @@
       color: var(--navy);
     }
 
-    .browser-links {
-      border-top: 1px solid var(--line);
-      padding-top: 19px;
-      margin-top: 23px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 14px;
-      font-size: 14px;
-    }
-
-    .browser-links > span {
+    .setup-heading {
+      margin: 18px 0 8px;
       color: var(--muted);
-    }
-
-    .browser-links a {
-      display: inline-flex;
-      align-items: center;
-      gap: 3px;
+      font-size: 14px;
       font-weight: 650;
     }
 
-    .browser-links a:hover, .text-link:hover {
+    .option { gap: 8px; }
+    .option > span { min-width: 0; overflow-wrap: anywhere; }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 20px;
+      margin-top: 30px;
+    }
+
+    .hero-actions .primary { margin-top: 0; }
+    .api-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      font-size: 15px;
+      font-weight: 650;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+
+    .all-guides:hover, .text-link:hover {
       text-decoration: underline;
       text-underline-offset: 4px;
     }
@@ -1025,6 +1005,7 @@
         gap: 48px;
         padding-block: 44px 68px;
       }
+      .hero-actions { justify-content: center; margin-top: 24px; }
       .pitch {
         text-align: center;
         width: 100%;
@@ -1045,9 +1026,6 @@
       .brand { font-size: 23px; gap: 6px; }
       .brand img { width: 34px; height: 34px; }
       .navigation { gap: 17px; font-size: 13px; }
-      .navigation .divider { display: none; }
-      .github span { display: none; }
-      .github svg { width: 20px; height: 20px; }
       .hero {
         padding-block: 28px 42px;
         gap: 36px;
@@ -1070,8 +1048,7 @@
       dialog { padding: 25px 22px; }
       dialog h2 { font-size: 31px; }
       .option { font-size: 15px; padding: 13px 12px; }
-      .browser-links { gap: 11px; }
-      .browser-links > span { flex-basis: 100%; }
+      .dialog-intro { margin-bottom: 14px; }
     }
 
     @media (max-width: 425px) {
@@ -1100,8 +1077,7 @@
 
     @media (max-width: 1080px) {
       .navigation .nav-link,
-      .navigation .how-link,
-      .navigation .divider { display: none; }
+      .navigation .how-link { display: none; }
       .navigation .menu-btn { display: inline-flex; }
     }
 
@@ -1121,8 +1097,8 @@
       <symbol id="arrow" viewBox="0 0 24 24">
         <path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
       </symbol>
-      <symbol id="external" viewBox="0 0 24 24">
-        <path d="M6 18 18 6M6 6h12v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <symbol id="download" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       </symbol>
       <symbol id="cross" viewBox="0 0 24 24">
         <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
@@ -1140,23 +1116,11 @@
       <nav class="navigation" aria-label="Main navigation">
         <button class="how-link" data-open="about">How it works</button>
         <a class="nav-link" href="/catalog.html">Catalog</a>
-        <a class="nav-link" href="/leaderboard.html">Leaderboard</a>
-        <a class="nav-link" href="/contribute.html">Contribute</a>
-        <a class="nav-link" href="/profile.html">Profile</a>
-        <a class="nav-link" href="/api-docs">API Docs</a>
-        <span class="divider" aria-hidden="true"></span>
-        <a class="github" href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer" aria-label="IntroHater on GitHub">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.14c-3.21.7-3.89-1.36-3.89-1.36-.52-1.34-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.56-.29-5.26-1.28-5.26-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.47.11-3.05 0 0 .97-.31 3.17 1.18a11.1 11.1 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.4-5.27 5.68.41.36.78 1.06.78 2.14v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/>
-          </svg>
-          <span>GitHub</span>
-        </a>
-        <a class="install-btn" href="/configure.html">Install</a>
-        <button class="menu-btn" id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="mobileMenu">Menu</button>
+        <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="mobileMenu">Menu</button>
       </nav>
     </header>
 
-    <div class="mobile-menu shell" id="mobileMenu" hidden>
+    <nav class="mobile-menu shell" id="mobileMenu" aria-label="More navigation" hidden>
       <button data-open="about">How it works</button>
       <a href="/catalog.html">Catalog</a>
       <a href="/leaderboard.html">Leaderboard</a>
@@ -1174,7 +1138,7 @@
         <a href="/privacy.html">Privacy Policy</a>
         <a href="/terms.html">Terms of Service</a>
       </span>
-    </div>
+    </nav>
 
     <main class="hero shell">
       <section class="pitch" aria-labelledby="headline">
@@ -1184,13 +1148,16 @@
         </h1>
 
         <p class="description">
-          Skip intros, recaps, and credits automatically or with one tap in the player you already use.
+          Skip intros, recaps, and credits automatically or with one tap in your player or browser.
         </p>
 
-        <button class="primary" data-open="players">
-          Choose your player
-          <svg aria-hidden="true"><use href="#arrow"/></svg>
-        </button>
+        <div class="hero-actions">
+          <button class="primary" data-open="players" aria-haspopup="dialog">
+            Choose your setup
+            <svg aria-hidden="true"><use href="#arrow"/></svg>
+          </button>
+          <a class="api-link" href="/api.html">Explore the API</a>
+        </div>
 
         <p class="proof">
           <strong id="proofSegments">355,893 segments</strong> · <strong id="proofEpisodes">104,989 episodes</strong> across <strong id="proofShows">5,588 shows</strong> · <strong id="proofHours">268 hours saved</strong>
@@ -1451,54 +1418,57 @@
 
   <dialog id="players" aria-labelledby="players-title">
     <div class="dialog-heading">
-      <h2 id="players-title">Choose your player</h2>
-      <button class="close" data-close aria-label="Close player chooser">
+      <h2 id="players-title">Choose your setup</h2>
+      <button class="close" data-close aria-label="Close setup chooser">
         <svg aria-hidden="true"><use href="#cross"/></svg>
       </button>
     </div>
 
     <p class="dialog-intro">
-      Add IntroHater to the way you watch. It's free and open source.
+      Add IntroHater to your browser or player. Need a walkthrough? The installation guides are below.
     </p>
 
+    <h3 class="setup-heading">Browser extensions</h3>
     <div class="options">
-      <a class="option" href="https://introhater.com/stremio.html" target="_blank" rel="noopener noreferrer">
-        <span>Stremio<small>Set up the add-on</small></span>
-        <svg aria-hidden="true"><use href="#external"/></svg>
+      <a class="option" href="https://chromewebstore.google.com/detail/introhater/jmcpbmieghlpjknnafoaejjodiefhppf">
+        <span>Chrome<small>Chrome Web Store</small></span>
+        <svg aria-hidden="true"><use href="#arrow"/></svg>
       </a>
-      <a class="option" href="https://introhater.com/downloads/introhater_1.0.1.0.zip" target="_blank" rel="noopener noreferrer">
-        <span>Jellyfin<small>Server plugin</small></span>
-        <svg aria-hidden="true"><use href="#external"/></svg>
-      </a>
-      <a class="option" href="https://introhater.com/downloads/introhater_emby_1.0.0.0.zip" target="_blank" rel="noopener noreferrer">
-        <span>Emby<small>Server plugin</small></span>
-        <svg aria-hidden="true"><use href="#external"/></svg>
-      </a>
-      <a class="option" href="https://introhater.com/downloads/plugin.video.introhater-1.0.0.zip" target="_blank" rel="noopener noreferrer">
-        <span>Kodi<small>Player add-on</small></span>
-        <svg aria-hidden="true"><use href="#external"/></svg>
-      </a>
-      <a class="option" href="https://introhater.com/downloads/mpv/1.0.1/introhater.lua" target="_blank" rel="noopener noreferrer">
-        <span>mpv<small>Player script</small></span>
-        <svg aria-hidden="true"><use href="#external"/></svg>
-      </a>
-      <a class="option" href="https://introhater.com/downloads/introhater.plugin.js" target="_blank" rel="noopener noreferrer">
-        <span>Stremio Enhanced<small>Player plugin</small></span>
-        <svg aria-hidden="true"><use href="#external"/></svg>
+      <a class="option" href="https://addons.mozilla.org/en-US/firefox/addon/intro-hater/">
+        <span>Firefox<small>Firefox Add-ons</small></span>
+        <svg aria-hidden="true"><use href="#arrow"/></svg>
       </a>
     </div>
 
-    <a class="all-guides" href="https://introhater.com/configure.html" target="_blank" rel="noopener noreferrer">View all installation guides →</a>
-
-    <div class="browser-links">
-      <span>Browser extension</span>
-      <a href="https://chromewebstore.google.com/detail/introhater/jmcpbmieghlpjknnafoaejjodiefhppf" target="_blank" rel="noopener noreferrer">
-        Chrome <svg aria-hidden="true"><use href="#external"/></svg>
+    <h3 class="setup-heading">Media players</h3>
+    <div class="options">
+      <a class="option" href="/stremio.html">
+        <span>Stremio<small>Open setup guide</small></span>
+        <svg aria-hidden="true"><use href="#arrow"/></svg>
       </a>
-      <a href="https://addons.mozilla.org/en-US/firefox/addon/intro-hater/" target="_blank" rel="noopener noreferrer">
-        Firefox <svg aria-hidden="true"><use href="#external"/></svg>
+      <a class="option" href="/downloads/introhater.plugin.js" download>
+        <span>Stremio Enhanced<small>Download plugin · JS</small></span>
+        <svg aria-hidden="true"><use href="#download"/></svg>
+      </a>
+      <a class="option" href="/downloads/introhater_1.0.1.0.zip" download>
+        <span>Jellyfin<small>Download plugin · ZIP</small></span>
+        <svg aria-hidden="true"><use href="#download"/></svg>
+      </a>
+      <a class="option" href="/downloads/introhater_emby_1.0.0.0.zip" download>
+        <span>Emby<small>Download plugin · ZIP</small></span>
+        <svg aria-hidden="true"><use href="#download"/></svg>
+      </a>
+      <a class="option" href="/downloads/plugin.video.introhater-1.0.0.zip" download>
+        <span>Kodi<small>Download add-on · ZIP</small></span>
+        <svg aria-hidden="true"><use href="#download"/></svg>
+      </a>
+      <a class="option" href="/downloads/mpv/1.0.1/introhater.lua" download>
+        <span>mpv<small>Download script · Lua</small></span>
+        <svg aria-hidden="true"><use href="#download"/></svg>
       </a>
     </div>
+
+    <a class="all-guides" href="/configure.html">View all installation guides →</a>
   </dialog>
 
   <dialog id="about" aria-labelledby="about-title">
@@ -1532,7 +1502,7 @@
     </p>
 
     <button class="primary" data-open="players">
-      Choose your player
+      Choose your setup
       <svg aria-hidden="true"><use href="#arrow"/></svg>
     </button>
   </dialog>
@@ -1542,13 +1512,17 @@
       "use strict";
 
       const dialogs = [...document.querySelectorAll("dialog")];
+      const menuButton = document.getElementById("menuBtn");
+      const mobileMenu = document.getElementById("mobileMenu");
+      const returnFocus = new WeakMap();
 
       document.querySelectorAll("[data-open]").forEach(button => {
         button.addEventListener("click", () => {
           const next = document.getElementById(button.dataset.open);
-          dialogs.forEach(dialog => {
-            if (dialog.open) dialog.close();
-          });
+          const previous = dialogs.find(dialog => dialog.open);
+          const opener = previous ? returnFocus.get(previous) : (mobileMenu.contains(button) ? menuButton : button);
+          returnFocus.set(next, opener);
+          if (previous) previous.close();
           next.showModal();
         });
       });
@@ -1571,11 +1545,12 @@
           }
         });
 
-        dialog.addEventListener("close", () => sync());
+        dialog.addEventListener("close", () => {
+          const opener = returnFocus.get(dialog);
+          if (!document.querySelector("dialog[open]") && opener?.isConnected) opener.focus();
+          sync();
+        });
       });
-
-      const menuButton = document.getElementById("menuBtn");
-      const mobileMenu = document.getElementById("mobileMenu");
 
       function closeMenu() {
         mobileMenu.hidden = true;
@@ -1590,6 +1565,13 @@
 
       mobileMenu.querySelectorAll("a, button").forEach(item => {
         item.addEventListener("click", closeMenu);
+      });
+
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !mobileMenu.hidden && !document.querySelector("dialog[open]")) {
+          closeMenu();
+          menuButton.focus();
+        }
       });
 
       // The demo: a real-speed playhead, a blink of the intro, then a hard
@@ -1616,7 +1598,7 @@
         vidIntro.pause();
         vidShow.pause();
         activeVideo().currentTime = 0;
-        if (running && canAnimate()) {
+        if (canAnimate() && !reducedMotion.matches) {
           activeVideo().play().catch(() => {});
         }
       }
