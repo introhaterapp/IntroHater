@@ -1138,3 +1138,105 @@ main {
     padding-right: 16px;
     padding-bottom: 12px;
 }
+
+/* ============================================================
+   Open UI interaction patterns (Dec 21, 2026)
+   Adapted from the 21ar/open-ui library recordings to this
+   site's tokens and components:
+   - Toast spring settle: Duolingo "Copy Link Toast Bounce"
+     (shots/1864) + Telegram "Copy Link Toast" (shots/0295).
+     The toast keeps this site's top-right anchor; only the
+     motion changes: a spring curve overshoots slightly and
+     settles. Reduced motion removes the overshoot.
+   - Install story stepper: Adidas "Onboarding Story Stepper"
+     (shots/1897). Segmented progress over the 3 install steps
+     on stremio.html; a segment fills when its step completes.
+   - Catalog search trace: Uber "Search Border Highlight"
+     (shots/2108). On focus, a luminous arc travels the search
+     pill's perimeter. Focus-triggered here (not idle) so the
+     page never moves without the user acting.
+   - Leaderboard count-up: Plasma "Balance Count Up"
+     (shots/2167). Metric values tick up once when rendered.
+   - Leaderboard tab press: Airbnb "Tactile Tab Button"
+     (shots/2076). The indicator already springs; the buttons
+     now answer a press with a small scale.
+   ============================================================ */
+.toast {
+    transition: transform 0.5s cubic-bezier(0.34, 1.35, 0.64, 1), opacity 0.25s ease;
+}
+.toast-hiding {
+    transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease;
+}
+
+.install-stepper {
+    display: flex;
+    gap: 6px;
+    margin: 0 0 20px;
+}
+.install-stepper-seg {
+    flex: 1;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(47, 74, 103, 0.15);
+    position: relative;
+    overflow: hidden;
+}
+.install-stepper-seg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.5s cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+.install-stepper-seg.done::after {
+    transform: scaleX(1);
+}
+
+@property --ih-angle {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 0deg;
+}
+.dataTables_wrapper .dataTables_filter input:focus {
+    border-color: transparent;
+    background:
+        linear-gradient(#fff, #fff) padding-box,
+        conic-gradient(from var(--ih-angle), rgba(255, 122, 92, 0.22) 0deg, var(--accent) 60deg, rgba(255, 122, 92, 0.22) 130deg, rgba(255, 122, 92, 0.22) 360deg) border-box;
+    animation: ih-trace 2.4s linear infinite;
+    box-shadow: 0 0 0 4px rgba(255, 122, 92, 0.12);
+}
+@keyframes ih-trace {
+    to { --ih-angle: 360deg; }
+}
+
+.tab-btn-premium {
+    transition: transform 0.12s ease;
+}
+.tab-btn-premium:active {
+    transform: scale(0.96);
+}
+.leaderboard-table td[data-count] {
+    font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toast, .toast-hiding {
+        transition: opacity 0.2s ease;
+    }
+    .install-stepper-seg::after {
+        transition: none;
+    }
+    .dataTables_wrapper .dataTables_filter input:focus {
+        animation: none;
+        border-color: var(--accent);
+        background: #fff;
+    }
+    .tab-indicator {
+        transition: none;
+    }
+    .tab-btn-premium:active {
+        transform: none;
+    }
+}
