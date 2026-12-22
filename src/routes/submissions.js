@@ -117,7 +117,7 @@ router.post('/report', requireRdAuth, reportLimiter, async (req, res) => {
         const userId = req.userId;
         console.log(`[Report] User ${userId.substr(0, 6)} reported ${videoId} (Seg: ${segmentIndex || 0}): ${reason || 'No reason'}`);
 
-        await skipService.reportSegment(videoId, segmentIndex || 0);
+        await skipService.reportSegment(videoId, segmentIndex || 0, req.userId);
         await userService.updateUserStats(userId, { votes: -1, videoId: videoId });
 
         eventsService.recordFromRequest({

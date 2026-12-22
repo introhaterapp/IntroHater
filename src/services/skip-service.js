@@ -28,6 +28,9 @@ function visibleSegments(segments) {
     let out = segments;
     if (softDeleteV2()) out = (out || []).filter(s => !isDeletedSegment(s));
     if (validationV2()) out = (out || []).filter(s => !s.heldSeries);
+    // Auto-moderation quarantine (Loop 6): a quarantined segment is
+    // hidden from every read path until an admin reverts the action.
+    out = (out || []).filter(s => !s.quarantined);
     return out;
 }
 
@@ -1177,12 +1180,37 @@ async function resolveModeration(fullId, index, action) {
     return await resolveModerationBulk([{ fullId, index }], action) > 0;
 }
 
-async function reportSegment(fullId, index) {
+async function reportSegment(fullId, index, reporterId) {
     await ensureInit();
     const doc = await skipRepository.findByFullId(fullId);
     if (!doc || !doc.segments[index]) return false;
-    doc.segments[index].reportCount = (doc.segments[index].reportCount || 0) + 1;
+    const seg = doc.segments[index];
+    // Reporter dedupe (audit F2): reports are recorded per
+    // authenticated identity; reportCount is the count of unique
+    // reporters plus any pre-dedupe legacy count (reportsBase).
+    if (!Array.isArray(seg.reports)) {
+        seg.reportsBase = seg.reportCount || 0;
+        seg.reports = [];
+    }
+    let isNewReport = false;
+    if (reporterId) {
+        if (!seg.reports.some(r => r.by === reporterId)) {
+            seg.reports.push({ by: reporterId, at: new Date().toISOString() });
+            isNewReport = true;
+        }
+    } else {
+        seg.reportsBase = (seg.reportsBase || 0) + 1;
+        isNewReport = true;
+    }
+    seg.reportCount = (seg.reportsBase || 0) + seg.reports.length;
     await skipRepository.updateSegments(fullId, doc.segments);
+    // Auto-moderation evaluates thresholds on each new report
+    // (fire-and-forget; never blocks or fails the report itself).
+    if (isNewReport && process.env.NODE_ENV !== 'test') {
+        setImmediate(() => {
+            require('./automod').evaluateSegment(fullId, index).catch(() => {});
+        });
+    }
     return true;
 }
 

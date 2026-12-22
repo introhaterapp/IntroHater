@@ -182,7 +182,7 @@ describe('POST /api/report', () => {
         const res = await request(app).post('/api/report')
             .send({ videoId: 'tt0903747:1:1', segmentIndex: 0 });
         expect(res.statusCode).toBe(200);
-        expect(skipService.reportSegment).toHaveBeenCalledWith('tt0903747:1:1', 0);
+        expect(skipService.reportSegment).toHaveBeenCalledWith('tt0903747:1:1', 0, 'rd:tester');
     });
 
     it('rejects a bogus videoId and a fractional segment index', async () => {
