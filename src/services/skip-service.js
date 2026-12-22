@@ -5,6 +5,7 @@ const catalogService = require('./catalog');
 const { ANIME_TS, INTRO_LOOKUP, MEDIA_LOOKUP, SEGMENTS } = require('../config/constants');
 const wsTicker = require('./ws-ticker');
 const log = require('../utils/logger').skip;
+const { parseFullId } = require('../utils/validate');
 
 // Phase 0 (containment) feature flags — see SPEC-PHASE0.md. Read at call
 // time so tests and ops can toggle them per process; production sets
@@ -998,10 +999,11 @@ async function addSkipSegmentInner(fullId, start, end, label = "Intro", userId =
     let cleanFullId = String(fullId).substring(0, 255);
     let seriesId = null;
 
-    const parts = cleanFullId.split(':');
-    if (parts.length >= 3) {
-        seriesId = parts[0];
-    }
+    // Canonical parse (Loop 7): prefixed families (kitsu:/mal:/...)
+    // carry two-part series keys, and a bare series ID is its own
+    // seriesId — the old split(':')[0] produced seriesId 'kitsu' for
+    // Kitsu writes and omitted seriesId on bare series writes (F16).
+    seriesId = parseFullId(cleanFullId).seriesId || null;
 
     if (applyToSeries && seriesId) {
         cleanFullId = seriesId;
@@ -1087,7 +1089,8 @@ async function addSkipSegmentInner(fullId, start, end, label = "Intro", userId =
     // B-5: notify live-ticker clients (/ws/ticker) about the new segment.
     // Fire-and-forget: a broadcast failure must never fail a submission.
     try {
-        const episode = parts.length >= 3 ? `S${parts[1]}E${parts[2]}` : null;
+        const parsedId = parseFullId(cleanFullId);
+        const episode = parsedId.isEpisode ? `S${parsedId.season}E${parsedId.episode}` : null;
         wsTicker.broadcast({ videoId: cleanFullId, label: cleanLabel, episode });
     } catch (e) {
         log.warn({ err: e.message }, 'wsTicker broadcast failed');

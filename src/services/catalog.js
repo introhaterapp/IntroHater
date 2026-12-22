@@ -2,6 +2,7 @@ const axios = require('axios');
 const catalogRepository = require('../repositories/catalog.repository');
 const log = require('../utils/logger').catalog;
 const { fetchMetadataFromProvider } = require('../utils/data-provider');
+const { parseFullId } = require('../utils/validate');
 
 async function ensureInit() {
     await catalogRepository.ensureInit();
@@ -228,12 +229,15 @@ async function repairCatalog(allSkips) {
     const showMap = {};
 
     for (const [fullId, segments] of Object.entries(allSkips)) {
-        const parts = fullId.split(':');
-        if (parts.length < 3) continue;
+        // Canonical parse (Loop 7, audit F14): the naive parts[0..2]
+        // split turned every kitsu episode into a bogus 'kitsu' show
+        // with season = the kitsu id, so Kitsu series never baked.
+        const parsed = parseFullId(fullId);
+        if (!parsed.isEpisode) continue;
 
-        const imdbId = parts[0];
-        const season = parseInt(parts[1]);
-        const episode = parseInt(parts[2]);
+        const imdbId = parsed.seriesId;
+        const season = parsed.season;
+        const episode = parsed.episode;
         const epKey = `${season}:${episode}`;
 
         if (!showMap[imdbId]) showMap[imdbId] = {};
