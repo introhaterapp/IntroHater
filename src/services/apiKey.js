@@ -25,7 +25,7 @@ class ApiKeyService {
       this.apiUsage = await mongoService.getCollection('apiUsage');
 
       
-      await this.apiKeys.createIndex({ key: 1 }, { unique: true });
+      await this.apiKeys.createIndex({ key: 1 }, { unique: true, sparse: true });
       await this.apiKeys.createIndex({ keyHash: 1 });
       await this.apiKeys.createIndex({ userId: 1 });
       await this.apiUsage.createIndex({ apiKeyId: 1, timestamp: 1 });
@@ -132,6 +132,9 @@ class ApiKeyService {
   async revokeKey(keyId) {
     await this.init();
 
+    // A malformed ID is a client error, not a 500 (R1).
+    if (!ObjectId.isValid(keyId)) return false;
+
     const objectId = new ObjectId(keyId);
 
     
@@ -145,6 +148,8 @@ class ApiKeyService {
 
   async getUsageStats(apiKeyId, startDate, endDate) {
     await this.init();
+
+    if (!ObjectId.isValid(apiKeyId)) return [];
 
     const query = { apiKeyId: new ObjectId(apiKeyId) };
 
@@ -176,6 +181,7 @@ class ApiKeyService {
 
   async getKeyDetails(keyId) {
     await this.init();
+    if (!ObjectId.isValid(keyId)) return null;
     return await this.apiKeys.findOne({ _id: new ObjectId(keyId) });
   }
 

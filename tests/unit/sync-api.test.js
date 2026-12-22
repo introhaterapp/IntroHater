@@ -14,6 +14,9 @@ jest.mock('../../src/services/skip-service', () => ({
     getSegments: jest.fn().mockResolvedValue([
         { start: 0, end: 90, label: 'Intro', votes: 2, verified: false, createdAt: '2026-01-01T00:00:00.000Z' }
     ]),
+    getSegmentsWithFallback: jest.fn().mockResolvedValue([
+        { start: 0, end: 90, label: 'Intro', votes: 2, verified: false, createdAt: '2026-01-01T00:00:00.000Z' }
+    ]),
     addSkipSegment: jest.fn().mockResolvedValue({ videoId: 'tt0000001', start: 0, end: 10 }),
     getSegmentCount: jest.fn().mockResolvedValue(3)
 }));

@@ -1119,3 +1119,22 @@ main {
         margin-left: 0;
     }
 }
+
+/* Loop 4: the DataTables control rows (length/filter on top, info/
+   paginate below) sat flush against the .table-container border —
+   the "Show" label was half-clipped by the card edge. Inset the
+   controls only; the table itself stays full-bleed. */
+.dataTables_wrapper .dataTables_length {
+    padding-left: 16px;
+}
+.dataTables_wrapper .dataTables_filter {
+    padding-right: 16px;
+}
+.dataTables_wrapper .dataTables_info {
+    padding-left: 16px;
+    padding-bottom: 12px;
+}
+.dataTables_wrapper .dataTables_paginate {
+    padding-right: 16px;
+    padding-bottom: 12px;
+}

@@ -19,6 +19,7 @@ jest.mock('../../src/services/skip-service', () => ({
 
 const apiKeyService = require('../../src/services/apiKey');
 const skipService = require('../../src/services/skip-service');
+skipService.getSegmentsWithFallback = jest.fn((...a) => skipService.getSegments(...a));
 const v1Router = require('../../src/routes/v1');
 
 const app = express();

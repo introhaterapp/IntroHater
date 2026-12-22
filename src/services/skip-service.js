@@ -2,9 +2,88 @@ const skipRepository = require('../repositories/skip.repository');
 const cacheRepository = require('../repositories/cache.repository');
 const axios = require('axios');
 const catalogService = require('./catalog');
-const { ANIME_TS, INTRO_LOOKUP, MEDIA_LOOKUP } = require('../config/constants');
+const { ANIME_TS, INTRO_LOOKUP, MEDIA_LOOKUP, SEGMENTS } = require('../config/constants');
 const wsTicker = require('./ws-ticker');
 const log = require('../utils/logger').skip;
+
+// Phase 0 (containment) feature flags — see SPEC-PHASE0.md. Read at call
+// time so tests and ops can toggle them per process; production sets
+// them in .env.production. With a flag off, behavior is the legacy
+// behavior exactly.
+const softDeleteV2 = () => process.env.SOFT_DELETE_V2 === 'true';
+const validationV2 = () => process.env.VALIDATION_V2 === 'true';
+const mergeV2 = () => process.env.MERGE_V2 === 'true';
+// Read-path fallback (Dec 21): when on, an episode-level local miss on
+// the API read routes runs the same fallback chain getSkipSegment uses
+// and hydrates the database with whatever it finds.
+const fallbackOnRead = () => process.env.FALLBACK_ON_READ === 'true';
+
+const isDeletedSegment = (s) => !!(s && s.deletedAt);
+
+// Segments a reader may see under the active Phase 0 flags. Soft-deleted
+// segments (WS2) are invisible to every read path when SOFT_DELETE_V2
+// is on; series-wide submissions held for review (WS3) are invisible
+// while VALIDATION_V2 is on.
+function visibleSegments(segments) {
+    let out = segments;
+    if (softDeleteV2()) out = (out || []).filter(s => !isDeletedSegment(s));
+    if (validationV2()) out = (out || []).filter(s => !s.heldSeries);
+    return out;
+}
+
+// WS3: a submission that fails the shared validation rules. Human doors
+// surface it as a 400; automated writers treat it as a skip (null).
+class SegmentValidationError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = 'SegmentValidationError';
+        this.isValidationError = true;
+    }
+}
+
+// WS3: the one validation path for every write door (SPEC-PHASE0.md).
+// Returns the normalized { fullId, start, end, label } or throws a
+// SegmentValidationError. Rules and constants live in
+// src/config/constants.js (SEGMENTS).
+function validateSegmentSubmission({ fullId, start, end, label }) {
+    if (typeof fullId !== 'string' || !SEGMENTS.ID_PATTERN.test(fullId)) {
+        throw new SegmentValidationError('Invalid videoId format');
+    }
+    if (typeof start !== 'number' || typeof end !== 'number' ||
+        !Number.isFinite(start) || !Number.isFinite(end)) {
+        throw new SegmentValidationError('start and end must be numbers');
+    }
+    if (start < 0 || end <= start || end > SEGMENTS.DURATION.MAX_END) {
+        throw new SegmentValidationError('Invalid segment times');
+    }
+    let cleanLabel = label == null ? 'Intro' : String(label).trim();
+    if (SEGMENTS.LABEL_ALIASES[cleanLabel]) cleanLabel = SEGMENTS.LABEL_ALIASES[cleanLabel];
+    if (!SEGMENTS.LABELS.includes(cleanLabel)) {
+        throw new SegmentValidationError(`Unknown segment label: ${label}`);
+    }
+    const duration = end - start;
+    const maxDuration = cleanLabel === 'Credits' ? SEGMENTS.DURATION.MAX_CREDITS : SEGMENTS.DURATION.MAX;
+    if (duration < SEGMENTS.DURATION.MIN || duration > maxDuration) {
+        throw new SegmentValidationError(
+            `Segment duration must be ${SEGMENTS.DURATION.MIN}-${maxDuration}s for ${cleanLabel}`);
+    }
+    return { fullId, start, end, label: cleanLabel };
+}
+
+// Write origins for addSkipSegment (WS2/WS3). Only server code sets
+// these; route handlers never read an origin from request data. The
+// automated origins are subject to the soft-delete tombstone check.
+const AUTOMATED_ORIGINS = ['importer', 'fallback', 'chapter'];
+
+// Intersection-over-union for two timed segments. Boundary-tolerance
+// checks (±1s / ±2s) are evadable by jittering one boundary past the
+// tolerance; IoU measures the overlap itself, so a shifted copy of
+// the same segment still scores high.
+function segmentIoU(a, b) {
+    const inter = Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
+    const union = Math.max(a.end, b.end) - Math.min(a.start, b.start);
+    return union > 0 ? inter / union : 0;
+}
 
 
 let initPromise = null;
@@ -28,10 +107,64 @@ async function ensureInit() {
 
 ensureInit();
 
+// ---------------------------------------------------------------------------
+// Read cache (Loop 2, performance). Lookup traffic is heavily repetitive
+// (integrations poll the same episodes) and every uncached read costs
+// three Atlas round trips, which is the ~200ms p50 floor measured in the
+// events data. Shaped results are cached for 60s; writes through this
+// module invalidate the affected episode and series entries, and the
+// TTL bounds anything invalidated elsewhere (e.g. moderation routes
+// writing via the repository directly).
+// ---------------------------------------------------------------------------
+const READ_CACHE_TTL_MS = 60 * 1000;
+const READ_CACHE_MAX = 2000;
+const readCache = new Map();
 
+function readCacheGet(fullId) {
+    const hit = readCache.get(fullId);
+    if (!hit) return undefined;
+    if (Date.now() - hit.at > READ_CACHE_TTL_MS) {
+        readCache.delete(fullId);
+        return undefined;
+    }
+    // Hand out a copy so a caller can never mutate the cached array.
+    return JSON.parse(JSON.stringify(hit.value));
+}
 
+function readCacheSet(fullId, value) {
+    if (readCache.size >= READ_CACHE_MAX) {
+        const drop = Math.ceil(READ_CACHE_MAX / 4);
+        let i = 0;
+        for (const key of readCache.keys()) {
+            readCache.delete(key);
+            if (++i >= drop) break;
+        }
+    }
+    readCache.set(fullId, { at: Date.now(), value: JSON.parse(JSON.stringify(value)) });
+}
+
+function invalidateReadCache(fullId) {
+    if (!fullId) return;
+    const id = String(fullId).trim();
+    readCache.delete(id);
+    const parsed = parseEpisodeId(id);
+    const seriesId = parsed ? parsed.seriesId : id;
+    readCache.delete(seriesId);
+    for (const key of [...readCache.keys()]) {
+        if (key.startsWith(seriesId + ':')) readCache.delete(key);
+    }
+}
 
 async function getSegments(fullId) {
+    const cleanId = String(fullId).trim();
+    const cached = readCacheGet(cleanId);
+    if (cached !== undefined) return cached;
+    const segments = await getSegmentsUncached(cleanId);
+    readCacheSet(cleanId, segments);
+    return segments;
+}
+
+async function getSegmentsUncached(fullId) {
     await ensureInit();
 
     const cleanId = String(fullId).trim();
@@ -50,6 +183,8 @@ async function getSegments(fullId) {
         isSeriesRequest = parts.length < 3;
         epKey = !isSeriesRequest ? `${parts[1]}:${parts[2]}` : null;
     }
+
+    let seriesDocPromise = null;
 
     try {
 
@@ -71,7 +206,7 @@ async function getSegments(fullId) {
 
             if (segments.length > 0) {
 
-                return mergeSegments(segments);
+                return mergeSegments(visibleSegments(segments));
             }
         }
 
@@ -98,7 +233,14 @@ async function getSegments(fullId) {
             }
         } else {
 
-            const doc = await skipRepository.findByFullId(cleanId);
+            // Episode doc and series doc are independent reads — fetch
+            // them in parallel instead of paying two round trips in
+            // sequence (Loop 2).
+            const episodeFetch = skipRepository.findByFullId(cleanId);
+            seriesDocPromise = !isSeriesRequest
+                ? skipRepository.findByFullId(imdbId)
+                : Promise.resolve(null);
+            const doc = await episodeFetch;
             if (doc && doc.segments) {
                 segments = doc.segments.map(s => ({ ...s, videoId: cleanId }));
             }
@@ -106,7 +248,7 @@ async function getSegments(fullId) {
 
 
         if (!isSeriesRequest) {
-            const seriesDoc = await skipRepository.findByFullId(imdbId);
+            const seriesDoc = await seriesDocPromise;
             if (seriesDoc && seriesDoc.segments) {
                 const seriesSkips = seriesDoc.segments.filter(s => s.seriesSkip);
                 if (seriesSkips.length > 0) {
@@ -121,7 +263,26 @@ async function getSegments(fullId) {
         return [];
     }
 
-    return mergeSegments(segments);
+    return mergeSegments(visibleSegments(segments));
+}
+
+// After a moderation change, re-bake the episode's catalog entry from
+// the repository document so catalog-served reads reflect the change
+// immediately (the baked copy otherwise survives until a re-bake).
+// Mirrors what addSkipSegment stores via registerShow: the merged,
+// read-visible segment list for the episode.
+async function refreshCatalogEpisode(fullId) {
+    try {
+        const parts = String(fullId).split(':');
+        if (parts.length < 3) return;
+        invalidateReadCache(fullId);
+        const doc = await skipRepository.findByFullId(fullId);
+        if (!doc || !doc.segments) return;
+        const fresh = mergeSegments(visibleSegments(doc.segments.map(s => ({ ...s, videoId: fullId }))));
+        await catalogService.registerShow(fullId, fresh.length, fresh);
+    } catch (e) {
+        log.warn({ err: e.message, fullId }, 'Catalog refresh after moderation failed');
+    }
 }
 
 
@@ -134,9 +295,48 @@ function mergeSegments(segments) {
         end: Math.round(seg.end)
     }));
 
+    if (!mergeV2()) {
+        const sorted = [...processed].sort((a, b) => {
+            if (a.videoId < b.videoId) return -1;
+            if (a.videoId > b.videoId) return 1;
+            return a.start - b.start;
+        });
+
+        const merged = [];
+        let current = sorted[0];
+
+        for (let i = 1; i < sorted.length; i++) {
+            const next = sorted[i];
+            if (current.videoId !== next.videoId) {
+                merged.push(current);
+                current = next;
+                continue;
+            }
+            if (next.start <= (current.end + 1)) {
+                current.end = Math.max(current.end, next.end);
+                if (next.label === 'Intro' && current.label !== 'Intro') {
+                    current.label = 'Intro';
+                }
+            } else {
+                merged.push(current);
+                current = next;
+            }
+        }
+        merged.push(current);
+        return merged;
+    }
+
+    // WS4 (MERGE_V2): segments merge only within the same label AND the
+    // same verified class. A recap can no longer fuse into an intro,
+    // and an unverified segment can no longer contaminate a verified
+    // one at read time. Same-label, same-class overlaps and touches
+    // merge exactly as before.
+    const groupOf = (s) => `${s.videoId}|${s.label || 'Intro'}|${s.verified === true ? 'v' : 'u'}`;
     const sorted = [...processed].sort((a, b) => {
         if (a.videoId < b.videoId) return -1;
         if (a.videoId > b.videoId) return 1;
+        if (groupOf(a) < groupOf(b)) return -1;
+        if (groupOf(a) > groupOf(b)) return 1;
         return a.start - b.start;
     });
 
@@ -145,22 +345,26 @@ function mergeSegments(segments) {
 
     for (let i = 1; i < sorted.length; i++) {
         const next = sorted[i];
-        if (current.videoId !== next.videoId) {
+        if (groupOf(current) !== groupOf(next)) {
             merged.push(current);
             current = next;
             continue;
         }
         if (next.start <= (current.end + 1)) {
             current.end = Math.max(current.end, next.end);
-            if (next.label === 'Intro' && current.label !== 'Intro') {
-                current.label = 'Intro';
-            }
         } else {
             merged.push(current);
             current = next;
         }
     }
     merged.push(current);
+
+    // Present in the legacy order (video, then start) for readers.
+    merged.sort((a, b) => {
+        if (a.videoId < b.videoId) return -1;
+        if (a.videoId > b.videoId) return 1;
+        return a.start - b.start;
+    });
     return merged;
 }
 
@@ -218,6 +422,14 @@ async function getRecentSegments(limit = 20) {
 
 
 
+// In-memory memo of failed MAL mapping attempts. A failed mapping is
+// deliberately NOT written to the persistent cache (an outage must
+// not poison it), but re-attempting the mapping on every request
+// while the metadata service is down would tax every miss lookup
+// with the failure latency. Ten minutes, then it retries.
+const malFailureMemo = new Map();
+const MAL_FAILURE_RETRY_MS = 10 * 60 * 1000;
+
 async function getMalId(imdbId) {
     const cleanId = String(imdbId).trim();
 
@@ -226,16 +438,25 @@ async function getMalId(imdbId) {
         return await getMalIdFromKitsu(cleanId);
     }
 
-    const cached = await cacheRepository.getCache(`mal:${cleanId}`);
-    if (cached) return cached;
+    const entry = await cacheRepository.getCacheEntry(`mal:${cleanId}`);
+    if (entry) return entry.value;
+
+    const failedAt = malFailureMemo.get(cleanId);
+    if (failedAt && (Date.now() - failedAt) < MAL_FAILURE_RETRY_MS) return null;
 
     try {
-        const metaRes = await axios.get(`https://v3-cinemeta.strem.io/meta/series/${imdbId}.json`);
+        const metaRes = await axios.get(`https://v3-cinemeta.strem.io/meta/series/${imdbId}.json`, { timeout: 5000 });
         const name = metaRes.data?.meta?.name;
-        if (!name) return null;
+        if (!name) {
+            // Definitive "no such show": cache the miss so the mapping
+            // is not re-attempted on every chain. A failed request
+            // (below) is NOT cached — an outage must not poison it.
+            await cacheRepository.setCache(`mal:${cleanId}`, null, NEGATIVE_CACHE_TTL_MS);
+            return null;
+        }
 
         log.debug({ name }, 'Searching MAL ID');
-        const jikanRes = await axios.get(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(name)}&type=tv&limit=1`);
+        const jikanRes = await axios.get(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(name)}&type=tv&limit=1`, { timeout: 5000 });
 
         if (jikanRes.data?.data?.[0]?.mal_id) {
             const malId = jikanRes.data.data[0].mal_id;
@@ -243,15 +464,18 @@ async function getMalId(imdbId) {
             await cacheRepository.setCache(`mal:${imdbId}`, malId);
             return malId;
         }
+        await cacheRepository.setCache(`mal:${cleanId}`, null, NEGATIVE_CACHE_TTL_MS);
     } catch (e) {
+        if (malFailureMemo.size > 5000) malFailureMemo.clear();
+        malFailureMemo.set(cleanId, Date.now());
         log.error({ imdbId, err: e.message }, 'MAL ID mapping failed');
     }
     return null;
 }
 
 async function getMalIdFromKitsu(kitsuId) {
-    const cached = await cacheRepository.getCache(`mal:${kitsuId}`);
-    if (cached) return cached;
+    const entry = await cacheRepository.getCacheEntry(`mal:${kitsuId}`);
+    if (entry) return entry.value;
 
     const idOnly = kitsuId.split(':')[1];
     if (!idOnly) return null;
@@ -259,7 +483,7 @@ async function getMalIdFromKitsu(kitsuId) {
     try {
         log.info({ kitsuId }, 'Fetching MAL mapping from Kitsu API');
         const url = `https://kitsu.io/api/edge/anime/${idOnly}/mappings?filter[external_site]=myanimelist/anime`;
-        const res = await axios.get(url, { headers: { 'Accept': 'application/vnd.api+json' } });
+        const res = await axios.get(url, { headers: { 'Accept': 'application/vnd.api+json' }, timeout: 5000 });
 
         const malMapping = res.data?.data?.[0];
         if (malMapping?.attributes?.externalId) {
@@ -270,11 +494,11 @@ async function getMalIdFromKitsu(kitsuId) {
         }
 
 
-        const metaRes = await axios.get(`https://v3-cinemeta.strem.io/meta/anime/${kitsuId}.json`);
+        const metaRes = await axios.get(`https://v3-cinemeta.strem.io/meta/anime/${kitsuId}.json`, { timeout: 5000 });
         const name = metaRes.data?.meta?.name;
         if (name) {
             log.info({ name }, 'Searching MAL ID by anime name');
-            const jikanRes = await axios.get(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(name)}&type=tv&limit=1`);
+            const jikanRes = await axios.get(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(name)}&type=tv&limit=1`, { timeout: 5000 });
             if (jikanRes.data?.data?.[0]?.mal_id) {
                 const malId = jikanRes.data.data[0].mal_id;
                 await cacheRepository.setCache(`mal:${kitsuId}`, malId);
@@ -285,18 +509,18 @@ async function getMalIdFromKitsu(kitsuId) {
         log.error({ kitsuId, err: e.message }, 'Kitsu mapping failed');
     }
 
-    await cacheRepository.setCache(`mal:${kitsuId}`, null);
+    await cacheRepository.setCache(`mal:${kitsuId}`, null, NEGATIVE_CACHE_TTL_MS);
     return null;
 }
 
 async function fetchMalTimes(malId, episode) {
     const cacheKey = `mal-times:${malId}:${episode}`;
-    const cached = await cacheRepository.getCache(cacheKey);
-    if (cached !== null && cached !== undefined) return cached;
+    const entry = await cacheRepository.getCacheEntry(cacheKey);
+    if (entry) return entry.value;
 
     try {
         const url = `https://api.aniskip.com/v2/skip-times/${malId}/${episode}?types[]=op&types[]=ed&episodeLength=0`;
-        const res = await axios.get(url);
+        const res = await axios.get(url, { timeout: 6000 });
         if (res.data.found && res.data.results) {
             const op = res.data.results.find(r => r.skipType === 'op');
             if (op && op.interval) {
@@ -310,9 +534,17 @@ async function fetchMalTimes(malId, episode) {
                 return result;
             }
         }
-    } catch { }
+    } catch (e) {
+        // AniSkip answered 404 = confirmed absence; anything else is
+        // transient and must not be cached as a permanent miss (F15).
+        if (e.response?.status === 404) {
+            await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
+        }
+        return null;
+    }
 
-    await cacheRepository.setCache(cacheKey, null);
+    // AniSkip answered: found === false, or no OP in the results.
+    await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
     return null;
 }
 
@@ -322,15 +554,16 @@ async function fetchAnimeTimes(malId, episode, imdbId) {
     // B-3: AnimeTS requires a client ID from env; degrade gracefully.
     if (!ANIME_TS.CLIENT_ID) return null;
     const cacheKey = `as:${malId || imdbId}:${episode}`;
-    const cached = await cacheRepository.getCache(cacheKey);
-    if (cached !== null && cached !== undefined) return cached;
+    const entry = await cacheRepository.getCacheEntry(cacheKey);
+    if (entry) return entry.value;
 
+    let upstreamAnswered = false;
     try {
         let showId = null;
         let name = null;
         if (imdbId) {
             try {
-                const metaRes = await axios.get(`https://v3-cinemeta.strem.io/meta/series/${imdbId}.json`);
+                const metaRes = await axios.get(`https://v3-cinemeta.strem.io/meta/series/${imdbId}.json`, { timeout: 5000 });
                 name = metaRes.data?.meta?.name;
             } catch { }
         }
@@ -339,7 +572,7 @@ async function fetchAnimeTimes(malId, episode, imdbId) {
             const searchRes = await axios.post(ANIME_TS.BASE_URL, {
                 query: `query ($search: String!) { searchShows(search: $search) { id name } }`,
                 variables: { search: name }
-            }, { headers: { 'X-Client-ID': ANIME_TS.CLIENT_ID } });
+            }, { headers: { 'X-Client-ID': ANIME_TS.CLIENT_ID }, timeout: 6000 });
 
             const shows = searchRes.data?.data?.searchShows;
             if (shows && shows.length > 0) {
@@ -349,7 +582,12 @@ async function fetchAnimeTimes(malId, episode, imdbId) {
         }
 
         if (!showId) {
-            await cacheRepository.setCache(cacheKey, null);
+            // Cache the miss only when the name resolved and AnimeTS
+            // actually answered the search. A null name means the
+            // Cinemeta lookup failed — transient, never cached (F15).
+            if (name) {
+                await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
+            }
             return null;
         }
 
@@ -371,9 +609,11 @@ async function fetchAnimeTimes(malId, episode, imdbId) {
             query,
             variables: { showId, episodeNumber: parseFloat(episode) }
         }, {
-            headers: { 'X-Client-ID': ANIME_TS.CLIENT_ID }
+            headers: { 'X-Client-ID': ANIME_TS.CLIENT_ID },
+            timeout: 6000
         });
 
+        upstreamAnswered = true;
         const episodes = res.data?.data?.findEpisodesByShowId || [];
         const episodeData = episodes.find(e => e.number === parseFloat(episode));
 
@@ -400,7 +640,10 @@ async function fetchAnimeTimes(malId, episode, imdbId) {
         log.error({ err: e.message }, 'AnimeTS fetch failed');
     }
 
-    await cacheRepository.setCache(cacheKey, null);
+    // Cache the miss only when AnimeTS actually answered (F15).
+    if (upstreamAnswered) {
+        await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
+    }
     return null;
 }
 
@@ -444,9 +687,11 @@ function parseMediaLookupEntry(entry, label) {
 // mismatch is reported to the caller.
 async function fetchMediaLookupDetailed(imdbId, season, episode) {
     const cacheKey = `media-lookup:${imdbId}:${season}:${episode}`;
-    const cached = await cacheRepository.getCache(cacheKey);
-    if (cached !== null && cached !== undefined) {
-        return { segments: cached, skippedNullEnd: 0, mismatch: false };
+    const entry = await cacheRepository.getCacheEntry(cacheKey);
+    if (entry) {
+        // A stored null is a cached miss: honor it instead of
+        // re-fetching on every lookup (negative caching).
+        return { segments: entry.value != null ? entry.value : null, skippedNullEnd: 0, mismatch: false };
     }
 
     const miss = { segments: null, skippedNullEnd: 0, mismatch: false };
@@ -459,7 +704,7 @@ async function fetchMediaLookupDetailed(imdbId, season, episode) {
         const res = await axios.get(url, config);
         const data = res.data;
         if (!data) {
-            await cacheRepository.setCache(cacheKey, null);
+            await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
             return miss;
         }
 
@@ -470,7 +715,7 @@ async function fetchMediaLookupDetailed(imdbId, season, episode) {
         if ((returnedSeason != null && returnedSeason !== parseInt(season, 10)) ||
             (returnedEpisode != null && returnedEpisode !== parseInt(episode, 10))) {
             log.warn({ imdbId, season, episode, returnedSeason, returnedEpisode }, 'MediaLookup season/episode mismatch, dropping segments');
-            await cacheRepository.setCache(cacheKey, null);
+            await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
             return { segments: null, skippedNullEnd: 0, mismatch: true };
         }
 
@@ -500,16 +745,21 @@ async function fetchMediaLookupDetailed(imdbId, season, episode) {
         if (skippedNullEnd > 0) {
             // A hit we cannot store. Report it instead of caching it as
             // a plain miss so the counts stay honest.
-            await cacheRepository.setCache(cacheKey, null);
+            await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
             return { segments: null, skippedNullEnd, mismatch: false };
         }
     } catch (e) {
         if (e.response?.status !== 404) {
+            // Transient failure: return the miss WITHOUT caching it,
+            // so a TheIntroDB outage does not permanently blind this
+            // episode's fallback lookups (F15).
             log.error({ imdbId, season, episode, err: e.message }, 'MediaLookup fetch failed');
+            return miss;
         }
     }
 
-    await cacheRepository.setCache(cacheKey, null);
+    // Confirmed absence: a 404, or a 200 with no usable segments.
+    await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
     return miss;
 }
 
@@ -520,13 +770,13 @@ async function fetchMediaLookup(imdbId, season, episode) {
 
 async function fetchIntroLookup(imdbId, season, episode) {
     const cacheKey = `intro-lookup:${imdbId}:${season}:${episode}`;
-    const cached = await cacheRepository.getCache(cacheKey);
-    if (cached !== null && cached !== undefined) return cached;
+    const entry = await cacheRepository.getCacheEntry(cacheKey);
+    if (entry) return entry.value;
 
     try {
         const url = `${INTRO_LOOKUP.BASE_URL}/intro?imdb_id=${imdbId}&season=${season}&episode=${episode}`;
         log.debug({ url }, 'Fetching from IntroLookup');
-        const res = await axios.get(url);
+        const res = await axios.get(url, { timeout: 6000 });
 
 
         if (res.data && res.data.start_sec != null && res.data.end_sec != null) {
@@ -544,21 +794,135 @@ async function fetchIntroLookup(imdbId, season, episode) {
     } catch (e) {
 
         if (e.response?.status !== 404) {
+            // Transient failure (timeout, 5xx, rate limit): return the
+            // miss WITHOUT caching it. A permanent null here blinds
+            // every future lookup for the episode (F15).
             log.error({ imdbId, season, episode, err: e.message }, 'IntroLookup fetch failed');
+            return null;
         }
     }
 
-    await cacheRepository.setCache(cacheKey, null);
+    // Confirmed absence: a 404, or a 200 with no intro data.
+    await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
     return null;
 }
 
 
 
+// Parse an episode-level ID into its fallback lookup parts. Series and
+// bare-movie IDs return null: the fallback chain is per-episode, and
+// series/movie polling must never trigger it.
+function parseEpisodeId(fullId) {
+    const parts = String(fullId).split(':');
+    if (parts.length < 3) return null;
+    if (String(fullId).startsWith('kitsu:')) {
+        return { imdbId: parts.slice(0, 2).join(':'), season: 1, episode: parseInt(parts[2], 10) };
+    }
+    return { imdbId: parts[0], season: parseInt(parts[1], 10), episode: parseInt(parts[2], 10) };
+}
+
+// The full fallback chain for one episode: IntroLookup and MediaLookup
+// (IMDb-keyed titles), then AniSkip / Anime-Skip via the MAL mapping.
+// Returns every segment found across all sources (each fetcher caches
+// its own result, including misses), in source-priority order. An empty
+// array means no source had anything.
+async function fetchFallbackSegments(fullId) {
+    const parsed = parseEpisodeId(fullId);
+    if (!parsed) return [];
+    const { imdbId, season, episode } = parsed;
+    const collected = [];
+
+    if (imdbId.startsWith('tt')) {
+        const introLookupSegments = await fetchIntroLookup(imdbId, season, episode);
+        if (introLookupSegments) collected.push(...introLookupSegments);
+
+        const mediaLookupSegments = await fetchMediaLookup(imdbId, season, episode);
+        if (mediaLookupSegments) collected.push(...mediaLookupSegments);
+    }
+
+    // The MAL/AniSkip branch is an intro source of last resort (and
+    // its ID mapping costs external calls): only run it when no intro
+    // has been found yet, mirroring the original chain's priority.
+    const hasIntro = collected.some(s => s.label === 'Intro' || s.label === 'OP');
+    if (!hasIntro) {
+        const malId = await getMalId(imdbId);
+        if (malId) {
+            const malTimes = await fetchMalTimes(malId, episode);
+            if (malTimes) collected.push(malTimes);
+
+            const animeTimes = await fetchAnimeTimes(malId, episode, imdbId);
+            if (animeTimes) collected.push(animeTimes);
+        }
+    }
+
+    return collected;
+}
+
+// Import a fallback result set into the skips collection through the
+// normal write path (validation, tombstones, duplicate checks all
+// apply; origin 'fallback' is what makes the segments land verified).
+async function importFallbackSegments(fullId, found, awaitImports) {
+    for (const s of found) {
+        const p = addSkipSegment(fullId, s.start, s.end, s.label, s.source || 'fallback', false, { origin: 'fallback' }).catch(() => { });
+        if (awaitImports) await p;
+    }
+}
+
+// How long a read request waits for the fallback chain before it
+// answers with the local (empty) result. The chain keeps running in
+// the background after the deadline: its cache writes and imports
+// still land, so the next request for the episode is a local hit.
+// Upstream sources have hung for minutes on a dead connection, and a
+// read must never wait on that.
+const FALLBACK_READ_DEADLINE_MS = 12000;
+
+// Negative cache entries (confirmed upstream absences) expire after
+// a day, so an episode the upstream later gains data for is
+// re-checked instead of staying blind forever (F15).
+const NEGATIVE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+// Read path for the API routes. Local first; on an episode-level miss
+// with FALLBACK_ON_READ on, run the fallback chain once, hydrate the
+// database with whatever it finds, and serve the freshly stored set
+// through the same shaping as any local read. With the flag off this
+// is exactly getSegments.
+async function getSegmentsWithFallback(fullId) {
+    const local = await getSegments(fullId);
+    if (local && local.length > 0) return local;
+    if (!fallbackOnRead()) return local || [];
+    if (!parseEpisodeId(fullId)) return local || [];
+
+    const chain = (async () => {
+        const found = await fetchFallbackSegments(fullId);
+        if (found && found.length > 0) {
+            log.info({ fullId, count: found.length }, 'Read-path fallback hit; hydrating');
+            await importFallbackSegments(fullId, found, true);
+        }
+        return found;
+    })();
+    chain.catch(() => { });
+
+    let timer = null;
+    const deadline = new Promise(resolve => {
+        timer = setTimeout(() => resolve(null), FALLBACK_READ_DEADLINE_MS);
+    });
+    const found = await Promise.race([chain, deadline]);
+    if (timer) clearTimeout(timer);
+    if (!found || found.length === 0) return local || [];
+
+    const after = await getSegments(fullId);
+    return (after && after.length > 0) ? after : (local || []);
+}
+
 async function getSkipSegment(fullId) {
 
     const segments = await getSegments(fullId);
     if (segments && segments.length > 0) {
-        const intro = segments.find(s => s.label === 'Intro' || s.label === 'OP');
+        // Prefer a verified intro when one exists; unverified segments
+        // still serve (by design), they just don't outrank verified
+        // ones (F11 residual).
+        const intro = segments.find(s => (s.label === 'Intro' || s.label === 'OP') && s.verified)
+            || segments.find(s => s.label === 'Intro' || s.label === 'OP');
         if (intro) {
             return {
                 start: intro.start,
@@ -568,65 +932,17 @@ async function getSkipSegment(fullId) {
         }
     }
 
-
-    const parts = fullId.split(':');
-    if (parts.length >= 3) {
-        let imdbId, season, episode;
-
-        if (fullId.startsWith('kitsu:')) {
-            imdbId = parts.slice(0, 2).join(':');
-            season = 1;
-            episode = parseInt(parts[2]);
-        } else {
-            imdbId = parts[0];
-            season = parseInt(parts[1]);
-            episode = parseInt(parts[2]);
-        }
-
-
-        if (imdbId.startsWith('tt')) {
-            const introLookupSegments = await fetchIntroLookup(imdbId, season, episode);
-            if (introLookupSegments) {
-                const intro = introLookupSegments.find(s => s.label === 'Intro');
-                if (intro) {
-                    log.debug({ fullId, start: intro.start, end: intro.end }, 'Found IntroLookup');
-
-                    for (const s of introLookupSegments) {
-                        addSkipSegment(fullId, s.start, s.end, s.label, 'introdb').catch(() => { });
-                    }
-                    return intro;
-                }
-            }
-
-            const mediaLookupSegments = await fetchMediaLookup(imdbId, season, episode);
-            if (mediaLookupSegments && mediaLookupSegments.length > 0) {
-                const intro = mediaLookupSegments.find(s => s.label === 'Intro');
-                if (intro) {
-                    log.debug({ fullId, start: intro.start, end: intro.end }, 'Found MediaLookup');
-                    for (const s of mediaLookupSegments) {
-                        addSkipSegment(fullId, s.start, s.end, s.label, 'theintrodb').catch(() => { });
-                    }
-                    return intro;
-                }
-            }
-        }
-
-
-        const malId = await getMalId(imdbId);
-        if (malId) {
-            const malTimes = await fetchMalTimes(malId, episode);
-            if (malTimes) {
-                log.debug({ fullId, start: malTimes.start, end: malTimes.end }, 'Found AnimeTS');
-                addSkipSegment(fullId, malTimes.start, malTimes.end, 'Intro', 'aniskip').catch(() => { });
-                return malTimes;
-            }
-
-            const animeTimes = await fetchAnimeTimes(malId, episode, imdbId);
-            if (animeTimes) {
-                log.debug({ fullId, start: animeTimes.start, end: animeTimes.end }, 'Found AnimeTS');
-                addSkipSegment(fullId, animeTimes.start, animeTimes.end, 'Intro', 'anime-skip').catch(() => { });
-                return animeTimes;
-            }
+    const found = await fetchFallbackSegments(fullId);
+    if (found.length > 0) {
+        importFallbackSegments(fullId, found, false);
+        const intro = found.find(s => s.label === 'Intro' || s.label === 'OP');
+        if (intro) {
+            return {
+                start: intro.start,
+                end: intro.end,
+                label: intro.label,
+                source: intro.source || 'community'
+            };
         }
     }
 
@@ -635,10 +951,40 @@ async function getSkipSegment(fullId) {
 
 
 
-async function addSkipSegment(fullId, start, end, label = "Intro", userId = "anonymous", applyToSeries = false) {
+// Public write entry: a successful store invalidates the read cache
+// for the episode and its series (Loop 2).
+async function addSkipSegment(fullId, start, end, label = "Intro", userId = "anonymous", applyToSeries = false, options = {}) {
+    const result = await addSkipSegmentInner(fullId, start, end, label, userId, applyToSeries, options);
+    if (result) invalidateReadCache(fullId);
+    return result;
+}
+
+async function addSkipSegmentInner(fullId, start, end, label = "Intro", userId = "anonymous", applyToSeries = false, options = {}) {
     await ensureInit();
     const TRUSTED_SOURCES = ['aniskip', 'anime-skip', 'auto-import', 'introdb', 'theintrodb', 'skipdb'];
-    const isTrusted = TRUSTED_SOURCES.includes(userId);
+    let isTrusted = TRUSTED_SOURCES.includes(userId);
+    const origin = (options && options.origin) || 'human';
+
+    if (validationV2()) {
+        // WS3: one validation path for every door, and trust derived
+        // from the server-assigned origin — never from a name a client
+        // controls (an API key named 'skipdb' is a human submission).
+        let normalized;
+        try {
+            normalized = validateSegmentSubmission({ fullId, start, end, label });
+        } catch (err) {
+            if (AUTOMATED_ORIGINS.includes(origin)) {
+                log.warn({ err: err.message, fullId, start, end, label, origin }, 'Automated submission failed validation; skipped');
+                return null;
+            }
+            throw err;
+        }
+        fullId = normalized.fullId;
+        start = normalized.start;
+        end = normalized.end;
+        label = normalized.label;
+        isTrusted = origin === 'importer' || origin === 'fallback';
+    }
 
     if (typeof start !== 'number' || typeof end !== 'number' || isNaN(start) || isNaN(end) || start < 0 || end <= start) {
         log.warn({ fullId, start, end, label, userId }, "Attempted to add invalid segment, skipping");
@@ -660,25 +1006,78 @@ async function addSkipSegment(fullId, start, end, label = "Intro", userId = "ano
 
 
     const existingDoc = await skipRepository.findOne({ fullId: cleanFullId });
+    // WS2 tombstone: an automated writer (importer, fallback lookup,
+    // chapter backfill) may not re-store a segment an admin deleted.
+    // The match is overlap-based (IoU >= 0.5, or both boundaries
+    // within 5s) rather than the old ±2s boundary tolerance, which a
+    // jittered re-import slipped past; and for episode writes the
+    // parent series doc is checked too, since a series-level deletion
+    // must not be undone one episode at a time — including when the
+    // episode doc does not exist yet. Human submissions are never
+    // tombstone-blocked: re-submitting a deleted timing is a
+    // moderation signal, not an import loop.
+    if (softDeleteV2() && AUTOMATED_ORIGINS.includes(origin)) {
+        const tombstoneHit = (doc) => !!(doc && doc.segments && doc.segments.some(s =>
+            isDeletedSegment(s) && s.label === cleanLabel &&
+            (segmentIoU(s, { start, end }) >= 0.5 ||
+                (Math.abs(s.start - start) <= 5 && Math.abs(s.end - end) <= 5))
+        ));
+        let tombstoned = tombstoneHit(existingDoc);
+        if (!tombstoned && seriesId && cleanFullId !== seriesId) {
+            const seriesDoc = await skipRepository.findOne({ fullId: seriesId });
+            tombstoned = tombstoneHit(seriesDoc);
+        }
+        if (tombstoned) {
+            log.info({ fullId: cleanFullId, start, end, label: cleanLabel, origin }, 'Tombstoned segment blocked from re-storage');
+            return null;
+        }
+    }
     if (existingDoc && existingDoc.segments && existingDoc.segments.length > 0) {
-        const isDuplicate = existingDoc.segments.some(s => {
-            return Math.abs(s.start - start) < 1.0 && Math.abs(s.end - end) < 1.0;
-        });
+        // Soft-deleted segments do not count as duplicates: a timing an
+        // admin removed can be submitted again (it lands unverified and
+        // re-enters the moderation queue). Duplicates are same-label
+        // segments whose overlap is at least 60% (IoU) — the old ±1s
+        // boundary check let a 1.1s jitter store the same segment
+        // twice, and it also blocked different labels that merely
+        // shared timings, which Phase 0 keeps separate on purpose.
+        const liveSegments = softDeleteV2()
+            ? existingDoc.segments.filter(s => !isDeletedSegment(s))
+            : existingDoc.segments;
+        const isDuplicate = liveSegments.some(s =>
+            s.label === cleanLabel && segmentIoU(s, { start, end }) >= 0.6
+        );
         if (isDuplicate) {
             return null;
         }
     }
 
+    // Provenance hygiene (Loop 3): identity-shaped userIds (device
+    // hashes) belong in contributors, not in the source field —
+    // source is a provenance class ('theintrodb', 'user', ...) and
+    // per-source stats key off it. 257 stored segments carried a raw
+    // device hash as their source from the old device door.
+    let provenance = userId;
+    if (typeof userId === 'string' && userId.startsWith('dev:')) provenance = 'device';
+    else if (typeof userId === 'string' && /^[0-9a-f]{32}$/.test(userId)) provenance = 'user';
+
     const newSegment = {
         start, end, label: cleanLabel,
         votes: 1,
         verified: isTrusted,
-        source: userId,
+        source: provenance,
         reportCount: 0,
         seriesSkip: applyToSeries === true,
         contributors: [userId],
         createdAt: new Date().toISOString()
     };
+
+    // WS3: a series-wide submission is held out of serving until an
+    // admin approves it in the existing moderation queue (approve
+    // clears the flag). One click multiplies across a whole series, so
+    // it never goes live unreviewed.
+    if (validationV2() && applyToSeries) {
+        newSegment.heldSeries = true;
+    }
 
     await skipRepository.addSegment(cleanFullId, newSegment, seriesId);
 
@@ -709,6 +1108,7 @@ async function getPendingModeration() {
         docs.forEach(doc => {
             if (doc.segments) {
                 doc.segments.forEach((seg, index) => {
+                    if (softDeleteV2() && isDeletedSegment(seg)) return;
                     if (!seg.verified) pending.push({ fullId: doc.fullId, index, ...seg });
                     if (seg.reportCount > 0) reported.push({ fullId: doc.fullId, index, ...seg });
                 });
@@ -740,12 +1140,25 @@ async function resolveModerationBulk(items, action) {
         let changed = false;
         indices.forEach(idx => {
             if (action === 'delete') {
-                doc.segments.splice(idx, 1);
-                changed = true;
+                if (softDeleteV2()) {
+                    // WS2: soft delete — mark, never splice, so the
+                    // segment stays as a tombstone and array indices
+                    // (the queue's addressing) remain stable.
+                    if (doc.segments[idx] && !doc.segments[idx].deletedAt) {
+                        doc.segments[idx].deletedAt = new Date().toISOString();
+                        doc.segments[idx].deletedBy = 'admin';
+                        changed = true;
+                    }
+                } else {
+                    doc.segments.splice(idx, 1);
+                    changed = true;
+                }
             } else if (action === 'approve') {
                 if (doc.segments[idx]) {
                     doc.segments[idx].verified = true;
                     doc.segments[idx].reportCount = 0;
+                    // WS3: approving a held series-wide segment releases it.
+                    if (validationV2()) delete doc.segments[idx].heldSeries;
                     changed = true;
                 }
             }
@@ -754,6 +1167,7 @@ async function resolveModerationBulk(items, action) {
         if (changed) {
             await skipRepository.updateSegments(fullId, doc.segments);
             modifiedCount += indices.length;
+            if (softDeleteV2()) await refreshCatalogEpisode(fullId);
         }
     }
     return modifiedCount;
@@ -814,13 +1228,22 @@ async function cleanupDuplicates() {
 module.exports = {
     getSkipSegment,
     getSegments,
+    getSegmentsWithFallback,
+    fetchFallbackSegments,
     fetchMediaLookup,
     fetchMediaLookupDetailed,
+    // Compatibility aliases: the standalone catalog-sync runner script is
+    // bind-mounted into long-lived containers and still calls the old
+    // export names; keep them working until those containers are replaced.
+    fetchTheIntroDB: fetchMediaLookup,
+    fetchTheIntroDBDetailed: fetchMediaLookupDetailed,
     getAllSegments,
     getRecentSegments,
     getSegmentCount,
     getContributorBreakdown,
     addSkipSegment,
+    validateSegmentSubmission,
+    SegmentValidationError,
     cleanupDuplicates,
     getPendingModeration,
     resolveModeration,

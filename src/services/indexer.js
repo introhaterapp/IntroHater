@@ -6,9 +6,9 @@ const skipRepository = require('../repositories/skip.repository');
 const axios = require('axios');
 const log = require('../utils/logger').indexer;
 
-// ---------- DumpImport dump import helpers ----------
-// The catalog dump publisher releases its full database as a daily JSON dump
-// (ODbL 1.0 plus a service-provider reciprocity term). The dump is
+// ---------- Catalog dump import helpers ----------
+// A public segment catalog publishes its full database as a daily JSON
+// dump (ODbL 1.0 plus a service-provider reciprocity term). The dump is
 // ~40MB, too big to JSON.parse whole on a small instance, so segments
 // are extracted from the download stream one object at a time and
 // memory stays flat.
@@ -72,9 +72,9 @@ function isDuplicateSegment(existing, start, end) {
 // destroys the stream. Resolves to the generated_at string, or null
 // when it cannot be determined from the head (caller then falls back
 // to the full download). httpGet is injectable for tests.
-// Resolve the current DumpImport dump download URL from the project's
+// Resolve the current dump download URL from the project's
 // GitHub releases: the daily dump is published there as a release
-// asset, while the direct endpoint has proven
+// asset, while the API redirect endpoint has proven
 // unreliable (it returned 404 on Dec 17, 2026 while the release was
 // live). Returns null on any failure so callers can fall back to
 // DUMP_IMPORT.DUMP_URL.
@@ -353,7 +353,7 @@ class IndexerService {
                                     const fullId = `${imdbId}:${season}:${epNum}`;
 
 
-                                    await skipService.addSkipSegment(fullId, start, end, 'Intro', 'auto-import', false);
+                                    await skipService.addSkipSegment(fullId, start, end, 'Intro', 'auto-import', false, { origin: 'importer' });
 
                                     importedCount++;
                                 }
@@ -607,13 +607,13 @@ class IndexerService {
     }
 
 
-    // Bulk catalog sync from the media lookup service. Mirrors
+    // Bulk catalog sync via the media lookup service. Mirrors
     // indexIntroLookupCatalog(), with three differences that matter:
-    // 1. It calls the MediaLookup fetch directly per episode instead of
+    // 1. It calls the media lookup fetch directly per episode instead of
     //    getSkipSegment(), so it imports every segment type, not just
     //    the first Intro another source already answered.
-    // 2. Episodes that already carry a lookup-sourced segment are skipped
-    //    without spending a lookup.
+    // 2. Episodes that already carry a segment from this lookup are
+    //    skipped without spending a lookup.
     // 3. MediaLookup has no bulk dump, so this is per-episode lookups
     //    only. Anonymous budget is 5,000/day per IP, so without an API
     //    key the run stops at 4,500 lookups to stay under it. With a
@@ -699,7 +699,7 @@ class IndexerService {
             }
 
             // Widen the universe: every series already in our own DB (from
-            // IntroLookup, AnimeTS, AnimeTS and community imports) is also a
+            // other catalog passes and community imports) is also a
             // candidate for MediaLookup checks. These are shows proven to
             // have skip data somewhere, and there are several times more
             // of them than the Cinemeta catalog lists carry.
@@ -814,7 +814,7 @@ class IndexerService {
                                 if (result.segments && result.segments.length > 0) {
                                     let importedForEpisode = 0;
                                     for (const seg of result.segments) {
-                                        const saved = await skipService.addSkipSegment(fullId, seg.start, seg.end, seg.label, "theintrodb", false);
+                                        const saved = await skipService.addSkipSegment(fullId, seg.start, seg.end, seg.label, "theintrodb", false, { origin: 'importer' });
                                         if (saved) importedForEpisode++;
                                     }
                                     if (importedForEpisode > 0) {
@@ -867,18 +867,17 @@ class IndexerService {
     }
 
 
-    // Bulk import from DumpImport's daily public dump. Unlike MediaLookup
-    // (per-episode API lookups), DumpImport publishes the whole database
-    // as one ~40MB JSON file, so this downloads and stream-parses it,
-    // groups segments by episode, and saves the ones we do not
-    // already have. The first pass is resumable (an episode cursor in
-    // state, rewound slightly on every save so a crash never strands
-    // episodes) and capped per run; once a dump has been fully
+    // Bulk import from the daily catalog dump. Unlike the media lookup
+    // pass (per-episode API lookups), the dump publishes the whole
+    // catalog as one ~40MB JSON file, so this downloads and
+    // stream-parses it, groups segments by episode, and saves the ones
+    // we do not already have. The first pass is resumable (an episode
+    // cursor in state, rewound slightly on every save so a crash never
+    // strands episodes) and capped per run; once a dump has been fully
     // processed, later runs switch to delta mode and only touch
     // episodes containing a segment updated since the previous dump.
-    // Imported segments carry an internal source tag like the other
-    // indexers use; the tag is internal-only and never exposed publicly.
-    // Gated by
+    // Imported segments are stored without a source-specific
+    // provenance field. Gated by
     // DUMP_IMPORT_ENABLED (default off): turning the import on is a
     // deliberate decision, never a deploy side effect.
     async indexDumpCatalog() {
@@ -1032,7 +1031,7 @@ class IndexerService {
                             state.stats.skippedDuplicates++;
                             continue;
                         }
-                        const saved = await skipService.addSkipSegment(fullId, cand.start, cand.end, cand.label, 'skipdb', false);
+                        const saved = await skipService.addSkipSegment(fullId, cand.start, cand.end, cand.label, 'skipdb', false, { origin: 'importer' });
                         if (saved) {
                             imported++;
                             known.push({ start: cand.start, end: cand.end });

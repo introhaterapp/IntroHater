@@ -14,6 +14,7 @@ const { searchWithProvider, fetchMetadataFromProvider } = require('../utils/data
 const { verifyDebridKey, getProvider } = require('../middleware/debridAuth');
 const { sendJsonWithETag } = require('../utils/http-cache');
 const { isValidReadId } = require('../utils/validate');
+const eventsService = require('../services/events');
 
 const statsRoutes = require('./stats');
 const moderationRoutes = require('./moderation');
@@ -235,6 +236,7 @@ router.post('/validate-config', validateConfigLimiter, async (req, res) => {
                 const allowPrivate = process.env.ALLOW_PRIVATE_MANIFEST_URLS === 'true';
                 if (!allowPrivate && !(await resolveAndCheck(url))) {
                     checks.scraper = { ok: false, message: "That link points at a private or local address, so it can't be checked from here." };
+                    eventsService.recordFromRequest({ type: 'configure', signal: 'validate-config', endpoint: '/api/validate-config', status: 200 }, req, '/api/validate-config');
                     res.json({ valid: false, checks, warnings });
                     return;
                 }
@@ -270,6 +272,7 @@ router.post('/validate-config', validateConfigLimiter, async (req, res) => {
         }
     }
 
+    eventsService.recordFromRequest({ type: 'configure', signal: 'validate-config', endpoint: '/api/validate-config', status: 200 }, req, '/api/validate-config');
     res.json({
         valid: checks.debrid.ok && checks.scraper.ok,
         checks,
@@ -382,6 +385,13 @@ router.get('/search', async (req, res) => {
         log.error({ err: error, q: query }, "Provider search failed");
     }
 
+    eventsService.recordFromRequest({
+        type: 'search',
+        query,
+        results: merged.length,
+        endpoint: '/api/search',
+        status: 200
+    }, req, '/api/search');
     res.json(providerError ? { Search: merged, providerError } : { Search: merged });
 });
 
@@ -534,7 +544,20 @@ router.get('/segments/:videoId', async (req, res) => {
     if (!isValidReadId(req.params.videoId)) {
         return res.status(400).json({ error: "Invalid videoId" });
     }
-    const list = (await skipService.getSegments(req.params.videoId) || []).map(({ source: _source, contributors: _contributors, ...rest }) => rest);
+    const startedAt = Date.now();
+    const rawSegments = await skipService.getSegmentsWithFallback(req.params.videoId) || [];
+    eventsService.recordFromRequest({
+        type: 'lookup',
+        videoId: req.params.videoId,
+        endpoint: '/api/segments',
+        hit: rawSegments.length > 0,
+        // Internal only: sources of the segments served. The
+        // response below strips source from every segment.
+        sources: eventsService.sourcesForSegments(rawSegments),
+        status: 200,
+        responseTimeMs: Date.now() - startedAt
+    }, req, '/api/segments');
+    const list = rawSegments.map(({ source: _source, contributors: _contributors, ...rest }) => rest);
     // B-8: ETag/Last-Modified so integrators can poll cheaply (304s).
     const lastModified = (list || []).reduce((max, s) => {
         const t = s.createdAt ? new Date(s.createdAt) : null;

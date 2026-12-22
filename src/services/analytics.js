@@ -9,6 +9,8 @@ const harvestGuard = require('./harvest-guard');
 const userService = require('./user-service');
 const dailyStats = require('./daily-stats');
 const liveActivity = require('./live-activity');
+const visitorCounts = require('./visitor-counts');
+const eventsService = require('./events');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -180,13 +182,16 @@ async function getKeyDeepDive(limit = 5) {
 }
 
 async function getAnalytics() {
-    const [totals, daily, apiUsage, connectedUsers, board, keyDeepDive] = await Promise.all([
+    const [totals, daily, apiUsage, connectedUsers, board, keyDeepDive, dailyVisitors, monthlyVisitors, eventSummary] = await Promise.all([
         userService.getStats().catch(() => ({})),
         dailyStats.getDailyStats(30).catch(() => []),
         getApiUsageSummary().catch(() => null),
         getConnectedUsers().catch(() => null),
         userService.getLeaderboard(10).catch(() => []),
-        getKeyDeepDive(5).catch(() => [])
+        getKeyDeepDive(5).catch(() => []),
+        visitorCounts.getDailyVisitorCounts(30).catch(() => ({})),
+        visitorCounts.getMonthlyVisitorCount().catch(() => 0),
+        eventsService.getEventSummary(30).catch(() => ({ days: [], topMisses7d: [] }))
     ]);
 
     return {
@@ -201,9 +206,16 @@ async function getAnalytics() {
             date: d.date,
             pageViews: d.pageViews || 0,
             apiRequests: d.apiRequests || 0,
+            apiRequestsKeyed: d.apiRequestsKeyed || 0,
+            apiRequestsKeyless: d.apiRequestsKeyless || 0,
             addonRequests: d.addonRequests || 0,
-            segmentServes: d.segmentServes || 0
+            addonRequestsKeyed: d.addonRequestsKeyed || 0,
+            addonRequestsKeyless: d.addonRequestsKeyless || 0,
+            segmentServes: d.segmentServes || 0,
+            uniqueVisitors: dailyVisitors[d.date] || 0
         })),
+        keylessVisitorsThisMonth: monthlyVisitors,
+        events: eventSummary,
         apiUsage,
         connectedUsers,
         keyDeepDive,

@@ -19,6 +19,7 @@ function publicBase(req) {
     return SERVER.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
 }
 const userService = require('../services/user-service');
+const eventsService = require('../services/events');
 const cacheService = require('../services/cache-service');
 const debridResolver = require('../services/debrid-resolver');
 const { detectClient } = require('../utils/client-detection');
@@ -139,7 +140,26 @@ router.get('/hls/interstitial/segment.ts', (req, res) => {
 // HLS Media Playlist Endpoint
 router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res) => {
     // Parse from query params (primary method)
-    const { stream, infoHash, start: startStr, end: endStr, id: videoId, user: userId, client, s, h, preferMp4 } = req.query;
+    const { stream, infoHash, start: startStr, end: endStr, start2: start2Str, end2: end2Str, id: videoId, user: userId, client, s, h, preferMp4 } = req.query;
+
+    // A manifest request through the playback pipeline is a playback
+    // start the server can genuinely observe — record it as a play
+    // event. When the URL carries a skip window (start/end), its
+    // length is recorded as the segment duration; the segment's
+    // label is not in the URL, so it is not guessed.
+    if (videoId) {
+        eventsService.recordFromRequest({
+            type: 'play',
+            videoId,
+            durationSec: startStr !== undefined && endStr !== undefined ? parseFloat(endStr) - parseFloat(startStr) : undefined,
+            endpoint: '/hls/manifest.m3u8',
+            client: 'stremio',
+            // The ?user= query param is caller-supplied and unverified;
+            // it is never used for attribution (F6). Leaving visitor
+            // unset lets the recorder derive it from the request.
+            visitor: undefined
+        }, req, '/hls/manifest.m3u8');
+    }
     const provider = req.query.provider || 'realdebrid';
     const rdKey = req.query.rdKey;
 
@@ -219,51 +239,81 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
     console.log(`${logPrefix} 📥 Manifest request for ${videoId || 'unknown'}`);
     console.log(`${logPrefix} 📱 Client detected: ${clientInfo.client} (query client: ${client || 'unknown'})`);
 
-    // Authenticated Telemetry
-    if (videoId && userId && rdKey) {
-        if (!cacheService.isWatchLogged(userId, videoId)) {
-            try {
-                // Use provider-specific auth endpoint
-                const authUrl = provider === 'torbox'
-                    ? 'https://api.torbox.app/v1/api/user/me'
-                    : provider === 'premiumize'
-                        ? 'https://www.premiumize.me/api/account/info'
-                        : provider === 'alldebrid'
-                            ? 'https://api.alldebrid.com/v4/user'
-                            : 'https://api.real-debrid.com/rest/1.0/user';
-
-                const authHeader = provider === 'torbox'
-                    ? { 'Authorization': `Bearer ${rdKey}` }
+    // Authenticated Telemetry. Attribution goes to the identity the
+    // debrid provider itself returns for the presented key — never to
+    // the ?user= query param, which any caller can set to someone
+    // else's ID (F6). If the provider response carries no identity,
+    // nothing is attributed.
+    if (videoId && rdKey) {
+        try {
+            // Use provider-specific auth endpoint
+            const authUrl = provider === 'torbox'
+                ? 'https://api.torbox.app/v1/api/user/me'
+                : provider === 'premiumize'
+                    ? 'https://www.premiumize.me/api/account/info'
                     : provider === 'alldebrid'
-                        ? { 'Authorization': `Bearer ${rdKey}` }
-                        : { 'Authorization': `Bearer ${rdKey}` };
+                        ? 'https://api.alldebrid.com/v4/user'
+                        : 'https://api.real-debrid.com/rest/1.0/user';
 
-                await axios.get(authUrl, {
-                    headers: authHeader,
-                    timeout: 2000
-                });
+            const authHeader = provider === 'torbox'
+                ? { 'Authorization': `Bearer ${rdKey}` }
+                : provider === 'alldebrid'
+                    ? { 'Authorization': `Bearer ${rdKey}` }
+                    : { 'Authorization': `Bearer ${rdKey}` };
 
-                cacheService.logWatch(userId, videoId);
+            const rdRes = await axios.get(authUrl, {
+                headers: authHeader,
+                timeout: 2000
+            });
+
+            const p = rdRes.data || {};
+            const providerUser = p.username
+                || (p.data && p.data.user && p.data.user.username)
+                || p.customer_id
+                || p.id
+                || (p.data && p.data.id);
+            const actorId = providerUser != null ? `rd:${providerUser}` : null;
+
+            if (actorId && !cacheService.isWatchLogged(actorId, videoId)) {
+                cacheService.logWatch(actorId, videoId);
                 console.log(`${logPrefix} 📊 Play logged for ${videoId}`);
 
-                userService.addWatchHistory(userId, {
+                userService.addWatchHistory(actorId, {
                     videoId: videoId,
                     skip: { start: parseFloat(startStr), end: parseFloat(endStr) }
                 });
 
-                userService.updateUserStats(userId, {
+                userService.updateUserStats(actorId, {
                     votes: 1,
                     videoId: videoId
                 });
-            } catch (e) {
-                console.warn(`${logPrefix} ⚠️ Auth failed: ${e.message}`);
             }
+        } catch (e) {
+            console.warn(`${logPrefix} ⚠️ Auth failed: ${e.message}`);
         }
     }
 
     try {
         const introStart = parseFloat(startStr) || 0;
         const introEnd = parseFloat(endStr) || 0;
+
+        // Phase 0 WS4: a chained second span (a recap ending where the
+        // intro begins) arrives as start2/end2 from the addon, and is
+        // only honored while MERGE_V2 is on. Anything malformed or not
+        // adjacent to the intro is ignored, and playback falls back to
+        // the single-span behavior exactly as before.
+        let chainStart = 0;
+        let chainEnd = 0;
+        if (process.env.MERGE_V2 === 'true' && start2Str && end2Str) {
+            const cs = parseFloat(start2Str);
+            const ce = parseFloat(end2Str);
+            if (Number.isFinite(cs) && Number.isFinite(ce) && cs >= 0 && ce > cs
+                && ce >= introStart - 1 && ce <= introStart + 1) {
+                chainStart = cs;
+                chainEnd = ce;
+            }
+        }
+        const hasChain = chainEnd > 0;
 
         // HLS Skip Mode
         // When false: Generates HLS manifest that skips intro sections
@@ -319,7 +369,7 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
         // directions: flag requests must not receive the cached splice, and
         // the variant must never be cached under the splice's key.
         const wantInterstitials = req.query.interstitials === '1';
-        const cacheKey = `${streamUrl}_${introStart}_${introEnd}_${client || 'desktop'}_${clientInfo.client}`;
+        const cacheKey = `${streamUrl}_${introStart}_${introEnd}_${client || 'desktop'}_${clientInfo.client}` + (hasChain ? `_chain${chainStart}_${chainEnd}` : '');
         if (!wantInterstitials && cacheService.hasManifest(cacheKey)) {
             console.log(`${logPrefix} 💾 Cache hit`);
             res.set('Content-Type', 'application/vnd.apple.mpegurl');
@@ -366,7 +416,10 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
         // no-op and the splice path below runs exactly as before.
         if (wantInterstitials && introEnd > introStart && resolvedContainer !== 'mkv') {
             const assetUrl = `${publicBase(req)}/hls/interstitial/asset.m3u8`;
-            const variant = generateInterstitialManifest(streamUrl, duration, totalLength, [{ start: introStart, end: introEnd }], assetUrl);
+            const skipSpans = hasChain
+                ? [{ start: chainStart, end: chainEnd }, { start: introStart, end: introEnd }].sort((a, b) => a.start - b.start)
+                : [{ start: introStart, end: introEnd }];
+            const variant = generateInterstitialManifest(streamUrl, duration, totalLength, skipSpans, assetUrl);
             console.log(`${logPrefix} 🧪 Interstitials variant served (skip ${introStart}s-${introEnd}s)`);
             res.set('Content-Type', 'application/vnd.apple.mpegurl');
             res.set('Access-Control-Allow-Origin', '*');
@@ -403,7 +456,7 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
 
                 if (videoId && userId) {
                     console.log(`${logPrefix} 💾 Backfilling chapter data`);
-                    skipService.addSkipSegment(videoId, cStart, cEnd, "Intro", "chapter-bot")
+                    skipService.addSkipSegment(videoId, cStart, cEnd, "Intro", "chapter-bot", false, { origin: 'chapter' })
                         .catch(e => console.error(`${logPrefix} ❌ Backfill failed: ${e.message}`));
                 }
 
@@ -439,10 +492,39 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
             // starts past the header would take the cold open with it.
             const smartOk = useSmartManifest && await smartManifestCoversIntro(streamUrl, introStart);
             if (smartOk) {
+                // Smart drops every byte between its header and the
+                // intro-end offset; when it fires, the intro start is
+                // inside the header, so a contiguous chain span (which
+                // ends at the intro start) is inside the header too and
+                // is covered by the same single jump.
                 const offset = await getByteOffset(streamUrl, introEnd);
                 if (offset > 0) {
                     console.log(`${logPrefix} ✂️ Splicing at byte ${offset}`);
                     manifest = generateSmartManifest(streamUrl, duration, offset, totalLength);
+                    isSuccess = true;
+                }
+            } else if (hasChain) {
+                // WS4 chained skip: probe both spans and splice both
+                // ranges out of the fragmented manifest. If the chain
+                // span cannot be probed, fall back to the intro alone
+                // rather than failing playback.
+                const points = await getRefinedOffsets(streamUrl, introStart, introEnd);
+                const chainPoints = points ? await getRefinedOffsets(streamUrl, chainStart, chainEnd) : null;
+                if (points && chainPoints) {
+                    console.log(`${logPrefix} ✂️ Chained splice: recap ${chainStart}-${chainEnd} + intro ${introStart}-${introEnd}`);
+                    manifest = generateFragmentedManifest(streamUrl, duration, totalLength, [
+                        { startTime: chainStart, endTime: chainEnd, startOffset: chainPoints.startOffset, endOffset: chainPoints.endOffset },
+                        { startTime: introStart, endTime: introEnd, startOffset: points.startOffset, endOffset: points.endOffset }
+                    ]);
+                    isSuccess = true;
+                } else if (points) {
+                    console.log(`${logPrefix} ✂️ Splicing at bytes ${points.startOffset} - ${points.endOffset} (chain probe failed, intro only)`);
+                    manifest = generateFragmentedManifest(streamUrl, duration, totalLength, {
+                        startTime: introStart,
+                        endTime: introEnd,
+                        startOffset: points.startOffset,
+                        endOffset: points.endOffset
+                    });
                     isSuccess = true;
                 }
             } else {
@@ -520,16 +602,32 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
 // Voting Redirects
 router.get('/vote/:action/:videoId', (req, res) => {
     const { action, videoId } = req.params;
-    const { stream, start, end, user } = req.query;
+    const { stream, start, end } = req.query;
     const baseUrl = publicBase(req);
 
-    const userId = user || 'anonymous';
+    // Attribution only from a verified OIDC identity; the ?user=
+    // query param is caller-supplied and was previously trusted,
+    // letting anyone write stats onto another user's account (F6).
+    const oidcSub = (req.oidc && typeof req.oidc.isAuthenticated === 'function'
+        && req.oidc.isAuthenticated() && req.oidc.user) ? req.oidc.user.sub : null;
+    const userId = oidcSub ? `oidc:${oidcSub}` : 'anonymous';
     console.log(`[Vote] 🗳️ User ${userId.substr(0, 6)} voted ${action.toUpperCase()} on ${videoId}`);
 
     userService.updateUserStats(userId, {
         votes: 1,
         videoId: videoId
     });
+
+    if (action === 'up' || action === 'down') {
+        eventsService.recordFromRequest({
+            type: 'vote',
+            vote: action,
+            videoId,
+            endpoint: '/vote',
+            client: 'stremio',
+            visitor: eventsService.visitorHashForActor('user:' + userId)
+        }, req, '/vote');
+    }
 
     if (action === 'down') {
         const originalUrl = decodeURIComponent(stream || '');

@@ -38,6 +38,7 @@ const wsTicker = require('./src/services/ws-ticker');
 
 const apiRoutes = require('./src/routes/api');
 const v1Routes = require('./src/routes/v1');
+const clientEventsRoutes = require('./src/routes/events');
 const apiKeyRoutes = require('./src/routes/apiKeys');
 const installTokenRoutes = require('./src/routes/installTokens');
 const hlsRoutes = require('./src/routes/hls');
@@ -152,6 +153,8 @@ app.use((req, res, next) => {
 // (fire-and-forget; see src/services/daily-stats.js).
 const dailyStatsService = require('./src/services/daily-stats');
 const liveActivityService = require('./src/services/live-activity');
+const visitorCountsService = require('./src/services/visitor-counts');
+const eventsService = require('./src/services/events');
 app.use((req, res, next) => {
     // Capture method + path NOW: Express routers rewrite req.path as
     // the request descends into a mount, so reading it at 'finish'
@@ -160,8 +163,21 @@ app.use((req, res, next) => {
     const method = req.method;
     const path = req.path;
     res.on('finish', () => {
-        dailyStatsService.recordRequest(method, path);
+        // req.apiKey is read at 'finish', after route auth middleware
+        // has had its chance to validate a key for this request.
+        dailyStatsService.recordRequest(method, path, dailyStatsService.isKeyedRequest(req));
+        visitorCountsService.record(method, path, req);
         liveActivityService.record(method, path, req);
+        // Error visibility for the event analytics: every 4xx/5xx on
+        // an API route becomes an error event (endpoint normalized so
+        // ids/config blobs aggregate per route). Fire-and-forget.
+        if (path.startsWith('/api/') && res.statusCode >= 400) {
+            eventsService.recordFromRequest({
+                type: 'error',
+                endpoint: eventsService.normalizeEndpointPath(path),
+                status: res.statusCode
+            }, req, path);
+        }
     });
     next();
 });
@@ -275,6 +291,7 @@ app.use(express.static(path.join(__dirname, 'docs')));
 
 
 
+app.use('/api/v1', clientEventsRoutes);
 app.use('/api/v1', v1Routes);
 
 // Arch plan item 5: defense-in-depth limit on the OIDC session-gated
