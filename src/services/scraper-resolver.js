@@ -1,7 +1,45 @@
 const axios = require('axios');
+const crypto = require('crypto');
 const { searchTorBox } = require('./torbox-scraper');
 const { buildTorrentioUrl, buildCometUrl, buildMediaFusionUrl } = require('../middleware/debridAuth');
 const debridResolver = require('./debrid-resolver');
+
+const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
+const SCRAPER_TIMEOUT_MS = 10000;
+
+// Short-TTL result cache + in-flight dedup. Aggregators (AIOStreams) and
+// Stremio re-request the same episode repeatedly while browsing; without a
+// cache every request re-runs the full upstream chain at browse time, and
+// our response time becomes the sum of every upstream's latency. That made
+// us the slow addon in the chain and got us cut off by aggregator timeouts
+// (see ~/workspace/introhater-aiostreams/FINDINGS.md). Only non-empty
+// results are cached, and only briefly, so coverage stays fresh.
+const STREAM_CACHE_TTL_MS = 90 * 1000;
+const STREAM_CACHE_MAX = 500;
+const streamCache = new Map(); // key -> { expires, streams }
+const streamInflight = new Map(); // key -> Promise<streams>
+
+function streamCacheKey(provider, debridKey, type, id, customUrl, proxyUrl) {
+    const keyHash = crypto.createHash('sha256').update(String(debridKey || '')).digest('hex').slice(0, 12);
+    return [provider, keyHash, type, id, customUrl || '', proxyUrl || ''].join('|');
+}
+
+function cacheGet(key) {
+    const hit = streamCache.get(key);
+    if (!hit) return null;
+    if (hit.expires < Date.now()) {
+        streamCache.delete(key);
+        return null;
+    }
+    return hit.streams;
+}
+
+function cacheSet(key, streams) {
+    if (streamCache.size >= STREAM_CACHE_MAX) {
+        streamCache.delete(streamCache.keys().next().value);
+    }
+    streamCache.set(key, { expires: Date.now() + STREAM_CACHE_TTL_MS, streams });
+}
 
 async function resolveBestStream(provider, debridKey, type, id, priority, customUrl = null, proxyUrl = null, proxyPassword = null, options = {}) {
     // This function seems unused by the main addon flow (which uses getAllStreams), 
@@ -24,16 +62,19 @@ async function resolveBestStream(provider, debridKey, type, id, priority, custom
     return null;
 }
 
-async function getAllStreams(provider, debridKey, type, id, customUrl = null, proxyUrl = null, proxyPassword = null, _options = {}) {
+async function getAllStreamsUncached(provider, debridKey, type, id, customUrl = null, proxyUrl = null, proxyPassword = null, _options = {}) {
     const logPrefix = `[ScraperResolver]`;
     console.log(`${logPrefix} ========== GET ALL STREAMS ==========`);
     console.log(`${logPrefix} Provider: ${provider}, Type: ${type}, ID: ${id}`);
     if (proxyUrl) console.log(`${logPrefix} 🛡️ Proxy Enabled: ${proxyUrl}`);
 
     let allStreams = [];
-    const scrapers = [];
 
-    // 1. Custom scraper
+    // 1. Custom scraper (e.g. the user's own AIOStreams). It already
+    // aggregates the standard sources, so it runs first and alone; the
+    // standard scrapers are the fallback if it fails or comes back empty
+    // (previously a custom-scraper failure meant zero streams at all).
+    let customScraper = null;
     if (customUrl) {
         let baseUrl = customUrl.trim();
         if (baseUrl.startsWith('stremio://')) baseUrl = baseUrl.replace('stremio://', 'https://');
@@ -44,20 +85,16 @@ async function getAllStreams(provider, debridKey, type, id, customUrl = null, pr
         if (baseUrl.endsWith('/manifest.json')) baseUrl = baseUrl.replace('/manifest.json', '');
 
         const customBuilder = () => `${baseUrl}/stream/${type}/${id}.json`;
-        scrapers.push({ name: 'custom', builder: customBuilder });
+        customScraper = { name: 'custom', builder: customBuilder };
     }
 
-    // 2. Standard Scrapers - ONLY if no custom scraper is configured
-    // If custom is present (e.g., AIOStreams), skip standard scrapers since AIOStreams already aggregates them
-    if (!customUrl) {
-        scrapers.push(
-            { name: 'torrentio', builder: buildTorrentioUrl },
-            { name: 'comet', builder: buildCometUrl },
-            { name: 'mediafusion', builder: buildMediaFusionUrl }
-        );
-    } else {
-        console.log(`${logPrefix} 📡 Custom scraper configured, skipping fallback scrapers`);
-    }
+    // 2. Standard scrapers (primary sources without a custom scraper,
+    // fallback when a custom scraper returns nothing)
+    const builtinScrapers = [
+        { name: 'torrentio', builder: buildTorrentioUrl },
+        { name: 'comet', builder: buildCometUrl },
+        { name: 'mediafusion', builder: buildMediaFusionUrl }
+    ];
 
     // 3. TorBox Native Search
     if (provider === 'torbox') {
@@ -81,16 +118,8 @@ async function getAllStreams(provider, debridKey, type, id, customUrl = null, pr
         }
     }
 
-    const browserUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
-
-    // Run Scrapers
-    for (const scraper of scrapers) {
-        // Skip fallback scrapers if we found TorBox native results? 
-        // Maybe not, user might want options.
-
-        // Skip fallback scrapers if custom scraper found results?
-        // Let's run them all and aggregate.
-
+    // Fetch one scraper; never throws, returns its streams (possibly none).
+    async function fetchScraper(scraper) {
         let url = scraper.builder(provider, debridKey, type, id);
         // Proxy logic
         if (proxyUrl) {
@@ -98,20 +127,37 @@ async function getAllStreams(provider, debridKey, type, id, customUrl = null, pr
             const encodedDest = encodeURIComponent(url);
             let proxyReqUrl = `${cleanProxyUrl}/proxy/stream?d=${encodedDest}`;
             if (proxyPassword) proxyReqUrl += `&api_password=${encodeURIComponent(proxyPassword)}`;
-            proxyReqUrl += `&h_user-agent=${encodeURIComponent(browserUserAgent)}`;
+            proxyReqUrl += `&h_user-agent=${encodeURIComponent(BROWSER_UA)}`;
             url = proxyReqUrl;
         }
 
         try {
             console.log(`${logPrefix} Fetching ${scraper.name}...`);
-            const res = await axios.get(url, { timeout: 10000, headers: { 'User-Agent': browserUserAgent } });
+            const res = await axios.get(url, { timeout: SCRAPER_TIMEOUT_MS, headers: { 'User-Agent': BROWSER_UA } });
             if (res.data && res.data.streams) {
                 console.log(`${logPrefix} ✅ ${scraper.name} returned ${res.data.streams.length} streams`);
-                allStreams.push(...res.data.streams);
+                return res.data.streams;
             }
         } catch (e) {
             console.warn(`${logPrefix} ⚠️ ${scraper.name} failed: ${e.message}`);
         }
+        return [];
+    }
+
+    // Run scrapers IN PARALLEL. This used to be a sequential loop, so the
+    // response time was the sum of all upstreams (worst case 3 x 10s
+    // timeouts) and any aggregator wrapping us timed us out.
+    if (customScraper) {
+        const customStreams = await fetchScraper(customScraper);
+        allStreams.push(...customStreams);
+        if (allStreams.length === 0) {
+            console.log(`${logPrefix} 📡 Custom scraper returned nothing, falling back to standard scrapers`);
+            const fallback = await Promise.all(builtinScrapers.map(fetchScraper));
+            for (const batch of fallback) allStreams.push(...batch);
+        }
+    } else {
+        const batches = await Promise.all(builtinScrapers.map(fetchScraper));
+        for (const batch of batches) allStreams.push(...batch);
     }
 
     // Extract InfoHashes from URLs (Comet/Debrid) before filtering
@@ -141,6 +187,26 @@ async function getAllStreams(provider, debridKey, type, id, customUrl = null, pr
 
     console.log(`${logPrefix} Total valid streams: ${validStreams.length}`);
     return validStreams;
+}
+
+async function getAllStreams(provider, debridKey, type, id, customUrl = null, proxyUrl = null, proxyPassword = null, options = {}) {
+    const key = streamCacheKey(provider, debridKey, type, id, customUrl, proxyUrl);
+    const cached = cacheGet(key);
+    if (cached) {
+        console.log(`[ScraperResolver] ⚡ Cache hit for ${type} ${id} (${cached.length} streams)`);
+        return cached;
+    }
+    const inflight = streamInflight.get(key);
+    if (inflight) return inflight;
+
+    const promise = getAllStreamsUncached(provider, debridKey, type, id, customUrl, proxyUrl, proxyPassword, options)
+        .then(streams => {
+            if (streams && streams.length > 0) cacheSet(key, streams);
+            return streams;
+        })
+        .finally(() => streamInflight.delete(key));
+    streamInflight.set(key, promise);
+    return promise;
 }
 
 module.exports = { resolveBestStream, getAllStreams };
