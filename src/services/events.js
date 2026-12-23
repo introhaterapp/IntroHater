@@ -291,6 +291,7 @@ async function ensureIndexes(col) {
         await col.createIndex({ type: 1, ts: -1 });
         await col.createIndex({ videoId: 1, type: 1, ts: -1 });
         await col.createIndex({ visitor: 1, ts: -1 });
+        await col.createIndex({ ts: -1 });
     } catch {
         // Index creation is best-effort; writes must not depend on it.
     }
@@ -451,7 +452,13 @@ async function rollupDay(dateKey) {
     const col = await mongoService.getCollection('events');
     if (!col) return null;
     const { start, end } = hstDayRange(dateKey);
-    const events = await col.find({ ts: { $gte: start, $lt: end } }).toArray();
+    // Project only the fields summarizeDay reads: a full day is tens of
+    // thousands of events, and hauling whole documents off Atlas made a
+    // single rollup take ~90s at Dec 2026 volume.
+    const events = await col.find(
+        { ts: { $gte: start, $lt: end } },
+        { projection: { _id: 0, type: 1, ts: 1, client: 1, hit: 1, sources: 1, videoId: 1, durationSec: 1, endpoint: 1, status: 1 } }
+    ).toArray();
     const summary = summarizeDay(events, dateKey);
     const rollups = await mongoService.getCollection('dailyEventStats');
     if (rollups) {
@@ -482,11 +489,21 @@ function startRollupTimer() {
 }
 
 // The analytics-facing read: per-day rollups for the last `days`
-// days (today + yesterday refreshed first), plus top misses merged
-// across the last 7 days.
+// days, plus top misses merged across the last 7 days. Today and
+// yesterday are refreshed in the BACKGROUND: awaiting the rollup on
+// this read path made /api/admin/analytics hang for minutes once
+// daily event volume grew (each rollup pulls a full day of raw
+// events), so the page serves the last completed rollups and the
+// hourly timer plus this refresh keep them current.
+let summaryRollupInFlight = false;
 async function getEventSummary(days = 30) {
     startRollupTimer();
-    await rollupRecent();
+    if (!summaryRollupInFlight) {
+        summaryRollupInFlight = true;
+        rollupRecent()
+            .catch(() => {})
+            .finally(() => { summaryRollupInFlight = false; });
+    }
     const col = await mongoService.getCollection('dailyEventStats');
     if (!col) return { days: [], topMisses7d: [] };
     const docs = await col.find({}).sort({ date: -1 }).limit(days).toArray();
