@@ -175,8 +175,8 @@ async function handleStreamRequest(type, id, config, baseUrl, userAgent = '', or
     const providerName = providerConfig?.shortName || 'Debrid';
     const providerCount = providers ? Object.keys(providers).length : 1;
 
-    if (!debridKey) {
-        console.error(`[Stream ${requestId}] ❌ No debrid key provided`);
+    if (!debridKey && !externalScraper) {
+        console.error(`[Stream ${requestId}] ❌ No debrid key and no custom scraper provided`);
         return { streams: [] };
     }
 

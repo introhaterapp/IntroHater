@@ -249,6 +249,11 @@ router.post('/validate-config', validateConfigLimiter, async (req, res) => {
         checks.debrid = valid
             ? { ok: true, message: `${providerName} key works.` }
             : { ok: false, message: `That key didn't work. Make sure you picked the right service, then copy the key again from your ${providerName} account page and paste it here.` };
+    } else if (hasScraper) {
+        // Scraper-only setup (e.g. AIOStreams with its own debrid inside):
+        // the scraper is the stream source, so no IntroHater-side key is
+        // required. The scraper check below still has to pass.
+        checks.debrid = { ok: true, message: 'No debrid key — your AIOStreams link is the stream source, and it carries its own debrid.' };
     }
 
     if (hasScraper) {

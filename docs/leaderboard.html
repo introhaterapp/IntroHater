@@ -261,7 +261,13 @@
                 </tr>
                 `;
             }).join('');
-            animateCounts(tbody);
+            // Count-up plays on the first display only. Tab switches
+            // re-render instantly with final values — re-running the
+            // animation on every pill tap made the selectors feel laggy.
+            if (!window.__ihCountsAnimated) {
+                window.__ihCountsAnimated = true;
+                animateCounts(tbody);
+            }
         }
 
         // Count-up for the metric values (Plasma count-up pattern):
@@ -269,6 +275,7 @@
         // instantly. The final text always equals the plain render.
         function animateCounts(scope) {
             const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const jobs = [];
             scope.querySelectorAll('td[data-count]').forEach((cell, i) => {
                 const target = parseFloat(cell.getAttribute('data-count')) || 0;
                 const kind = cell.getAttribute('data-count-kind');
@@ -276,16 +283,24 @@
                     cell.textContent = kind === 'duration' ? formatDuration(v) : Math.round(v).toLocaleString();
                 };
                 if (reduce || target === 0) { render(target); return; }
-                const delay = Math.min(i * 25, 250);
-                const dur = 550;
-                const t0 = performance.now() + delay;
-                function frame(now) {
-                    const t = Math.min(Math.max((now - t0) / dur, 0), 1);
-                    render(target * (1 - Math.pow(1 - t, 3)));
-                    if (t < 1) requestAnimationFrame(frame);
-                }
-                requestAnimationFrame(frame);
+                jobs.push({ render, target, delay: Math.min(i * 25, 250) });
             });
+            if (!jobs.length) return;
+            // One shared rAF loop drives every cell — the first version
+            // spawned a loop per cell (150 concurrent loops per render),
+            // which churned the main thread and made tab taps feel stuck.
+            const dur = 550;
+            const start = performance.now();
+            function frame(now) {
+                let pending = false;
+                for (const job of jobs) {
+                    const t = Math.min(Math.max((now - start - job.delay) / dur, 0), 1);
+                    if (t < 1) pending = true;
+                    job.render(job.target * (1 - Math.pow(1 - t, 3)));
+                }
+                if (pending) requestAnimationFrame(frame);
+            }
+            requestAnimationFrame(frame);
         }
 
         function updateTabIndicator() {
