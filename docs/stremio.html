@@ -134,9 +134,8 @@
                                     </select>
                                 </div>
                                 <div class="form-group">
-                                    <label class="form-label" for="debridKey">Your API key</label>
-                                    <input type="text" id="debridKey" class="form-input mb-8" placeholder="Paste your key here"
-                                        required>
+                                    <label class="form-label" for="debridKey">Your API key (skip this if AIOStreams below brings its own debrid)</label>
+                                    <input type="text" id="debridKey" class="form-input mb-8" placeholder="Paste your key here">
                                     <p id="key-error" class="field-error d-none"></p>
                                     <p class="hint-line">
                                         Your key stays out of your install link. The link carries a
@@ -571,17 +570,17 @@
                         };
                     });
                     const saved = getDebridConfig();
-                    const hasSavedConfig = !!(saved && saved.debridKey);
+                    const hasSavedConfig = !!(saved && (saved.debridKey || saved.externalScraper));
                     document.getElementById('legacy-nudge').classList.toggle('d-none', !(hasSavedConfig && list.length === 0));
                     section.classList.toggle('d-none', list.length === 0 && !hasSavedConfig);
                 }
                 document.getElementById('upgradeLinkBtn')?.addEventListener('click', async () => {
                     const saved = getDebridConfig();
-                    if (!saved || !saved.debridKey) return;
+                    if (!saved || (!saved.debridKey && !saved.externalScraper)) return;
                     const btn = document.getElementById('upgradeLinkBtn');
                     btn.disabled = true;
                     try {
-                        const configValue = buildConfigValue(saved.provider || 'realdebrid', saved.debridKey, saved.externalScraper || '', saved.proxyUrl || '', saved.proxyPassword || '', saved.secondaryProviders || []);
+                        const configValue = buildConfigValue(saved.provider || 'realdebrid', saved.debridKey || '', saved.externalScraper || '', saved.proxyUrl || '', saved.proxyPassword || '', saved.secondaryProviders || []);
                         const reg = await registerInstallToken(configValue);
                         saveStoredToken({ token: reg.token, providers: reg.providers, createdAt: reg.createdAt });
                         const installUrl = `stremio://${window.location.host}/t/${reg.token}/manifest.json`;
@@ -641,11 +640,11 @@
                     const resultSection = document.getElementById('result-section');
                     // Inline errors first — say exactly which box and what to do,
                     // instead of one vague toast after a server round-trip.
-                    showFieldError('key-error', key ? '' : 'Paste your API key here — the Get Key button above opens the page where it is shown.');
+                    showFieldError('key-error', (key || scraper) ? '' : 'Paste your API key, or add your AIOStreams link under Advanced — one of the two is what fetches your streams.');
                     // The AIOstreams link is optional — an empty box means
                     // "use the built-in stream sources", not an error.
                     showFieldError('scraper-error', '');
-                    if (!key) {
+                    if (!key && !scraper) {
                         keyInput.focus();
                         return;
                     }
