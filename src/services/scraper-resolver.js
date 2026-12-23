@@ -15,7 +15,7 @@ const SCRAPER_TIMEOUT_MS = 10000;
 // (see ~/workspace/introhater-aiostreams/FINDINGS.md). Only non-empty
 // results are cached, and only briefly, so coverage stays fresh.
 const STREAM_CACHE_TTL_MS = 90 * 1000;
-const STREAM_CACHE_MAX = 500;
+const STREAM_CACHE_MAX = 1500;
 const streamCache = new Map(); // key -> { expires, streams }
 const streamInflight = new Map(); // key -> Promise<streams>
 

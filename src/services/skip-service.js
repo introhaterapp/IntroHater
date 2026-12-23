@@ -121,7 +121,7 @@ ensureInit();
 // writing via the repository directly).
 // ---------------------------------------------------------------------------
 const READ_CACHE_TTL_MS = 60 * 1000;
-const READ_CACHE_MAX = 2000;
+const READ_CACHE_MAX = 20000;
 const readCache = new Map();
 
 function readCacheGet(fullId) {
@@ -817,12 +817,9 @@ async function fetchIntroLookup(imdbId, season, episode) {
 // bare-movie IDs return null: the fallback chain is per-episode, and
 // series/movie polling must never trigger it.
 function parseEpisodeId(fullId) {
-    const parts = String(fullId).split(':');
-    if (parts.length < 3) return null;
-    if (String(fullId).startsWith('kitsu:')) {
-        return { imdbId: parts.slice(0, 2).join(':'), season: 1, episode: parseInt(parts[2], 10) };
-    }
-    return { imdbId: parts[0], season: parseInt(parts[1], 10), episode: parseInt(parts[2], 10) };
+    const parsed = parseFullId(fullId);
+    if (!parsed || !parsed.isEpisode) return null;
+    return { imdbId: parsed.seriesId, season: parsed.season, episode: parsed.episode };
 }
 
 // The full fallback chain for one episode: IntroLookup and MediaLookup
@@ -931,6 +928,7 @@ async function getSkipSegment(fullId) {
             return {
                 start: intro.start,
                 end: intro.end,
+                videoId: fullId,
                 source: intro.source || 'community'
             };
         }
@@ -945,6 +943,7 @@ async function getSkipSegment(fullId) {
                 start: intro.start,
                 end: intro.end,
                 label: intro.label,
+                videoId: fullId,
                 source: intro.source || 'community'
             };
         }

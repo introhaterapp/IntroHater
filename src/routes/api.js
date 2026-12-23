@@ -50,7 +50,7 @@ const searchLimiter = createRateLimiter({
 });
 
 const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
-const SEARCH_CACHE_MAX = 500;
+const SEARCH_CACHE_MAX = 5000;
 const searchCache = new Map();
 
 function searchCacheGet(key) {
