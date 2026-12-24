@@ -11,6 +11,7 @@ const { getByteOffset, getStreamDetails, getRefinedOffsets, getChapters, generat
 const { getInterstitialAssetSegment, buildInterstitialAssetPlaylist } = require('../services/interstitial-asset');
 const { isSafeUrl, resolveAndCheck, fetchFollowingSafeRedirects } = require('../utils/ssrf');
 const skipService = require('../services/skip-service');
+const durationObs = require('../services/duration-observations');
 const { SERVER } = require('../config/constants');
 
 // Self-referential URLs use the configured public base when set, so a
@@ -386,6 +387,13 @@ router.get(['/hls/manifest.m3u8', '/:config/hls/manifest.m3u8'], async (req, res
         }
         const totalLength = details.contentLength;
         const duration = details.duration;
+        // Duration capture (Phase 0): the probe just derived the exact
+        // duration of the file this viewer picked. Record it against
+        // the episode (fire-and-forget; the highest-value source, it
+        // needs no client change).
+        if (duration && videoId) {
+            durationObs.recordObservation(videoId, duration, 'stremio-probe');
+        }
         console.log(`${logPrefix} 📏 Content-Length: ${totalLength ? (totalLength / 1024 / 1024).toFixed(0) + 'MB' : 'Unknown'}`);
         console.log(`${logPrefix} ⏱️ Duration: ${duration ? duration.toFixed(0) + 's' : 'Unknown'}`);
 

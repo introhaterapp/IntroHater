@@ -57,7 +57,7 @@ describe('POST /api/submit', () => {
         expect(res.body.segment).toEqual(segment);
         expect(res.body.duplicate).toBeUndefined();
         expect(skipService.addSkipSegment).toHaveBeenCalledWith(
-            'tt0903747:1:1', 0, 92.5, 'Intro', 'test-user-id-123456', undefined
+            'tt0903747:1:1', 0, 92.5, 'Intro', 'test-user-id-123456', undefined, { sourceDuration: undefined }
         );
         expect(userService.updateUserStats).toHaveBeenCalledWith('test-user-id-123456', { segments: 1 });
     });

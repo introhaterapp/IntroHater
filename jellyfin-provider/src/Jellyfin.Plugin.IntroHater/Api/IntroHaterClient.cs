@@ -29,6 +29,20 @@ public sealed class IntroHaterClient
     public const string ApiKeyHeader = "X-API-Key";
 
     /// <summary>
+    /// The client-family header name. The server uses it to label
+    /// analytics and duration observations; it grants nothing.
+    /// </summary>
+    public const string ClientHeader = "X-IH-Client";
+
+    /// <summary>
+    /// The file-duration header name (duration capture, Phase 0). When
+    /// the caller knows the item's runtime, it rides along on segment
+    /// fetches so the server can record which release durations exist
+    /// for the episode. Observational only; the response is unchanged.
+    /// </summary>
+    public const string FileDurationHeader = "X-IH-File-Duration";
+
+    /// <summary>
     /// The server's built-in public client key (see
     /// <c>ALLOWED_PUBLIC_KEYS</c> in <c>src/middleware/apiAuth.js</c>):
     /// read-only <c>read:segments</c>, shipped with the mpv client. Used only
@@ -73,10 +87,10 @@ public sealed class IntroHaterClient
     /// <returns>The segments (empty when the item has none).</returns>
     /// <exception cref="HttpRequestException">The server returned a non-success status.</exception>
     /// <exception cref="JsonException">The response was not valid segment JSON.</exception>
-    public async Task<IReadOnlyList<IntroHaterSegment>> GetSegmentsAsync(string videoId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<IntroHaterSegment>> GetSegmentsAsync(string videoId, CancellationToken cancellationToken = default, double? fileDurationSec = null)
     {
         var url = $"{BaseUrl}/api/v1/segments/{Uri.EscapeDataString(videoId)}";
-        using var response = await SendAsync(url, cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(url, cancellationToken, fileDurationSec).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         var segments = await JsonSerializer
             .DeserializeAsync<List<IntroHaterSegment>>(stream, JsonOptions, cancellationToken)
@@ -161,9 +175,17 @@ public sealed class IntroHaterClient
         return page ?? new IntroHaterSegmentPage();
     }
 
-    private async Task<HttpResponseMessage> SendAsync(string url, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(string url, CancellationToken cancellationToken, double? fileDurationSec = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation(ClientHeader, "jellyfin");
+        if (fileDurationSec is > 0)
+        {
+            request.Headers.TryAddWithoutValidation(
+                FileDurationHeader,
+                fileDurationSec.Value.ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         request.Headers.TryAddWithoutValidation(ApiKeyHeader, ApiKey);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 

@@ -215,7 +215,7 @@ router.post('/report', requireRdAuth, reportLimiter, async (req, res) => {
  */
 router.post('/submit', submitLimiter, sessionOrDebridAuth, async (req, res) => {
     try {
-        const { imdbID, season, episode, start, end, label, applyToSeries } = req.body || {};
+        const { imdbID, season, episode, start, end, label, applyToSeries, sourceDuration } = req.body || {};
         if (!imdbID || start === undefined || end === undefined) {
             return res.status(400).json({ success: false, error: "Something's missing — we need the show, a start time, and an end time." });
         }
@@ -267,7 +267,7 @@ router.post('/submit', submitLimiter, sessionOrDebridAuth, async (req, res) => {
         // surface that as a 400 with the reason instead of a 500.
         let newSeg;
         try {
-            newSeg = await skipService.addSkipSegment(fullId, startTime, endTime, cleanLabel, userId, toSeries);
+            newSeg = await skipService.addSkipSegment(fullId, startTime, endTime, cleanLabel, userId, toSeries, { sourceDuration });
         } catch (err) {
             if (err && err.isValidationError) {
                 return res.status(400).json({ success: false, error: err.message });

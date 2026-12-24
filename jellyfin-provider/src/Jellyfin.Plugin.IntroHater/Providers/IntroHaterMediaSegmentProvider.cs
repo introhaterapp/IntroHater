@@ -101,7 +101,12 @@ public sealed class IntroHaterMediaSegmentProvider : IMediaSegmentProvider
             }
 
             var client = CreateClient(config);
-            var segments = await client.GetSegmentsAsync(videoId, cancellationToken).ConfigureAwait(false);
+            // Duration capture (Phase 0): the item's runtime rides
+            // along on the fetch when Jellyfin knows it.
+            double? fileDurationSec = item.RunTimeTicks is > 0
+                ? item.RunTimeTicks.Value / (double)TimeSpan.TicksPerSecond
+                : null;
+            var segments = await client.GetSegmentsAsync(videoId, cancellationToken, fileDurationSec).ConfigureAwait(false);
             _store.Set(videoId, segments);
             _logger.LogDebug("IntroHater: {Count} segment(s) for {VideoId}", segments.Count, videoId);
             return SegmentMapper.Map(item.Id, segments);
