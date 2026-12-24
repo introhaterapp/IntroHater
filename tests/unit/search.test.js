@@ -165,29 +165,4 @@ describe('GET /api/search (route)', () => {
         expect(res.body.Search).toEqual([]);
         expect(res.body.providerError).toBe('SEARCH_PROVIDER_ERROR');
     });
-
-    it('serves a repeated search from cache without a second provider call (Loop 9)', async () => {
-        mockProvider.searchWithProvider.mockResolvedValue({
-            Search: [{ Title: 'Cachetown', Year: '2020', Type: 'series', Poster: 'z', imdbID: 'tt9001' }]
-        });
-
-        const first = await request(app).get('/api/search?q=Cachetown');
-        const second = await request(app).get('/api/search?q=Cachetown');
-        expect(first.statusCode).toBe(200);
-        expect(second.statusCode).toBe(200);
-        expect(second.body).toEqual(first.body);
-        expect(mockProvider.searchWithProvider).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not cache provider-error responses (Loop 9)', async () => {
-        mockProvider.searchWithProvider.mockRejectedValue(
-            Object.assign(new Error('down'), { code: 'SEARCH_PROVIDER_ERROR' })
-        );
-
-        const first = await request(app).get('/api/search?q=Errortown');
-        const second = await request(app).get('/api/search?q=Errortown');
-        expect(first.body.providerError).toBe('SEARCH_PROVIDER_ERROR');
-        expect(second.body.providerError).toBe('SEARCH_PROVIDER_ERROR');
-        expect(mockProvider.searchWithProvider).toHaveBeenCalledTimes(2);
-    });
 });

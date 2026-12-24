@@ -705,5 +705,40 @@ router.post('/admin/automod/toggle', async (req, res) => {
     }
 });
 
+// ---- Moderation V2 exceptions queue ------------------------------
+// Held segments and consensus conflicts: the only surface the owner
+// still works by hand. Held rows resolve through the existing
+// /api/admin/resolve flow (approve releases the hold, delete
+// tombstones); conflicts resolve by picking the winning cluster.
+const moderationV2Svc = require('../services/moderation-v2');
+const { SEGMENTS: SEGMENT_CONSTS } = require('../config/constants');
+
+router.post('/admin/exceptions', async (req, res) => {
+    try {
+        const data = await moderationV2Svc.getExceptions();
+        res.json({ success: true, ...data });
+    } catch (e) {
+        console.error('Error loading exceptions queue:', e);
+        res.status(500).json({ error: 'Failed to load exceptions queue' });
+    }
+});
+
+router.post('/admin/exceptions/resolve-conflict', async (req, res) => {
+    try {
+        const { fullId, label, keep } = req.body || {};
+        if (!isValidVideoId(fullId)) return res.status(400).json({ error: 'Invalid fullId' });
+        if (!SEGMENT_CONSTS.LABELS.includes(label)) return res.status(400).json({ error: 'Invalid label' });
+        if (!keep || !Number.isFinite(keep.medianStart) || !Number.isFinite(keep.medianEnd)) {
+            return res.status(400).json({ error: 'Invalid keep cluster' });
+        }
+        const result = await moderationV2Svc.resolveConflict({ fullId, label, keep });
+        if (!result.ok) return res.status(400).json({ error: result.error });
+        res.json({ success: true, ...result });
+    } catch (e) {
+        console.error('Error resolving conflict:', e);
+        res.status(500).json({ error: 'Failed to resolve conflict' });
+    }
+});
+
 module.exports = router;
 

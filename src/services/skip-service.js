@@ -14,6 +14,14 @@ const { parseFullId } = require('../utils/validate');
 const softDeleteV2 = () => process.env.SOFT_DELETE_V2 === 'true';
 const validationV2 = () => process.env.VALIDATION_V2 === 'true';
 const mergeV2 = () => process.env.MERGE_V2 === 'true';
+// Moderation V2 (consensus moderation): read at call time like the
+// Phase 0 flags. When on, held segments are invisible to readers and
+// serving is consensus-gated by src/services/consensus.js — a lone
+// segment can no longer shadow an agreeing cluster (the Dec 23, 2026
+// Stranger Things S4E1 incident).
+const moderationV2 = () => process.env.MODERATION_V2 === 'true';
+const consensus = require('./consensus');
+const moderationV2Svc = require('./moderation-v2');
 // Read-path fallback (Dec 21): when on, an episode-level local miss on
 // the API read routes runs the same fallback chain getSkipSegment uses
 // and hydrates the database with whatever it finds.
@@ -29,10 +37,24 @@ function visibleSegments(segments) {
     let out = segments;
     if (softDeleteV2()) out = (out || []).filter(s => !isDeletedSegment(s));
     if (validationV2()) out = (out || []).filter(s => !s.heldSeries);
+    // Moderation V2: segments held by the sanity rules, by source
+    // reputation, by the nightly behavior pass, or as conflict losers
+    // are invisible while the flag is on.
+    if (moderationV2()) out = (out || []).filter(s => !s.held);
     // Auto-moderation quarantine (Loop 6): a quarantined segment is
     // hidden from every read path until an admin reverts the action.
     out = (out || []).filter(s => !s.quarantined);
     return out;
+}
+
+// The full read gate: visibility first, then (Moderation V2) the
+// consensus pick per (episode, type). Every read path and every
+// catalog bake of served data goes through this so the baked copy
+// can never disagree with what the consensus would serve.
+function serveSegments(segments) {
+    const visible = visibleSegments(segments);
+    if (!moderationV2()) return visible;
+    return consensus.selectServedSegments(visible);
 }
 
 // WS3: a submission that fails the shared validation rules. Human doors
@@ -210,7 +232,7 @@ async function getSegmentsUncached(fullId) {
 
             if (segments.length > 0) {
 
-                return mergeSegments(visibleSegments(segments));
+                return mergeSegments(serveSegments(segments));
             }
         }
 
@@ -226,7 +248,11 @@ async function getSegmentsUncached(fullId) {
                     const dParts = doc.fullId.split(':');
                     if (dParts.length >= 3) {
                         const dEpKey = `${dParts[1]}:${dParts[2]}`;
-                        segmentsByEp[dEpKey] = doc.segments;
+                        // Bake the served set, not the raw doc, so a
+                        // re-bake can never resurrect a segment the
+                        // read gate would not serve.
+                        segmentsByEp[dEpKey] = serveSegments(
+                            doc.segments.map(s => ({ ...s, videoId: doc.fullId })));
                     }
                 }
             });
@@ -267,7 +293,7 @@ async function getSegmentsUncached(fullId) {
         return [];
     }
 
-    return mergeSegments(visibleSegments(segments));
+    return mergeSegments(serveSegments(segments));
 }
 
 // After a moderation change, re-bake the episode's catalog entry from
@@ -282,7 +308,7 @@ async function refreshCatalogEpisode(fullId) {
         invalidateReadCache(fullId);
         const doc = await skipRepository.findByFullId(fullId);
         if (!doc || !doc.segments) return;
-        const fresh = mergeSegments(visibleSegments(doc.segments.map(s => ({ ...s, videoId: fullId }))));
+        const fresh = mergeSegments(serveSegments(doc.segments.map(s => ({ ...s, videoId: fullId }))));
         await catalogService.registerShow(fullId, fresh.length, fresh);
     } catch (e) {
         log.warn({ err: e.message, fullId }, 'Catalog refresh after moderation failed');
@@ -1083,6 +1109,32 @@ async function addSkipSegmentInner(fullId, start, end, label = "Intro", userId =
         newSegment.heldSeries = true;
     }
 
+    // Moderation V2 intake: sanity holds land on every door, and
+    // automated intake from a source whose nightly agreement rate is
+    // poor defaults to held until consensus or votes verify it. A
+    // held segment is stored (never dropped) and surfaces in the
+    // exceptions queue; approve there releases it.
+    if (moderationV2()) {
+        const violation = consensus.sanityViolation(newSegment, null);
+        if (violation) {
+            newSegment.held = true;
+            newSegment.heldReason = violation;
+            newSegment.heldAt = new Date().toISOString();
+            newSegment.heldBy = 'intake';
+        } else if (AUTOMATED_ORIGINS.includes(origin)) {
+            try {
+                const rep = await moderationV2Svc.getSourceReputation(newSegment.source);
+                if (rep && rep.total >= consensus.REPUTATION_MIN_SEGMENTS &&
+                    rep.agreement !== null && rep.agreement < consensus.REPUTATION_MIN_AGREEMENT) {
+                    newSegment.held = true;
+                    newSegment.heldReason = 'source-reputation';
+                    newSegment.heldAt = new Date().toISOString();
+                    newSegment.heldBy = 'intake';
+                }
+            } catch { /* a reputation read failure must never block intake */ }
+        }
+    }
+
     await skipRepository.addSegment(cleanFullId, newSegment, seriesId);
 
     // B-5: notify live-ticker clients (/ws/ticker) about the new segment.
@@ -1164,6 +1216,14 @@ async function resolveModerationBulk(items, action) {
                     doc.segments[idx].reportCount = 0;
                     // WS3: approving a held series-wide segment releases it.
                     if (validationV2()) delete doc.segments[idx].heldSeries;
+                    // Moderation V2: approving a held segment in the
+                    // exceptions queue releases the hold.
+                    if (moderationV2()) {
+                        delete doc.segments[idx].held;
+                        delete doc.segments[idx].heldReason;
+                        delete doc.segments[idx].heldAt;
+                        delete doc.segments[idx].heldBy;
+                    }
                     changed = true;
                 }
             }
@@ -1278,5 +1338,11 @@ module.exports = {
     getPendingModeration,
     resolveModeration,
     resolveModerationBulk,
-    reportSegment
+    reportSegment,
+    // Moderation V2: used by the conflict resolver and the nightly
+    // job to re-bake an episode after a moderation state change.
+    refreshCatalogEpisode,
+    serveSegments,
+    visibleSegments,
+    mergeSegments
 };

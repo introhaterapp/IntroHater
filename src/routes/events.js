@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const eventsService = require('../services/events');
+const installsService = require('../services/installs');
 const { publicReadAuth, createRateLimiter } = require('../middleware/apiAuth');
 const log = require('../utils/logger').api;
 
@@ -15,7 +16,11 @@ const log = require('../utils/logger').api;
 // daily visitor hash the events service derives, never an account.
 //
 // Body: { type: 'play' | 'skip', videoId, client?, clientVersion?,
-//         segmentId?, segmentType?, durationSec? }
+//         segmentId?, segmentType?, durationSec?, installToken? }
+// installToken is the client's anonymous install token (Analytics
+// Addition 3): when present and well-formed, the installs service
+// records the sighting under the same client family the event is
+// recorded with. It is never stored on the event itself.
 // Only play and skip are accepted from clients; every other event
 // type is recorded server-side where it is actually observed.
 // Validation is deliberately strict (the events service re-validates
@@ -39,18 +44,22 @@ router.post('/events', publicReadAuth, eventsLimiter, (req, res) => {
         if (typeof body.videoId !== 'string' || !body.videoId) {
             return res.status(400).json({ error: 'videoId is required' });
         }
+        const client = typeof body.client === 'string' && eventsService.CLIENT_TYPES.includes(body.client.toLowerCase())
+            ? body.client.toLowerCase()
+            : undefined;
         eventsService.recordFromRequest({
             type: body.type,
             videoId: body.videoId,
-            client: typeof body.client === 'string' && eventsService.CLIENT_TYPES.includes(body.client.toLowerCase())
-                ? body.client.toLowerCase()
-                : undefined,
+            client,
             clientVersion: typeof body.clientVersion === 'string' ? body.clientVersion : undefined,
             segmentId: body.segmentId,
             segmentType: body.segmentType,
             durationSec: body.durationSec !== undefined ? body.durationSec : body.duration,
             endpoint: '/api/v1/events'
         }, req, '/api/v1/events');
+        if (typeof body.installToken === 'string') {
+            installsService.touch(body.installToken, client || eventsService.clientFor(req, '/api/v1/events'));
+        }
         res.status(202).json({ accepted: true });
     } catch (error) {
         log.error({ err: error }, 'Error recording client event');

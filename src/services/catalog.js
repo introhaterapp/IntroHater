@@ -1,5 +1,6 @@
 const axios = require('axios');
 const catalogRepository = require('../repositories/catalog.repository');
+const consensus = require('./consensus');
 const log = require('../utils/logger').catalog;
 const { fetchMetadataFromProvider } = require('../utils/data-provider');
 const { parseFullId } = require('../utils/validate');
@@ -228,6 +229,24 @@ async function repairCatalog(allSkips) {
     let changes = 0;
     const showMap = {};
 
+    // Moderation V2: a catalog re-sync must bake the SERVED set, not
+    // the raw segments — baking raw is how a lone bad segment once
+    // shadowed an agreeing cluster in the baked entry. This mirrors
+    // skip-service's read gate (visibility, then consensus) without
+    // importing it (skip-service requires this module). With the flag
+    // off it is exactly the legacy raw bake.
+    const bakeFilter = (fullId, segments) => {
+        let out = segments || [];
+        if (process.env.SOFT_DELETE_V2 === 'true') out = out.filter(s => !s.deletedAt);
+        if (process.env.VALIDATION_V2 === 'true') out = out.filter(s => !s.heldSeries);
+        out = out.filter(s => !s.quarantined);
+        if (process.env.MODERATION_V2 === 'true') {
+            out = out.filter(s => !s.held);
+            out = consensus.selectServedSegments(out.map(s => ({ ...s, videoId: fullId })));
+        }
+        return out;
+    };
+
     for (const [fullId, segments] of Object.entries(allSkips)) {
         // Canonical parse (Loop 7, audit F14): the naive parts[0..2]
         // split turned every kitsu episode into a bogus 'kitsu' show
@@ -241,7 +260,7 @@ async function repairCatalog(allSkips) {
         const epKey = `${season}:${episode}`;
 
         if (!showMap[imdbId]) showMap[imdbId] = {};
-        showMap[imdbId][epKey] = segments;
+        showMap[imdbId][epKey] = bakeFilter(fullId, segments);
     }
 
 

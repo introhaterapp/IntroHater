@@ -11,6 +11,7 @@ const dailyStats = require('./daily-stats');
 const liveActivity = require('./live-activity');
 const visitorCounts = require('./visitor-counts');
 const eventsService = require('./events');
+const installsService = require('./installs');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -182,7 +183,7 @@ async function getKeyDeepDive(limit = 5) {
 }
 
 async function getAnalytics() {
-    const [totals, daily, apiUsage, connectedUsers, board, keyDeepDive, dailyVisitors, monthlyVisitors, eventSummary] = await Promise.all([
+    const [totals, daily, apiUsage, connectedUsers, board, keyDeepDive, dailyVisitors, monthlyVisitors, eventSummary, installStats] = await Promise.all([
         userService.getStats().catch(() => ({})),
         dailyStats.getDailyStats(30).catch(() => []),
         getApiUsageSummary().catch(() => null),
@@ -191,7 +192,8 @@ async function getAnalytics() {
         getKeyDeepDive(5).catch(() => []),
         visitorCounts.getDailyVisitorCounts(30).catch(() => ({})),
         visitorCounts.getMonthlyVisitorCount().catch(() => 0),
-        eventsService.getEventSummary(30).catch(() => ({ days: [], topMisses7d: [] }))
+        eventsService.getEventSummary(30).catch(() => ({ days: [], topMisses7d: [] })),
+        installsService.getInstallStats().catch(() => ({ total: 0, weeklyActive: 0, byClient: [] }))
     ]);
 
     return {
@@ -216,6 +218,7 @@ async function getAnalytics() {
         })),
         keylessVisitorsThisMonth: monthlyVisitors,
         events: eventSummary,
+        installs: installStats,
         apiUsage,
         connectedUsers,
         keyDeepDive,
