@@ -22,6 +22,7 @@ const mergeV2 = () => process.env.MERGE_V2 === 'true';
 const moderationV2 = () => process.env.MODERATION_V2 === 'true';
 const consensus = require('./consensus');
 const moderationV2Svc = require('./moderation-v2');
+const durationObs = require('./duration-observations');
 // Read-path fallback (Dec 21): when on, an episode-level local miss on
 // the API read routes runs the same fallback chain getSkipSegment uses
 // and hydrates the database with whatever it finds.
@@ -1101,6 +1102,16 @@ async function addSkipSegmentInner(fullId, start, end, label = "Intro", userId =
         createdAt: new Date().toISOString()
     };
 
+    // Duration capture (Phase 0): a submitter may report the duration
+    // of the file they timed this segment on. Stored on the segment
+    // when valid; an invalid value is dropped and the submission
+    // proceeds without it, never rejected over this field. Gated by
+    // DURATION_CAPTURE_V1; imports pass no sourceDuration and stay null.
+    if (durationObs.captureEnabled()) {
+        const sd = durationObs.validDuration(options && options.sourceDuration);
+        if (sd !== null) newSegment.sourceDuration = sd;
+    }
+
     // WS3: a series-wide submission is held out of serving until an
     // admin approves it in the existing moderation queue (approve
     // clears the flag). One click multiplies across a whole series, so
@@ -1136,6 +1147,12 @@ async function addSkipSegmentInner(fullId, start, end, label = "Intro", userId =
     }
 
     await skipRepository.addSegment(cleanFullId, newSegment, seriesId);
+
+    // A stored sourceDuration doubles as a duration observation for
+    // the episode (fire-and-forget; capture only, nothing serves it).
+    if (newSegment.sourceDuration != null) {
+        durationObs.recordObservation(cleanFullId, newSegment.sourceDuration, 'submission');
+    }
 
     // B-5: notify live-ticker clients (/ws/ticker) about the new segment.
     // Fire-and-forget: a broadcast failure must never fail a submission.

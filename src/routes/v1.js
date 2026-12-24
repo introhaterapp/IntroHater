@@ -4,6 +4,7 @@ const router = express.Router();
 const skipService = require('../services/skip-service');
 const userService = require('../services/user-service');
 const eventsService = require('../services/events');
+const durationObs = require('../services/duration-observations');
 const { SECURITY, SEGMENTS } = require('../config/constants');
 const { apiKeyAuth, publicReadAuth, createRateLimiter, requirePermission } = require('../middleware/apiAuth');
 const { sendJsonWithETag } = require('../utils/http-cache');
@@ -100,6 +101,17 @@ router.get('/segments/:videoId', publicReadAuth, publicReadLimiter, requirePermi
             status: 200,
             responseTimeMs: Date.now() - startedAt
         }, req, '/api/v1/segments');
+        // Duration capture (Phase 0): a client that already knows the
+        // duration of the file it is playing may report it with the
+        // X-IH-File-Duration header. Recorded fire-and-forget under
+        // the client's label; never affects the response.
+        const durationHeader = req.headers['x-ih-file-duration'];
+        if (durationHeader) {
+            const clientLabel = eventsService.clientFor(req, '/api/v1/segments');
+            if (['jellyfin', 'emby', 'extension', 'kodi', 'mpv'].includes(clientLabel)) {
+                durationObs.recordObservation(videoId, durationHeader, clientLabel);
+            }
+        }
         const segments = rawSegments.map(({ source: _source, contributors: _contributors, ...rest }) => rest);
         const lastModified = (segments || []).reduce((max, s) => {
             const t = s.createdAt ? new Date(s.createdAt) : null;
@@ -288,7 +300,7 @@ router.post('/segments', deviceSubmitLimiter, async (req, res, next) => {
         }
         const cleanLabel = validationV2 ? label : (SEGMENT_LABELS.includes(label) ? label : 'Intro');
         const userId = 'dev:' + crypto.createHash('sha256').update(deviceId).digest('hex').substring(0, 32);
-        const segment = await skipService.addSkipSegment(videoId, start, end, cleanLabel, userId);
+        const segment = await skipService.addSkipSegment(videoId, start, end, cleanLabel, userId, false, { sourceDuration: (req.body || {}).sourceDuration });
         if (!segment) {
             return res.status(409).json({ message: "Duplicate or invalid segment" });
         }
@@ -314,7 +326,7 @@ router.post('/segments', deviceSubmitLimiter, async (req, res, next) => {
 
 router.post('/segments', apiKeyAuth, apiLimiter, requirePermission('write:segments'), async (req, res) => {
     try {
-        const { videoId, start, end, label } = req.body || {};
+        const { videoId, start, end, label, sourceDuration } = req.body || {};
 
         if (!videoId || typeof start !== 'number' || typeof end !== 'number') {
             return res.status(400).json({ error: "Missing required fields: videoId, start, end" });
@@ -344,7 +356,7 @@ router.post('/segments', apiKeyAuth, apiLimiter, requirePermission('write:segmen
         }
 
         const userId = req.apiKey?.userId || req.apiKey?.name || 'api_user';
-        const segment = await skipService.addSkipSegment(videoId, start, end, label || 'Intro', userId);
+        const segment = await skipService.addSkipSegment(videoId, start, end, label || 'Intro', userId, false, { sourceDuration });
 
         if (segment) {
             eventsService.recordFromRequest({

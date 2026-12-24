@@ -90,7 +90,7 @@ describe('POST /api/v1/segments (keyed)', () => {
         const res = await request(app).post('/api/v1/segments')
             .send({ videoId: 'tt0903747:1:1', start: 10, end: 28, label: 'Intro' });
         expect(res.statusCode).toBe(201);
-        expect(skipService.addSkipSegment).toHaveBeenCalledWith('tt0903747:1:1', 10, 28, 'Intro', 'tester');
+        expect(skipService.addSkipSegment).toHaveBeenCalledWith('tt0903747:1:1', 10, 28, 'Intro', 'tester', false, { sourceDuration: undefined });
     });
 
     it('rejects a malformed videoId and an object videoId', async () => {
@@ -139,7 +139,7 @@ describe('POST /api/submit', () => {
         const res = await request(app).post('/api/submit')
             .send({ imdbID: 'tt0903747', season: 1, episode: 2, start: 0, end: 90 });
         expect(res.statusCode).toBe(200);
-        expect(skipService.addSkipSegment).toHaveBeenCalledWith('tt0903747:1:2', 0, 90, 'Intro', 'rd:tester', undefined);
+        expect(skipService.addSkipSegment).toHaveBeenCalledWith('tt0903747:1:2', 0, 90, 'Intro', 'rd:tester', undefined, { sourceDuration: undefined });
     });
 
     it('still accepts string times from the web form', async () => {

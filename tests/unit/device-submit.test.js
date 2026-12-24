@@ -43,7 +43,7 @@ describe('POST /api/v1/segments with X-Device-Id', () => {
             .send({ videoId: 'tt0903747:1:1', start: 10, end: 28, label: 'Intro' });
         expect(res.statusCode).toBe(201);
         expect(res.body.status).toBe('pending');
-        expect(skipService.addSkipSegment).toHaveBeenCalledWith('tt0903747:1:1', 10, 28, 'Intro', EXPECTED_USER);
+        expect(skipService.addSkipSegment).toHaveBeenCalledWith('tt0903747:1:1', 10, 28, 'Intro', EXPECTED_USER, false, { sourceDuration: undefined });
     });
 
     it('rejects a malformed device ID and invalid payloads', async () => {
