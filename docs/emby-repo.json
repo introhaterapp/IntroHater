@@ -8,6 +8,14 @@
     "owner": "IntroHater",
     "versions": [
       {
+        "changelog": "1.0.4.0: The library scan no longer stops at the first API rate limit. On a 429 it pauses for as long as the server asks and resumes where it left off, so a first scan of a large library can finish in one run. The settings page now checks for plugin updates and flags a newer version when one exists. Lookups also report the file's duration to the API, which a future release will use to match segments to the right release. Server side, a personal API key now gets a much larger read budget (3000 requests per 15 minutes instead of sharing the anonymous 300), which is what makes a full library scan practical.",
+        "checksum": "723261fc547bc22d53f6f43434317220",
+        "sourceUrl": "https://introhater.com/downloads/introhater_emby_1.0.4.0.zip",
+        "targetAbi": "4.9.1.90",
+        "timestamp": "2026-12-24T06:04:07Z",
+        "version": "1.0.4.0"
+      },
+      {
         "changelog": "1.0.3.0: Rebuilt the configuration page the way Emby 4.9 expects: a script-free view fragment with a separate JS controller, the pattern Emby's bundled plugins use. The old page carried its logic in an inline script, which Emby 4.9 never executes when it injects plugin pages, so the fields never populated and Save did nothing (thanks to howllor for the report and the video). Fields and Save are verified working in a live Emby 4.9.1.90 at desktop and mobile widths.",
         "checksum": "64a5355f154a87518d00a06400efe80c",
         "sourceUrl": "https://introhater.com/downloads/introhater_emby_1.0.3.0.zip",
