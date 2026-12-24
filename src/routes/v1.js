@@ -34,6 +34,30 @@ const publicReadLimiter = createRateLimiter({
     message: { error: "Too many requests, please try again later." }
 });
 
+// Dec 23, 2026 (Eigeplackter report): a personal API key used to land
+// in the SAME 300/15min bucket as anonymous reads, so the "get a free
+// key for your own rate limit budget" promise was empty, and a media
+// server doing its initial library scan (one lookup per episode) hit
+// the cap after ~300 items and stalled for months of scheduled runs.
+// Keyed reads now get a real per-key budget: default 3000/15min,
+// tunable via KEYED_READ_RATE_LIMIT. Anonymous reads are unchanged,
+// and the behavioral harvest guard still applies to every caller.
+const keyedReadLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: parseInt(process.env.KEYED_READ_RATE_LIMIT) || 3000,
+    message: { error: "Too many requests, please try again later." }
+});
+
+// Dispatch on the identity publicReadAuth resolved: a real API key
+// (its _id is set) uses the keyed budget; the anonymous public
+// identity (_id null) uses the per-IP public budget.
+const readRateLimiter = (req, res, next) => {
+    if (req.apiKey && req.apiKey._id) {
+        return keyedReadLimiter(req, res, next);
+    }
+    return publicReadLimiter(req, res, next);
+};
+
 // Authentication is per-route (Phase 0): the two read routes use
 // publicReadAuth (keyless when PUBLIC_READ_ENABLED=true, apiKeyAuth
 // otherwise); every other route keeps apiKeyAuth in its chain, so
@@ -79,7 +103,7 @@ const publicReadLimiter = createRateLimiter({
  *       403:
  *         description: API key lacks the read:segments permission
  */
-router.get('/segments/:videoId', publicReadAuth, publicReadLimiter, requirePermission('read:segments'), async (req, res) => {
+router.get('/segments/:videoId', publicReadAuth, readRateLimiter, requirePermission('read:segments'), async (req, res) => {
     try {
         const { videoId } = req.params;
         if (!isValidReadId(videoId)) {
@@ -181,7 +205,7 @@ router.get('/segments/:videoId', publicReadAuth, publicReadLimiter, requirePermi
  *       404:
  *         description: No segments found for the video (SponsorBlock semantics)
  */
-router.get('/skipSegments', publicReadAuth, publicReadLimiter, requirePermission('read:segments'), async (req, res) => {
+router.get('/skipSegments', publicReadAuth, readRateLimiter, requirePermission('read:segments'), async (req, res) => {
     try {
         const videoID = req.query.videoID;
         if (!videoID) {
