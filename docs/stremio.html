@@ -496,7 +496,21 @@
                 }
                 function buildInstallUrl(provider, key, scraper, proxyUrl, proxyPassword, secondaryProviders) {
                     const configValue = buildConfigValue(provider, key, scraper, proxyUrl, proxyPassword, secondaryProviders);
-                    return `stremio://${window.location.host}/${configValue}/manifest.json`;
+                    return withInstallBeacon(`stremio://${window.location.host}/${configValue}/manifest.json`);
+                }
+                // Anonymous install beacon (Analytics Addition 3): a
+                // fresh 128-bit random ID rides on the manifest URL as
+                // ?it= so the server can count installs and active
+                // installs per client. It is not an account or a
+                // credential, it is not stored in the link's config,
+                // and links without it keep working unchanged.
+                function newInstallBeacon() {
+                    const buf = new Uint8Array(16);
+                    crypto.getRandomValues(buf);
+                    return Array.from(buf, b => b.toString(16).padStart(2, '0')).join('');
+                }
+                function withInstallBeacon(url) {
+                    return `${url}?it=${newInstallBeacon()}`;
                 }
                 // Protected (token) install links: the config is registered
                 // server-side and the link carries only an opaque token, so
@@ -583,7 +597,7 @@
                         const configValue = buildConfigValue(saved.provider || 'realdebrid', saved.debridKey || '', saved.externalScraper || '', saved.proxyUrl || '', saved.proxyPassword || '', saved.secondaryProviders || []);
                         const reg = await registerInstallToken(configValue);
                         saveStoredToken({ token: reg.token, providers: reg.providers, createdAt: reg.createdAt });
-                        const installUrl = `stremio://${window.location.host}/t/${reg.token}/manifest.json`;
+                        const installUrl = withInstallBeacon(`stremio://${window.location.host}/t/${reg.token}/manifest.json`);
                         document.getElementById('installLink').value = installUrl;
                         document.getElementById('installBtn').href = installUrl;
                         const linkNote = document.getElementById('linkNote');
@@ -677,7 +691,7 @@
                         let installUrl;
                         try {
                             const reg = await registerInstallToken(configValue);
-                            installUrl = `stremio://${window.location.host}/t/${reg.token}/manifest.json`;
+                            installUrl = withInstallBeacon(`stremio://${window.location.host}/t/${reg.token}/manifest.json`);
                             saveStoredToken({ token: reg.token, providers: reg.providers, createdAt: reg.createdAt });
                         } catch {
                             if (typeof Toast !== 'undefined') {

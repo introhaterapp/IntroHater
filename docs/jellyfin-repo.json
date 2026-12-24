@@ -8,6 +8,14 @@
         "category": "Metadata",
         "versions": [
             {
+                "version": "1.0.2.0",
+                "changelog": "1.0.2.0: Playback reports now carry a random anonymous install ID (generated on the server, stored only in the plugin configuration) so IntroHater can count installs and active installs. No user, device or session data is sent. Everything else unchanged.\n",
+                "targetAbi": "10.10.7.0",
+                "sourceUrl": "https://introhater.com/downloads/introhater_1.0.2.0.zip",
+                "checksum": "fc2fbf8ae5284ff330714cb924528c56",
+                "timestamp": "2026-12-23T02:36:04Z"
+            },
+            {
                 "version": "1.0.1.0",
                 "changelog": "1.0.1.0: Adds anonymous playback-start reporting (video id only - no user, device or session data) so IntroHater can measure real usage and grow coverage. Package is now served from introhater.com. Per-item live lookup, local sync cache and configuration page unchanged.\n",
                 "targetAbi": "10.10.7.0",

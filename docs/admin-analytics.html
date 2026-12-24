@@ -101,6 +101,13 @@
                 <div id="eventDaily" style="overflow-x:auto; margin-top:14px"></div>
             </div>
 
+            <div class="an-section">
+                <h2>Installs</h2>
+                <p class="an-note">Anonymous install tokens: each Stremio install link, extension and media-server plugin carries a random ID with no account attached. An install counts as active when it was seen in the last 7 days. Counting started December 22, 2026.</p>
+                <div class="an-tiles" id="installTiles"></div>
+                <div id="installTable" style="overflow-x:auto; margin-top:14px"></div>
+            </div>
+
             <div class="an-section an-cols">
                 <div>
                     <h2>Events by client</h2>
@@ -355,6 +362,16 @@
             }
 
             renderEvents(an.events || { days: [], topMisses7d: [] });
+
+            const inst = an.installs || { total: 0, weeklyActive: 0, byClient: [] };
+            tiles($('installTiles'), [
+                { num: fmt(inst.total), lbl: 'Installs, all time', hot: true },
+                { num: fmt(inst.weeklyActive), lbl: 'Active installs, last 7 days' }
+            ]);
+            $('installTable').innerHTML = table(
+                ['<th>Client</th>', '<th class="n">Installs</th>', '<th class="n">Active, 7 days</th>'],
+                (inst.byClient || []).map(r => '<tr><td>' + esc(r.client) + '</td><td class="n">' + fmt(r.installs) + '</td><td class="n">' + fmt(r.weeklyActive) + '</td></tr>')
+            );
 
             $('keyDives').innerHTML = (an.keyDeepDive || []).map(keyCard).join('') || '<p class="an-note">No API key usage recorded.</p>';
 

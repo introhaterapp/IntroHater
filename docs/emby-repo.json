@@ -1,1 +1,44 @@
-[{"category": "Metadata", "description": "IntroHater is a community skip-segment database (350k+ segments, keyed by IMDb id). This plugin supplies intro/recap/credits/preview segments from IntroHater as native Emby chapter markers: IntroStart/IntroEnd markers drive Emby's built-in Skip Intro button, a CreditsStart marker drives the Coming Up Next overlay, and recap/preview segments are written as chapters. Segments are populated by the 'IntroHater Media Segment Scan' scheduled task. No audio fingerprinting, no file analysis. Per-item lookups use the keyless IntroHater API.", "guid": "83319938-4a3b-4462-bfe1-f8dd9e8574de", "name": "IntroHater", "overview": "Media segment provider that supplies intro/recap/credits/preview segments from the IntroHater community database as Emby chapter markers.", "owner": "IntroHater", "versions": [{"changelog": "1.0.1.0: Fixed the configuration page not opening (it was served as a full HTML document instead of the fragment Emby expects). Removed the optional full-export/delta sync, which relied on server endpoints that no longer exist; segments are fetched with live per-item lookups instead.", "checksum": "d365ec5c433a70b298d4206570c3ae59", "sourceUrl": "https://introhater.com/downloads/introhater_emby_1.0.1.0.zip", "targetAbi": "4.9.1.90", "timestamp": "2026-12-22T18:17:44Z", "version": "1.0.1.0"}, {"changelog": "1.0.0.0: Initial release. Scheduled library scan writes IntroHater segments as chapter markers (native IntroStart/IntroEnd and CreditsStart markers, tagged chapters for recap/preview), keyless per-item API lookups with a local cache, optional scheduled full-export/delta sync into the cache (requires a personal API key), configuration page for base URL / optional API key / live-lookup toggle.", "checksum": "fdcb59e220f6cd001a64c5b9f59250cd", "sourceUrl": "https://introhater.com/downloads/introhater_emby_1.0.0.0.zip", "targetAbi": "4.9.1.90", "timestamp": "2026-12-21T05:14:13Z", "version": "1.0.0.0"}]}]
+[
+  {
+    "category": "Metadata",
+    "description": "IntroHater is a community skip-segment database (350k+ segments, keyed by IMDb id). This plugin supplies intro/recap/credits/preview segments from IntroHater as native Emby chapter markers: IntroStart/IntroEnd markers drive Emby's built-in Skip Intro button, a CreditsStart marker drives the Coming Up Next overlay, and recap/preview segments are written as chapters. Segments are populated by the 'IntroHater Media Segment Scan' scheduled task. No audio fingerprinting, no file analysis. Per-item lookups use the keyless IntroHater API.",
+    "guid": "83319938-4a3b-4462-bfe1-f8dd9e8574de",
+    "name": "IntroHater",
+    "overview": "Media segment provider that supplies intro/recap/credits/preview segments from the IntroHater community database as Emby chapter markers.",
+    "owner": "IntroHater",
+    "versions": [
+      {
+        "changelog": "1.0.3.0: Rebuilt the configuration page the way Emby 4.9 expects: a script-free view fragment with a separate JS controller, the pattern Emby's bundled plugins use. The old page carried its logic in an inline script, which Emby 4.9 never executes when it injects plugin pages, so the fields never populated and Save did nothing (thanks to howllor for the report and the video). Fields and Save are verified working in a live Emby 4.9.1.90 at desktop and mobile widths.",
+        "checksum": "64a5355f154a87518d00a06400efe80c",
+        "sourceUrl": "https://introhater.com/downloads/introhater_emby_1.0.3.0.zip",
+        "targetAbi": "4.9.1.90",
+        "timestamp": "2026-12-23T18:47:12Z",
+        "version": "1.0.3.0"
+      },
+      {
+        "changelog": "1.0.2.0: Segment lookups now carry a random anonymous install ID (generated on the server, stored only in the plugin configuration) so IntroHater can count installs and active installs. No user, device or session data is sent, and lookup behaviour is unchanged.",
+        "checksum": "ffedbfc3a47f28627f7dcf4b35f26bba",
+        "sourceUrl": "https://introhater.com/downloads/introhater_emby_1.0.2.0.zip",
+        "targetAbi": "4.9.1.90",
+        "timestamp": "2026-12-23T02:36:04Z",
+        "version": "1.0.2.0"
+      },
+      {
+        "changelog": "1.0.1.0: Fixed the configuration page not opening (it was served as a full HTML document instead of the fragment Emby expects). Removed the optional full-export/delta sync, which relied on server endpoints that no longer exist; segments are fetched with live per-item lookups instead.",
+        "checksum": "d365ec5c433a70b298d4206570c3ae59",
+        "sourceUrl": "https://introhater.com/downloads/introhater_emby_1.0.1.0.zip",
+        "targetAbi": "4.9.1.90",
+        "timestamp": "2026-12-22T18:17:44Z",
+        "version": "1.0.1.0"
+      },
+      {
+        "changelog": "1.0.0.0: Initial release. Scheduled library scan writes IntroHater segments as chapter markers (native IntroStart/IntroEnd and CreditsStart markers, tagged chapters for recap/preview), keyless per-item API lookups with a local cache, optional scheduled full-export/delta sync into the cache (requires a personal API key), configuration page for base URL / optional API key / live-lookup toggle.",
+        "checksum": "fdcb59e220f6cd001a64c5b9f59250cd",
+        "sourceUrl": "https://introhater.com/downloads/introhater_emby_1.0.0.0.zip",
+        "targetAbi": "4.9.1.90",
+        "timestamp": "2026-12-21T05:14:13Z",
+        "version": "1.0.0.0"
+      }
+    ]
+  }
+]

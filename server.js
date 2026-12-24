@@ -155,6 +155,7 @@ const dailyStatsService = require('./src/services/daily-stats');
 const liveActivityService = require('./src/services/live-activity');
 const visitorCountsService = require('./src/services/visitor-counts');
 const eventsService = require('./src/services/events');
+const installsService = require('./src/services/installs');
 app.use((req, res, next) => {
     // Capture method + path NOW: Express routers rewrite req.path as
     // the request descends into a mount, so reading it at 'finish'
@@ -179,6 +180,17 @@ app.use((req, res, next) => {
             }, req, path);
         }
     });
+    next();
+});
+
+// Install-token capture (Analytics Addition 3): a request carrying
+// an anonymous install token — the ?it= parameter on the Stremio
+// manifest URL the configure page generates, or the
+// X-IH-Install-Token header on a plugin's API calls — records an
+// install sighting. Flag-gated (INSTALL_TOKENS) and fire-and-forget
+// inside the service; tokenless requests pass through untouched.
+app.use((req, res, next) => {
+    installsService.captureFromRequest(req);
     next();
 });
 
