@@ -4,6 +4,8 @@ const express = require('express');
 const router = express.Router();
 
 const skipService = require('../services/skip-service');
+const cacheRepository = require('../repositories/cache.repository');
+const skipRepository = require('../repositories/skip.repository');
 const catalogService = require('../services/catalog');
 const userService = require('../services/user-service');
 const cacheService = require('../services/cache-service');
@@ -18,9 +20,14 @@ let globalStats = {
     savedTime: 0,
     votes: 0,
     segments: 0,
+    submissions: 0,
     showCount: 0,
-    episodeCount: 0
+    episodeCount: 0,
+    episodesTracked: 0,
+    mediaTracked: 0
 };
+
+let generousStats = { episodesTracked: 0, mediaTracked: 0 };
 
 const { performance } = require('perf_hooks');
 const axios = require('axios');
@@ -58,8 +65,16 @@ async function refreshGlobalStats() {
             savedTime: totalSavedTime,
             votes: voteCount,
             segments: localSegmentCount || 0,
+            // Generous counters (Dec 25, 2026): submissions counts every
+            // segment record stored in the database, including held and
+            // unverified candidates, not only the records the consensus
+            // layer serves. episodesTracked and mediaTracked come from
+            // refreshGenerousStats below.
+            submissions: localSegmentCount || 0,
             showCount: (catalogStats.showCount || 0) + animeTimesShows,
             episodeCount: (catalogStats.episodeCount || 0) + animeTimesEpisodes,
+            episodesTracked: generousStats.episodesTracked,
+            mediaTracked: generousStats.mediaTracked,
             lastUpdated: new Date().toISOString()
         };
         console.log(`[Stats] Global stats updated successfully. Total time: ${Math.round(performance.now() - start)}ms`);
@@ -71,6 +86,66 @@ async function refreshGlobalStats() {
 
 refreshGlobalStats();
 setInterval(refreshGlobalStats, STATS.REFRESH_INTERVAL_MS).unref();
+
+// Generous tracking counters, refreshed on a slow cadence because the
+// distinct-episode scan walks the provider caches (about a minute of
+// background work). Definitions, kept honest:
+// - episodesTracked: distinct episodes we hold any lookup data for:
+//   episodes in the segment database plus every episode key in the
+//   TheIntroDB and IntroDB provider caches, plus AniSkip cache entries
+//   (one per anime episode, keyed by MAL id).
+// - mediaTracked: distinct shows we hold segments for or have walked
+//   with the mirror indexer, plus movies with segments.
+// (generousStats itself is declared next to globalStats above.)
+async function refreshGenerousStats() {
+    const start = performance.now();
+    try {
+        await cacheRepository.ensureInit();
+        await skipRepository.ensureInit();
+        const caches = cacheRepository.collection;
+        const skips = skipRepository.collection;
+
+        const epAgg = await caches.aggregate([
+            { $match: { key: /^(theintrodb|introdb):/ } },
+            { $project: { _id: { $substrCP: ['$key', { $add: [{ $indexOfCP: ['$key', ':'] }, 1] }, 64] } } },
+            {
+                $unionWith: {
+                    coll: 'skips',
+                    pipeline: [
+                        { $match: { fullId: /^tt\d+:\d+:\d+$/ } },
+                        { $project: { _id: '$fullId' } }
+                    ]
+                }
+            },
+            { $group: { _id: '$_id' } },
+            { $count: 'n' }
+        ], { allowDiskUse: true }).toArray();
+        const aniskipEntries = await caches.countDocuments({ key: /^aniskip:/ });
+        const episodesTracked = (epAgg[0]?.n || 0) + aniskipEntries;
+
+        const series = new Set(await skips.distinct('seriesId'));
+        const stateDocs = await caches.find({ key: /^indexer:theintrodb_v3_state_[0-9]$/ }).toArray();
+        for (const d of stateDocs) {
+            try {
+                const v = typeof d.value === 'string' ? JSON.parse(d.value) : d.value;
+                (v?.doneShows || []).forEach(s => series.add(s));
+            } catch { }
+        }
+        const movieDocs = await skips.countDocuments({ fullId: /^tt\d+$/ });
+
+        generousStats = { episodesTracked, mediaTracked: series.size + movieDocs };
+        // Patch the live payload immediately; the 15-minute global
+        // refresh would otherwise keep serving zeros until its next run.
+        globalStats.episodesTracked = generousStats.episodesTracked;
+        globalStats.mediaTracked = generousStats.mediaTracked;
+        console.log(`[Stats] Generous stats updated in ${Math.round(performance.now() - start)}ms:`, generousStats);
+    } catch (e) {
+        console.warn('[Stats] Generous stats refresh failed:', e.message);
+    }
+}
+
+setTimeout(refreshGenerousStats, 90 * 1000).unref();
+setInterval(refreshGenerousStats, 6 * 60 * 60 * 1000).unref();
 
 
 
@@ -211,6 +286,9 @@ router.get('/activity', async (req, res) => {
  *                 - type: object
  *                   properties:
  *                     segments: { type: 'integer', example: 160800 }
+ *                     submissions: { type: 'integer', example: 471460, description: 'Every segment record stored in the database, including held and unverified candidates, not only consensus winners.' }
+ *                     episodesTracked: { type: 'integer', example: 819013, description: 'Distinct episodes with any lookup data held, across the segment database and the provider caches.' }
+ *                     mediaTracked: { type: 'integer', example: 12612, description: 'Distinct shows tracked (segments held or mirror-walked) plus movies with segments.' }
  *                     votes: { type: 'integer', example: 7893 }
  *                     lastUpdated: { type: 'string', format: date-time }
  *             example:
