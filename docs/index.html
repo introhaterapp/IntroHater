@@ -1215,7 +1215,7 @@
         </button>
 
         <p class="proof">
-          <strong id="proofSegments">355,893 segments</strong> · <strong id="proofEpisodes">104,989 episodes</strong> across <strong id="proofShows">5,588 shows</strong> · <strong id="proofHours">268 hours saved</strong>
+          <strong id="proofSegments">471,460 submissions</strong> · <strong id="proofEpisodes">819,013 episodes tracked</strong> across <strong id="proofShows">12,612 titles</strong> · <strong id="proofHours">268 hours saved</strong>
         </p>
       </section>
 
@@ -1902,12 +1902,12 @@
       } else { seen=true; }
       fetch('/api/stats').then(function(r){return r.ok?r.json():null}).then(function(s){
         if(!s) return;
-        var sg=Number(s.segments), ep=Number(s.episodeCount), sh=Number(s.showCount);
+        var sg=Number(s.submissions || s.segments), ep=Number(s.episodesTracked || s.episodeCount), sh=Number(s.mediaTracked || s.showCount);
         var hrs=Math.floor(Number(s.savedTime)/3600);
         var sgEl=document.getElementById('proofSegments'), epEl=document.getElementById('proofEpisodes'), shEl=document.getElementById('proofShows'), hrEl=document.getElementById('proofHours');
-        if(Number.isFinite(sg) && sg>0 && sgEl) jobs.push({el:sgEl, value:sg, suffix:' segments'});
-        if(Number.isFinite(ep) && ep>0 && epEl) jobs.push({el:epEl, value:ep, suffix:' episodes'});
-        if(Number.isFinite(sh) && sh>0 && shEl) jobs.push({el:shEl, value:sh, suffix:' shows'});
+        if(Number.isFinite(sg) && sg>0 && sgEl) jobs.push({el:sgEl, value:sg, suffix:' submissions'});
+        if(Number.isFinite(ep) && ep>0 && epEl) jobs.push({el:epEl, value:ep, suffix:' episodes tracked'});
+        if(Number.isFinite(sh) && sh>0 && shEl) jobs.push({el:shEl, value:sh, suffix:' titles'});
         if(Number.isFinite(hrs) && hrs>0 && hrEl) jobs.push({el:hrEl, value:hrs, suffix:' hours saved'});
         run();
       }).catch(function(){});
