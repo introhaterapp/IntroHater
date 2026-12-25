@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addons>
+<addon id="repository.introhater" name="IntroHater Repository" version="1.0.0" provider-name="IntroHater">
+    <extension point="xbmc.addon.repository" name="IntroHater Repository">
+        <dir>
+            <info compressed="false">https://introhater.com/kodi/addons.xml</info>
+            <checksum>https://introhater.com/kodi/addons.xml.md5</checksum>
+            <datadir zip="true">https://introhater.com/kodi/</datadir>
+        </dir>
+    </extension>
+    <extension point="xbmc.addon.metadata">
+        <summary lang="en_GB">IntroHater add-on repository for Kodi</summary>
+        <description lang="en_GB">Install and update the IntroHater Kodi add-on from inside Kodi. Add https://introhater.com/kodi/ as a File manager source, install this repository from it, then install IntroHater from the repository.</description>
+        <license>MIT</license>
+        <source>https://github.com/introhaterapp/IntroHater</source>
+        <website>https://introhater.com</website>
+        <platform>all</platform>
+    </extension>
+</addon>
+<addon id="plugin.video.introhater" name="IntroHater" version="1.0.0" provider-name="IntroHater">
+    <requires>
+        <import addon="xbmc.python" version="3.0.0"/>
+    </requires>
+    <extension point="xbmc.service" library="service.py"/>
+    <extension point="xbmc.addon.metadata">
+        <summary lang="en_GB">Skip intro, recap, credits and preview segments in movies and TV shows using IntroHater</summary>
+        <description lang="en_GB">Looks up segment timings from IntroHater while you watch and shows a skip button (or auto-skips, if enabled) when playback reaches one. Uses the playing item's IMDb id (tt...) with season and episode. No account or API key is needed: IntroHater lookups are keyless.</description>
+        <license>GPL-3.0-or-later</license>
+        <source>https://github.com/introhaterapp/IntroHater</source>
+        <website>https://introhater.com</website>
+        <assets>
+            <icon>resources/icon.png</icon>
+        </assets>
+    </extension>
+</addon>
+</addons>

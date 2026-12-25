@@ -24,7 +24,7 @@ Live counters are on the [home page](https://introhater.com). The full database 
 | **Stremio Enhanced plugin** | Adds skipping inside the Stremio Enhanced app. | [Download](https://introhater.com/downloads/introhater.plugin.js) |
 | **Jellyfin plugin** | Media Segments provider for Jellyfin 10.10+. See below. | [Repository manifest](https://introhater.com/jellyfin-repo.json) |
 | **Emby plugin** | Media Segments provider for Emby servers. | [Repository manifest](https://introhater.com/emby-repo.json) |
-| **Kodi add-on** | Skip prompts and buttons in Kodi. | [Download](https://introhater.com/downloads/plugin.video.introhater-1.0.0.zip) |
+| **Kodi add-on** | Skip prompts and buttons in Kodi. Install from inside Kodi via the repository: add https://introhater.com/kodi/ as a File manager source, install the repository zip from it, then install IntroHater from the repository. | [Repository zip](https://introhater.com/kodi/repository.introhater-1.0.0.zip) · [Direct add-on zip](https://introhater.com/downloads/plugin.video.introhater-1.0.0.zip) |
 | **mpv script** | Automatic skipping in the mpv player. | [Download](https://introhater.com/downloads/mpv/1.0.1/introhater.lua) |
 | **npm package** | Client library for Node integrations. | [npm](https://www.npmjs.com/package/introhater) |
 
