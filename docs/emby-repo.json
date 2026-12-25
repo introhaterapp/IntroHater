@@ -8,6 +8,14 @@
     "owner": "IntroHater",
     "versions": [
       {
+        "changelog": "1.0.5.0: Fixed the rate-limit pause in the library scan. 1.0.4.0 could fail to read the wait time the server sends with a 429 (in some setups those headers arrive duplicated, which broke its parsing), so it fell back to a 60-second pause and retried into the same window. It now reads the wait time defensively and, when no wait time is readable at all, waits out the full 15-minute window instead of 60 seconds.",
+        "checksum": "297f88ab492bc05a5aa848933e446e85",
+        "sourceUrl": "https://introhater.com/downloads/introhater_emby_1.0.5.0.zip",
+        "targetAbi": "4.9.1.90",
+        "timestamp": "2026-12-25T01:36:56Z",
+        "version": "1.0.5.0"
+      },
+      {
         "changelog": "1.0.4.0: The library scan no longer stops at the first API rate limit. On a 429 it pauses for as long as the server asks and resumes where it left off, so a first scan of a large library can finish in one run. The settings page now checks for plugin updates and flags a newer version when one exists. Lookups also report the file's duration to the API, which a future release will use to match segments to the right release. Server side, a personal API key now gets a much larger read budget (3000 requests per 15 minutes instead of sharing the anonymous 300), which is what makes a full library scan practical.",
         "checksum": "723261fc547bc22d53f6f43434317220",
         "sourceUrl": "https://introhater.com/downloads/introhater_emby_1.0.4.0.zip",
