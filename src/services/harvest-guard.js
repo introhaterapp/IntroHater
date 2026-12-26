@@ -73,10 +73,9 @@ function extractShowId(url) {
     return null;
 }
 
-// Episode-granular ID extraction for IP buckets. Key tracking above
-// intentionally counts distinct SHOWS (the tuned harvest signature),
-// but an anonymous sweep of 250 episodes of one show is still a sweep:
-// IP buckets count distinct EPISODES so that pattern trips too.
+// Episode-granular ID extraction for IP buckets. IP tracking counts
+// distinct EPISODES (for the singleton share) alongside distinct
+// SHOWS (for the walk signature); see looksLikeIpHarvest.
 function extractEpisodeId(url) {
     if (!url) return null;
     const raw = String(url);
@@ -128,10 +127,19 @@ function looksLikeHarvest(stats, minCalls = MIN_CALLS) {
 // IP buckets for callers the key guard cannot see: anonymous public
 // reads and the shared built-in public key (every caller of that key
 // collapses into one synthetic identity, so abuse hides inside it).
-// A lower call floor than keys — a single viewer IP does not make
-// 250 distinct-episode lookups — and episode granularity, per above.
+// A lower call floor than keys, but the trip signature is the SHOW
+// walk, not raw episode volume: a media server (Jellyfin, Emby) doing
+// a library scan queries many episodes of the shows it owns, often
+// dozens per show, and comes back to the same library every day.
+// That pattern tripped the old episode-granular rule and locked real
+// servers out (Dec 2026: ~21k doomed requests per burst from blocked
+// Jellyfin servers retrying their scans). A catalog harvester walks
+// the other way: hundreds of distinct shows at about one episode
+// each. Block only that shape.
 const IP_MIN_CALLS = 250;
-const ipState = new Map(); // bucketId -> { calls, shows: Map<episodeId, count> }
+const IP_MIN_DISTINCT_SHOWS = 50;
+const IP_MAX_EPISODES_PER_SHOW = 3;
+const ipState = new Map(); // bucketId -> { calls, shows: Map<episodeId, count>, showsMap: Map<showId, count> }
 
 function ipEntryFor(bucketId) {
     let entry = ipState.get(bucketId);
@@ -140,10 +148,37 @@ function ipEntryFor(bucketId) {
             const oldest = ipState.keys().next().value;
             if (oldest !== undefined) ipState.delete(oldest);
         }
-        entry = { calls: 0, shows: new Map() };
+        entry = { calls: 0, shows: new Map(), showsMap: new Map() };
         ipState.set(bucketId, entry);
     }
     return entry;
+}
+
+function ipStatsFor(entry) {
+    if (!entry || entry.calls === 0) {
+        return { calls: 0, distinctShows: 0, distinctEpisodes: 0, distinctRatio: 0, singletonShare: 0, episodesPerShow: 0 };
+    }
+    let singletons = 0;
+    for (const count of entry.shows.values()) {
+        if (count === 1) singletons++;
+    }
+    const distinctEpisodes = entry.shows.size;
+    const distinctShows = entry.showsMap.size;
+    return {
+        calls: entry.calls,
+        distinctShows,
+        distinctEpisodes,
+        distinctRatio: distinctShows ? Math.round((distinctShows / entry.calls) * 1000) / 1000 : 0,
+        singletonShare: distinctEpisodes ? Math.round((singletons / distinctEpisodes) * 1000) / 1000 : 0,
+        episodesPerShow: distinctShows ? Math.round((distinctEpisodes / distinctShows) * 100) / 100 : 0
+    };
+}
+
+function looksLikeIpHarvest(stats) {
+    return stats.calls >= IP_MIN_CALLS
+        && stats.distinctShows >= IP_MIN_DISTINCT_SHOWS
+        && stats.episodesPerShow < IP_MAX_EPISODES_PER_SHOW
+        && stats.singletonShare >= MIN_SINGLETON_SHARE;
 }
 
 function observeIp(ip, url) {
@@ -154,9 +189,15 @@ function observeIp(ip, url) {
     const entry = ipEntryFor(bucketId);
     entry.calls++;
     trackShow(entry, episodeId);
+    const showId = extractShowId(url);
+    if (showId) {
+        const current = entry.showsMap.get(showId);
+        if (current) entry.showsMap.set(showId, current + 1);
+        else if (entry.showsMap.size < MAX_SHOWS_PER_KEY) entry.showsMap.set(showId, 1);
+    }
     if (!blocked.has(bucketId)) {
-        const stats = statsFor(entry);
-        if (looksLikeHarvest(stats, IP_MIN_CALLS)) blockKey(bucketId, stats);
+        const stats = ipStatsFor(entry);
+        if (looksLikeIpHarvest(stats)) blockKey(bucketId, stats);
     }
 }
 
@@ -272,8 +313,10 @@ module.exports = {
     extractShowId,
     extractEpisodeId,
     looksLikeHarvest,
+    looksLikeIpHarvest,
+    ipStatsFor,
     statsFor,
-    THRESHOLDS: { MIN_CALLS, MIN_DISTINCT_RATIO, MIN_SINGLETON_SHARE, IP_MIN_CALLS },
+    THRESHOLDS: { MIN_CALLS, MIN_DISTINCT_RATIO, MIN_SINGLETON_SHARE, IP_MIN_CALLS, IP_MIN_DISTINCT_SHOWS, IP_MAX_EPISODES_PER_SHOW },
     _state: state,
     _blocked: blocked,
     _ipState: ipState

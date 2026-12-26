@@ -33,9 +33,16 @@
   p{line-height:1.55;color:#3d5a76}
   p + p{margin-top:8px}
   p a{font-weight:700}
-  footer{padding-top:18px;margin-top:26px;font-size:13.5px;color:var(--navy-soft);display:flex;gap:18px;flex-wrap:wrap}
-  footer a{color:var(--navy-soft);text-decoration:none;font-weight:700}
-  footer a:hover{color:var(--navy);text-decoration:underline}
+  footer{padding-top:40px;margin-top:40px;border-top:1px solid var(--line)}
+  .footer-content{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:32px}
+  .footer-col .logo{font-weight:900;font-size:19px;letter-spacing:.04em;text-transform:uppercase;text-decoration:none;color:var(--navy)}
+  .footer-tagline{margin-top:10px;color:var(--navy-soft);font-size:.9rem}
+  .footer-col h4{margin-bottom:16px;font-size:1.05rem}
+  .footer-col ul{list-style:none}
+  .footer-col ul li{margin-bottom:10px}
+  .footer-col a{color:var(--navy-soft);text-decoration:none}
+  .footer-col a:hover{color:var(--navy)}
+  .footer-bottom{margin-top:20px;padding-top:20px;border-top:1px solid var(--line);text-align:center;color:var(--navy-soft);font-size:.85rem}
 
   .menu-btn { background:#2f4a67; color:#fffaf1; border:0; border-radius:999px; padding:0 18px; min-height:38px; font-weight:800; font-size:13px; letter-spacing:.12em; text-transform:uppercase; cursor:pointer; font-family:inherit; }
   .menu-panel { position:fixed; top:64px; right:14px; z-index:300; width:min(272px, calc(100vw - 28px)); background:#fff; border:1.5px solid rgba(47,74,103,.25); border-radius:20px; box-shadow:0 24px 48px rgba(47,74,103,.22); padding:8px; display:none; transform-origin:top right; font-family:'Archivo',sans-serif; }
@@ -78,7 +85,7 @@
 
 <section>
   <h2>Do I need an account or an API key?</h2>
-  <p>No IntroHater account or API key is needed for watching: install for your app and press play. The Stremio install page asks for a debrid key — that key belongs to your streaming service (Real-Debrid, TorBox, Premiumize, or AllDebrid), not to IntroHater, and it is only used to fetch your streams. Submitting timings through the API needs a free key with write permission; the browser extension can contribute anonymously instead.</p>
+  <p>No IntroHater account or API key is needed for watching: install for your app and press play. The Stremio install page asks for a debrid key — that key belongs to your streaming service (Real-Debrid, TorBox, Premiumize, or AllDebrid), not to IntroHater, and it is only used to fetch your streams. Timings are submitted on the <a href="contribute.html">contribute page</a>, or through the browser extension, which can contribute anonymously. API keys from the console are read-only: they raise your read limit and unlock keyed statistics.</p>
 </section>
 
 <section>
@@ -112,12 +119,46 @@
 </section>
 
 <footer>
-  <a href="/">Home</a>
-  <a href="/api-docs">API Docs</a>
-  <a href="contribute.html">Contribute</a>
-  <a href="catalog.html">Catalog</a>
-  <a href="privacy.html">Privacy</a>
-  <a href="terms.html">Terms</a>
+  <div class="container">
+    <div class="footer-content">
+      <div class="footer-col">
+        <a href="/" class="logo">IntroHater</a>
+        <p class="footer-tagline">
+          Making streaming better, one skip at a time.
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>Product</h4>
+        <ul>
+          <li><a href="catalog.html">Catalog</a></li>
+          <li><a href="leaderboard.html">Leaderboard</a></li>
+          <li><a href="contribute.html">Contribute</a></li>
+          <li><a href="https://introhater.com/jellyfin-repo.json" target="_blank" rel="noopener noreferrer">Jellyfin Repository</a></li>
+          <li><a href="https://introhater.com/kodi/">Kodi Repository</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>Developers</h4>
+        <ul>
+          <li><a href="api.html">API</a></li>
+          <li><a href="/api-docs">API Documentation</a></li>
+          <li><a href="api-keys.html">API Console</a></li>
+          <li><a href="https://github.com/introhaterapp/IntroHater">GitHub</a></li>
+          <li><a href="https://github.com/introhaterapp/IntroHater/issues">Report Issue</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>Legal</h4>
+        <ul>
+          <li><a href="privacy.html">Privacy Policy</a></li>
+          <li><a href="terms.html">Terms of Service</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 IntroHater. Open source and community powered.</p>
+    </div>
+  </div>
 </footer>
 
 
