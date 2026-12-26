@@ -1,0 +1,50 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SkipDemo from '../islands/SkipDemo.tsx';
+import LiveStats from '../islands/LiveStats.tsx';
+---
+<BaseLayout
+    title="IntroHater — Skip the intro. Get to the show."
+    description="Skip intros, recaps, and credits in your favorite player. Free, open source, and powered by the people who watch."
+    canonical="https://introhater.com/"
+>
+    <section class="container home-hero">
+        <div>
+            <h1>Skip the intro. Get to the show.</h1>
+            <p class="lede">IntroHater jumps past intros, recaps, and credits in the player you already use. Free, quiet, and timed by the people who watch.</p>
+            <div class="hero-actions">
+                <a class="btn btn-primary" href="/configure.html">Install free</a>
+                <a class="btn btn-secondary" href="/faq.html">How it works</a>
+            </div>
+            <LiveStats client:load />
+            <div class="player-row" aria-label="Where IntroHater works">
+                <a class="player-chip prominent" href="https://chromewebstore.google.com/detail/intro-hater/jmcpbmieghlpjknnafoaejjodiefhppf">Chrome</a>
+                <a class="player-chip prominent" href="https://addons.mozilla.org/en-US/firefox/addon/intro-hater/">Firefox</a>
+                <a class="player-chip" href="/stremio.html">Stremio</a>
+                <a class="player-chip" href="/configure.html#jellyfin">Jellyfin</a>
+                <a class="player-chip" href="/downloads/introhater_emby_1.0.5.0.zip">Emby</a>
+                <a class="player-chip" href="/configure.html#kodi">Kodi</a>
+                <a class="player-chip" href="/downloads/mpv/1.0.1/introhater.lua">mpv</a>
+            </div>
+        </div>
+        <SkipDemo client:load />
+    </section>
+
+    <section class="container steps" aria-label="How to start">
+        <article class="step-card">
+            <span>01</span>
+            <h2>Add IntroHater</h2>
+            <p>Install the browser extension or add it to Stremio, Jellyfin, Emby, Kodi, or mpv.</p>
+        </article>
+        <article class="step-card">
+            <span>02</span>
+            <h2>Press play</h2>
+            <p>Your player looks up the episode. If a skip is known, it is ready before the titles start.</p>
+        </article>
+        <article class="step-card">
+            <span>03</span>
+            <h2>Keep watching</h2>
+            <p>The intro jumps past itself. If a timing is missing, the episode plays as usual.</p>
+        </article>
+    </section>
+</BaseLayout>

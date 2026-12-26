@@ -3,6 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const path = require('path');
+const fs = require('fs');
 
 const skipService = require('../services/skip-service');
 const eventsService = require('../services/events');
@@ -293,7 +294,13 @@ async function handleStreamRequest(type, id, config, baseUrl, userAgent = '', or
     return { streams };
 };
 
-router.get(['/configure', '/:config/configure', '/t/:token/configure'], (req, res) => {
+function sitePage(name) {
+    const built = path.join(__dirname, '../../dist', name);
+    if (fs.existsSync(built)) return built;
+    return path.join(__dirname, '../../docs', name);
+}
+
+router.get(['/configure', '/install', '/install.html'], (req, res) => {
     eventsService.recordFromRequest({
         type: 'configure',
         signal: 'configure-view',
@@ -301,7 +308,21 @@ router.get(['/configure', '/:config/configure', '/t/:token/configure'], (req, re
         client: 'web',
         status: 200
     }, req, req.path);
-    res.sendFile(path.join(__dirname, '../../docs', 'configure.html'));
+    res.sendFile(sitePage('configure.html'));
+});
+
+// Stremio opens /:config/configure and /t/:token/configure from the
+// addon manifest. Those URLs must land on the Stremio configurator,
+// not the generic player hub.
+router.get(['/:config/configure', '/t/:token/configure'], (req, res) => {
+    eventsService.recordFromRequest({
+        type: 'configure',
+        signal: 'configure-view',
+        endpoint: '/configure',
+        client: 'stremio',
+        status: 200
+    }, req, req.path);
+    res.sendFile(sitePage('stremio.html'));
 });
 
 router.get(['/:config/manifest.json', '/manifest.json'], (req, res) => {

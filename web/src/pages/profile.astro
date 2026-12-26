@@ -1,0 +1,16 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import body from '../legacy/profile.html?raw';
+import PageIsland from '../islands/PageIsland.tsx';
+---
+<BaseLayout
+    title="IntroHater - My Profile"
+    description="Your IntroHater profile: the skip segments you have contributed and the viewing time you have saved other people."
+>
+    <PageIsland client:load name="profile">
+    <div class="legacy-page" set:html={body} />
+    </PageIsland>
+    <Fragment slot="scripts">
+        <script is:inline defer src="/js/pages/profile.js"></script>
+    </Fragment>
+</BaseLayout>

@@ -1,0 +1,95 @@
+<main class="an-wrap">
+        <div id="login-panel" class="an-login" style="display:none">
+            <h1 style="font-family:'Anton',sans-serif;margin:0">Admin login</h1>
+            <p class="an-note">Usage analytics are admin-only.</p>
+            <input type="password" id="adminPass" placeholder="Admin password" autocomplete="current-password">
+            <button class="an-btn" id="loginBtn">Log in</button>
+        </div>
+
+        <div id="panel" style="display:none">
+            <div class="an-head">
+                <h1>Usage analytics</h1>
+                <span class="an-updated" id="updatedAt"></span>
+                <span style="flex:1"></span>
+                <button class="an-btn ghost" id="refreshBtn">Refresh</button>
+                <button class="an-btn ghost" id="logoutBtn">Log out</button>
+            </div>
+            <p class="an-note">Back to <a href="/admin.html">moderation</a>. Daily dates are Hawaii time. The live panel refreshes itself every 30 seconds.</p>
+
+            <div class="an-live"><span class="dot"></span><h2>Live now</h2></div>
+            <div class="an-tiles" id="liveTiles"></div>
+
+            <div class="an-section">
+                <h2>The database</h2>
+                <div class="an-tiles" id="dbTiles"></div>
+            </div>
+
+            <div class="an-section">
+                <h2>Daily traffic</h2>
+                <p class="an-note">Counting started December 17, 2026, so earlier days do not appear. Keyed means the request carried a real API key; keyless means it went through the public read path. Visitors are distinct people per day, counted with a rotating daily hash.</p>
+                <div id="dailyTable" style="overflow-x:auto"></div>
+            </div>
+
+            <div class="an-section">
+                <h2>API usage</h2>
+                <p class="an-note">Every request made with an API key is logged. Totals and the busiest keys:</p>
+                <div class="an-tiles" id="apiTiles"></div>
+                <div id="topKeysTable" style="overflow-x:auto"></div>
+            </div>
+
+            <div class="an-section">
+                <h2>Events</h2>
+                <p class="an-note">Lookups, skips, plays and the rest of the event stream, rolled up by day (Hawaii time). A miss is a lookup for a title the database has no segments for yet.</p>
+                <div class="an-tiles" id="eventTiles"></div>
+                <div id="eventDaily" style="overflow-x:auto; margin-top:14px"></div>
+            </div>
+
+            <div class="an-section">
+                <h2>Installs</h2>
+                <p class="an-note">Anonymous install tokens: each Stremio install link, extension and media-server plugin carries a random ID with no account attached. An install counts as active when it was seen in the last 7 days. Counting started December 22, 2026.</p>
+                <div class="an-tiles" id="installTiles"></div>
+                <div id="installTable" style="overflow-x:auto; margin-top:14px"></div>
+            </div>
+
+            <div class="an-section an-cols">
+                <div>
+                    <h2>Events by client</h2>
+                    <div id="clientTable"></div>
+                </div>
+                <div>
+                    <h2>Top missed titles, last 7 days</h2>
+                    <div id="missTable"></div>
+                </div>
+            </div>
+
+            <div class="an-section an-cols">
+                <div>
+                    <h2>Errors by endpoint</h2>
+                    <div id="errorTable"></div>
+                </div>
+                <div>
+                    <h2>Lookups served, by source</h2>
+                    <div id="sourceTable"></div>
+                </div>
+            </div>
+
+            <div id="extraSplits"></div>
+
+            <div class="an-section">
+                <h2>Top API users, up close</h2>
+                <p class="an-note">Every request made with an API key is logged. These are the heaviest keys, with the shape of their usage.</p>
+                <div id="keyDives"></div>
+            </div>
+
+            <div class="an-section an-cols">
+                <div>
+                    <h2>Most requested shows (API)</h2>
+                    <div id="pathTable"></div>
+                </div>
+                <div>
+                    <h2>Top contributors</h2>
+                    <div id="leaderTable"></div>
+                </div>
+            </div>
+        </div>
+    </main>

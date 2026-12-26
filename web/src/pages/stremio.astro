@@ -1,0 +1,16 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import body from '../legacy/stremio.html?raw';
+import PageIsland from '../islands/PageIsland.tsx';
+---
+<BaseLayout
+    title="IntroHater - Install the Stremio Addon"
+    description="Install IntroHater on Stremio in three steps: paste your debrid key, copy your install link, and add it to Stremio."
+>
+    <PageIsland client:load name="stremio">
+    <div class="legacy-page" set:html={body} />
+    </PageIsland>
+    <Fragment slot="scripts">
+        <script is:inline defer src="/js/pages/stremio.js"></script>
+    </Fragment>
+</BaseLayout>

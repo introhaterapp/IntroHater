@@ -1,0 +1,13 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import body from '../legacy/privacy.html?raw';
+---
+<BaseLayout
+    title="Privacy Policy - IntroHater"
+    description="IntroHater Privacy Policy - Learn how we handle your data."
+>
+    
+    <div class="legacy-page" set:html={body} />
+    
+    
+</BaseLayout>

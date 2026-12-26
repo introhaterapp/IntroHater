@@ -1,0 +1,13 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import body from '../legacy/terms.html?raw';
+---
+<BaseLayout
+    title="Terms of Service - IntroHater"
+    description="IntroHater Terms of Service - Read our terms and conditions."
+>
+    
+    <div class="legacy-page" set:html={body} />
+    
+    
+</BaseLayout>

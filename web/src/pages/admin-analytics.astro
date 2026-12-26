@@ -1,0 +1,22 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import body from '../legacy/admin-analytics.html?raw';
+import PageIsland from '../islands/PageIsland.tsx';
+---
+<BaseLayout
+    title="Usage Analytics — IntroHater Admin"
+    description="IntroHater admin usage analytics."
+    robots="noindex, nofollow"
+>
+    <nav class="container" style="padding-top:20px; display:flex; gap:12px; flex-wrap:wrap;" aria-label="Admin">
+        <a href="/admin.html">Moderation</a>
+        <a href="/admin-keys.html">API keys</a>
+        <a href="/admin-analytics.html">Analytics</a>
+    </nav>
+    <PageIsland client:load name="admin-analytics">
+        <div class="legacy-page" set:html={body} />
+    </PageIsland>
+    <Fragment slot="scripts">
+        <script is:inline defer src="/js/pages/admin-analytics.js"></script>
+    </Fragment>
+</BaseLayout>

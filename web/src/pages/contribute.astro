@@ -1,0 +1,16 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import body from '../legacy/contribute.html?raw';
+import PageIsland from '../islands/PageIsland.tsx';
+---
+<BaseLayout
+    title="IntroHater - Contribute"
+    description="Add skip times for your favorite shows. Time an intro, recap, or credits once and every IntroHater viewer skips it automatically."
+>
+    <PageIsland client:load name="contribute">
+    <div class="legacy-page" set:html={body} />
+    </PageIsland>
+    <Fragment slot="scripts">
+        <script is:inline defer src="/js/pages/contribute.js"></script>
+    </Fragment>
+</BaseLayout>

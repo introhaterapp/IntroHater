@@ -1,0 +1,221 @@
+/* extracted from docs/leaderboard.html script 1 */
+let currentTab = 'segments';
+        let leaderboardData = null;
+        // The signed-in contributor's userId: the first 32 hex chars of
+        // the SHA-256 of their saved debrid key. Computed once so their
+        // own row can be marked "You". Null when no key is saved or when
+        // crypto.subtle is unavailable (non-secure context) — in that
+        // case highlighting is skipped silently.
+        let myUserId = null;
+
+        async function computeMyUserId() {
+            try {
+                if (!window.isSecureContext || !window.crypto || !crypto.subtle) return;
+                if (typeof getDebridConfig !== 'function') return;
+                const { debridKey } = getDebridConfig();
+                if (!debridKey) return;
+                const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(debridKey));
+                myUserId = Array.from(new Uint8Array(digest))
+                    .map(b => b.toString(16).padStart(2, '0'))
+                    .join('')
+                    .substring(0, 32);
+                if (leaderboardData) displayLeaderboard(currentTab);
+            } catch (e) {
+                // Highlighting is a nicety only; never break the page for it.
+                myUserId = null;
+            }
+        }
+
+        async function fetchLeaderboardData() {
+            try {
+                // Use relative URL to fetch from current instance
+                const response = await fetch(`${API_BASE_URL}/api/leaderboard`);
+                if (!response.ok) throw new Error('Failed to fetch');
+                const data = await response.json();
+                leaderboardData = data;
+                updateLastUpdated(data.lastUpdated);
+                displayLeaderboard(currentTab);
+            } catch (error) {
+                console.error('Error:', error);
+                const tbody = document.getElementById('leaderboard-body');
+                tbody.innerHTML = `
+                    <tr><td colspan="5" style="text-align: center; padding: 40px;">
+                        Failed to load data. Check your connection and try again.
+                        <button id="leaderboardRetryBtn" class="btn btn-primary" style="margin-left: 12px;">Try again</button>
+                    </td></tr>
+                `;
+                document.getElementById('leaderboardRetryBtn')?.addEventListener('click', () => {
+                    tbody.innerHTML = `
+                        <tr><td colspan="5" style="text-align: center; padding: 40px;">Loading data...</td></tr>
+                    `;
+                    fetchLeaderboardData();
+                });
+            }
+        }
+
+        function updateLastUpdated(timestamp) {
+            const date = timestamp ? new Date(timestamp) : new Date();
+            document.getElementById('update-time').textContent = date.toLocaleString();
+        }
+
+        function formatDuration(seconds) {
+            if (!seconds) return '0.0h';
+            return (seconds / 3600).toFixed(1) + 'h';
+        }
+
+        function displayLeaderboard(type) {
+            const tbody = document.getElementById('leaderboard-body');
+            if (!leaderboardData?.users?.length) {
+                tbody.innerHTML = `
+                    <tr><td colspan="5" style="text-align: center; padding: 40px; color: var(--text-muted);">
+                        No contributors yet. Be the first on the <a href="/contribute.html" style="color: var(--primary);">Contribute</a> page!
+                    </td></tr>`;
+                return;
+            }
+
+            const users = [...leaderboardData.users];
+
+            users.sort((a, b) => {
+                if (type === 'segments') return (b.segments || 0) - (a.segments || 0);
+                if (type === 'votes') return (b.votes || 0) - (a.votes || 0);
+                if (type === 'saved') return (b.savedTime || 0) - (a.savedTime || 0);
+                return 0;
+            });
+
+            tbody.innerHTML = users.slice(0, 50).map((user, index) => {
+                let rankDisplay = '';
+                if (index === 0) {
+                    rankDisplay = '<span class="rank-badge rank-badge-1">#1</span>';
+                } else if (index === 1) {
+                    rankDisplay = '<span class="rank-badge rank-badge-2">#2</span>';
+                } else if (index === 2) {
+                    rankDisplay = '<span class="rank-badge rank-badge-3">#3</span>';
+                } else {
+                    rankDisplay = `<span style="font-weight: 600; color: var(--text-muted);">#${index + 1}</span>`;
+                }
+
+                const isYou = !!myUserId && !!user.userId && user.userId === myUserId;
+
+                return `
+                <tr>
+                    <td style="text-align: center;">${rankDisplay}</td>
+                    <td><span class="user-cell" title="${esc(user.userId || '')}">${esc((user.userId || 'Unknown').substring(0, 8))}</span>${isYou ? '<span class="text-link"> · You</span>' : ''}</td>
+                    <td style="text-align: right; font-weight: 600;" data-count="${Number(user.segments) || 0}" data-count-kind="int">${(Number(user.segments) || 0).toLocaleString()}</td>
+                    <td style="text-align: right; font-weight: 600;" data-count="${Number(user.votes) || 0}" data-count-kind="int">${(Number(user.votes) || 0).toLocaleString()}</td>
+                    <td style="text-align: right; font-weight: 600;" data-count="${Number(user.savedTime) || 0}" data-count-kind="duration">${formatDuration(user.savedTime || 0)}</td>
+                </tr>
+                `;
+            }).join('');
+            // Count-up plays on the first display only. Tab switches
+            // re-render instantly with final values — re-running the
+            // animation on every pill tap made the selectors feel laggy.
+            if (!window.__ihCountsAnimated) {
+                window.__ihCountsAnimated = true;
+                animateCounts(tbody);
+            }
+        }
+
+        // Count-up for the metric values (Plasma count-up pattern):
+        // values tick up once per render; reduced motion sets them
+        // instantly. The final text always equals the plain render.
+        function animateCounts(scope) {
+            const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const jobs = [];
+            scope.querySelectorAll('td[data-count]').forEach((cell, i) => {
+                const target = parseFloat(cell.getAttribute('data-count')) || 0;
+                const kind = cell.getAttribute('data-count-kind');
+                const render = v => {
+                    cell.textContent = kind === 'duration' ? formatDuration(v) : Math.round(v).toLocaleString();
+                };
+                if (reduce || target === 0) { render(target); return; }
+                jobs.push({ render, target, delay: Math.min(i * 25, 250) });
+            });
+            if (!jobs.length) return;
+            // One shared rAF loop drives every cell — the first version
+            // spawned a loop per cell (150 concurrent loops per render),
+            // which churned the main thread and made tab taps feel stuck.
+            const dur = 550;
+            const start = performance.now();
+            function frame(now) {
+                let pending = false;
+                for (const job of jobs) {
+                    const t = Math.min(Math.max((now - start - job.delay) / dur, 0), 1);
+                    if (t < 1) pending = true;
+                    job.render(job.target * (1 - Math.pow(1 - t, 3)));
+                }
+                if (pending) requestAnimationFrame(frame);
+            }
+            requestAnimationFrame(frame);
+        }
+
+        function updateTabIndicator() {
+            const activeBtn = document.querySelector('.tab-btn-premium.active');
+            const indicator = document.getElementById('tab-indicator');
+            if (activeBtn && indicator) {
+                indicator.style.width = `${activeBtn.offsetWidth}px`;
+                indicator.style.left = `${activeBtn.offsetLeft}px`;
+            }
+        }
+
+        document.querySelectorAll('.tab-btn-premium').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('.tab-btn-premium').forEach(b => b.classList.remove('active'));
+                e.target.classList.add('active');
+                currentTab = e.target.dataset.tab;
+                displayLeaderboard(currentTab);
+                updateTabIndicator();
+            });
+        });
+
+        window.addEventListener('resize', updateTabIndicator);
+        setTimeout(updateTabIndicator, 100);
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', fetchLeaderboardData);
+        document.addEventListener('DOMContentLoaded', computeMyUserId);
+
+/* extracted from docs/leaderboard.html script 2 */
+// Dot burst when a leaderboard tab is picked (the navy blob
+        // itself slides via the .tab-indicator transition in CSS).
+        (function () {
+            var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            if (reduce) return;
+            var wrap = document.querySelector(".tabs-premium");
+            if (!wrap) return;
+            var colors = ["#ff7a5c", "#2f4a67", "#ffb59d"];
+            var ind = document.getElementById("tab-indicator");
+            var lbTable = document.querySelector(".leaderboard-table");
+            document.querySelectorAll(".tab-btn-premium").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    if (lbTable) lbTable.dataset.metric = btn.dataset.tab;
+                    if (ind && ind.animate) {
+                        var fromX = ind.getBoundingClientRect().left;
+                        var toX = btn.getBoundingClientRect().left;
+                        ind.style.transformOrigin = toX >= fromX ? "left center" : "right center";
+                        ind.animate([
+                            { transform: "scaleX(1.32) scaleY(0.88)" },
+                            { transform: "scaleX(0.97) scaleY(1.03)", offset: 0.7 },
+                            { transform: "scaleX(1) scaleY(1)" }
+                        ], { duration: 480, easing: "ease-out" });
+                    }
+                    var wr = wrap.getBoundingClientRect(), br = btn.getBoundingClientRect();
+                    var x = br.left - wr.left + br.width / 2, y = br.top - wr.top + br.height / 2;
+                    for (var i = 0; i < 9; i++) {
+                        var d = document.createElement("span");
+                        d.className = "burst-dot";
+                        d.style.background = colors[i % colors.length];
+                        d.style.left = x + "px";
+                        d.style.top = y + "px";
+                        wrap.appendChild(d);
+                        var ang = Math.random() * Math.PI * 2;
+                        var dist = 24 + Math.random() * 30;
+                        var dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist - 6;
+                        var anim = d.animate([
+                            { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+                            { transform: "translate(calc(-50% + " + dx + "px), calc(-50% + " + dy + "px)) scale(0.25)", opacity: 0 }
+                        ], { duration: 500 + Math.random() * 240, easing: "cubic-bezier(0.17, 0.67, 0.35, 1)" });
+                        (function (el, a) { a.onfinish = function () { el.remove(); }; })(d, anim);
+                    }
+                });
+            });
+        })();

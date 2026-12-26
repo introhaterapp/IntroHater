@@ -1,0 +1,16 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import body from '../legacy/api-keys.html?raw';
+import PageIsland from '../islands/PageIsland.tsx';
+---
+<BaseLayout
+    title="IntroHater - API Console"
+    description="The IntroHater API console: create and manage API keys for building on the IntroHater segment database."
+>
+    <PageIsland client:load name="api-keys">
+    <div class="legacy-page" set:html={body} />
+    </PageIsland>
+    <Fragment slot="scripts">
+        <script is:inline defer src="/js/pages/api-keys.js"></script>
+    </Fragment>
+</BaseLayout>

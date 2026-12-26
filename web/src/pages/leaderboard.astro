@@ -1,0 +1,15 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import body from '../legacy/leaderboard.html?raw';
+---
+<BaseLayout
+    title="IntroHater - Leaderboard"
+    description="The IntroHater leaderboard: the community members who have contributed the most skip segments and saved viewers the most time."
+>
+    
+    <div class="legacy-page" set:html={body} />
+    
+    <Fragment slot="scripts">
+        <script is:inline defer src="/js/pages/leaderboard.js"></script>
+    </Fragment>
+</BaseLayout>

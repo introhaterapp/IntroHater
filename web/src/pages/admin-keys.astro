@@ -1,0 +1,22 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import body from '../legacy/admin-keys.html?raw';
+import PageIsland from '../islands/PageIsland.tsx';
+---
+<BaseLayout
+    title="IntroHater - Admin: API Keys"
+    description="IntroHater admin API key tools."
+    robots="noindex, nofollow"
+>
+    <nav class="container" style="padding-top:20px; display:flex; gap:12px; flex-wrap:wrap;" aria-label="Admin">
+        <a href="/admin.html">Moderation</a>
+        <a href="/admin-keys.html">API keys</a>
+        <a href="/admin-analytics.html">Analytics</a>
+    </nav>
+    <PageIsland client:load name="admin-keys">
+        <div class="legacy-page" set:html={body} />
+    </PageIsland>
+    <Fragment slot="scripts">
+        <script is:inline defer src="/js/pages/admin-keys.js"></script>
+    </Fragment>
+</BaseLayout>

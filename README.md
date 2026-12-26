@@ -87,6 +87,7 @@ git clone https://github.com/introhaterapp/IntroHater.git
 cd IntroHater
 npm install
 cp .env.example .env   # edit with your settings
+npm run build          # Astro frontend → dist/
 npm start              # http://localhost:7005
 ```
 
@@ -116,7 +117,7 @@ npm run test:unit    # jest unit tests
 npm run test:all     # unit + integration
 ```
 
-Backend: Node.js and Express. Database: MongoDB. Media processing: FFmpeg/FFprobe. Stremio integration: `stremio-addon-sdk`.
+Backend: Node.js and Express. Frontend: Astro (static build in `dist/`, served by Express). Database: MongoDB. Media processing: FFmpeg/FFprobe. Stremio integration: `stremio-addon-sdk`.
 
 ## Contributing
 

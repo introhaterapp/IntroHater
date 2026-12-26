@@ -1,0 +1,24 @@
+.cr-tabs { display: flex; gap: 8px; justify-content: center; margin: 0 auto 22px; }
+        .cr-tab { border: 2px solid #2f4a67; color: #2f4a67; border-radius: 999px; padding: 7px 18px; font-weight: 700; text-decoration: none; }
+        .cr-tab.active { background: #2f4a67; color: #fff; }
+        .rq-list { max-width: 760px; margin: 0 auto; text-align: left; }
+        .rq-card { background: #fff; border: 1px solid #d6e5ec; border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; }
+        .rq-title { font-weight: 800; color: #2f4a67; }
+        .rq-meta { font-family: "JetBrains Mono", monospace; font-size: 13px; color: #5b748c; margin-top: 4px; }
+        .rq-actions { margin-top: 10px; display: flex; gap: 10px; align-items: center; }
+        .rq-btn { border: 2px solid #2f4a67; background: #fff; color: #2f4a67; border-radius: 999px; padding: 6px 16px; font-weight: 700; cursor: pointer; }
+        .rq-btn.confirm { background: #ff7a5c; border-color: #ff7a5c; color: #fff; }
+        .rq-btn:disabled { opacity: .45; cursor: default; }
+        .rq-votes { font-family: "JetBrains Mono", monospace; font-size: 13px; color: #5b748c; }
+        .tl-lane { margin-top: 12px; text-align: left; }
+        .tl-head { display: flex; justify-content: space-between; font-size: 12px; color: #5b748c; }
+        .tl-head .tl-name { font-weight: 700; color: #2f4a67; }
+        .tl-head .tl-name.sub { color: #b3543f; }
+        .tl-head .tl-times { font-family: "JetBrains Mono", monospace; }
+        .tl-track { position: relative; height: 18px; background: #eef6f9; border: 1px solid #d6e5ec; border-radius: 6px; margin-top: 4px; }
+        .tl-track.empty { border-style: dashed; border-color: #c8dae4; }
+        .tl-bar { position: absolute; top: 2px; bottom: 2px; background: #ff7a5c; border-radius: 4px; min-width: 5px; }
+        .tl-bar.current { background: #2f4a67; }
+        .tl-btns { display: flex; gap: 10px; margin-top: 10px; }
+        .tl-axis { display: flex; justify-content: space-between; font-family: "JetBrains Mono", monospace; font-size: 11px; color: #5b748c; margin-top: 8px; }
+        .rq-note { font-size: 13px; color: #5b748c; margin-top: 6px; }

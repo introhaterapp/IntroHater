@@ -1,0 +1,26 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import CatalogApp from '../islands/CatalogApp.tsx';
+import PageIsland from '../islands/PageIsland.tsx';
+---
+<BaseLayout
+    title="IntroHater - Global Catalog"
+    description="Browse the IntroHater catalog: every show with community-timed intro, recap, and credit skip segments."
+>
+    <section class="section">
+        <div class="container">
+            <div class="page-hero">
+                <p class="eyebrow">The catalog</p>
+                <h1 class="page-hero-title">Global Catalog</h1>
+                <p class="page-hero-subtitle">Browse shows with community-timed intro, recap, and credit skip segments.</p>
+            </div>
+            <div class="glass-panel">
+                <p class="hint-line">Search by show name — for example, The Office. Choose View next to a show to see its skip times.</p>
+                <p class="hint-line">This list covers shows in IntroHater's own database with at least one episode indexed. Homepage totals also count shows served on demand, so they run higher.</p>
+                <PageIsland client:load name="catalog">
+                    <CatalogApp client:load />
+                </PageIsland>
+            </div>
+        </div>
+    </section>
+</BaseLayout>

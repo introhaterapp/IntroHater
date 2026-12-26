@@ -6,6 +6,7 @@ const { redactUrl } = require('./src/utils/redact');
 const axios = require('axios');
 const cors = require('cors');
 const path = require('path');
+const fs = require('fs');
 const helmet = require('helmet');
 const hpp = require('hpp');
 const { auth } = require('express-openid-connect');
@@ -199,8 +200,8 @@ app.use(helmet({
     contentSecurityPolicy: {
         directives: {
             defaultSrc: ["'self'"],
-            scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net", "https://cdn.datatables.net", "https://code.jquery.com", "https://static.cloudflareinsights.com"],
-            styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdn.datatables.net", "https://cdn.jsdelivr.net"],
+            scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net", "https://static.cloudflareinsights.com"],
+            styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdn.jsdelivr.net"],
             fontSrc: ["'self'", "https://fonts.gstatic.com"],
             imgSrc: ["'self'", "data:", "https:"],
             connectSrc: ["'self'", "https://www.omdbapi.com", "wss:", "ws:"],
@@ -261,10 +262,15 @@ app.use('/api/', globalLimiter);
 // /api-docs for the full reference, so no redirect is needed.
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
     customSiteTitle: 'IntroHater API Docs',
-    customCss: '.swagger-ui .topbar-wrapper { display: flex; align-items: center; }'
-        + ' .swagger-ui .ih-back { margin-left: auto; color: #ffffff; font-weight: 600;'
+    customCss: 'body { background: #121110; }'
+        + ' .swagger-ui { color: #f3eee6; }'
+        + ' .swagger-ui .topbar { background: #1c1a17; }'
+        + ' .swagger-ui .topbar-wrapper { display: flex; align-items: center; }'
+        + ' .swagger-ui .ih-back { margin-left: auto; color: #f3eee6; font-weight: 600;'
         + ' text-decoration: none; font-size: 14px; white-space: nowrap; }'
-        + ' .swagger-ui .ih-back:hover { text-decoration: underline; }',
+        + ' .swagger-ui .ih-back:hover { text-decoration: underline; }'
+        + ' .swagger-ui .info .title, .swagger-ui .info p, .swagger-ui .info li, .swagger-ui .opblock-tag { color: #f3eee6; }'
+        + ' .swagger-ui .scheme-container, .swagger-ui .opblock { background: #1c1a17; }',
     customJsStr: '(function () {'
         + ' function addChrome() {'
         + '   var wrapper = document.querySelector(".swagger-ui .topbar-wrapper");'
@@ -297,7 +303,14 @@ app.use((req, res, next) => {
     next();
 });
 
-app.use(express.static(path.join(__dirname, 'docs')));
+const distDir = path.join(__dirname, 'dist');
+const docsDir = path.join(__dirname, 'docs');
+if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+}
+// Remaining public files that are not part of the Astro build:
+// Kodi repository indexes, plugin zips, player downloads, repo JSON.
+app.use(express.static(docsDir, { index: ['index.html'] }));
 
 
 
@@ -396,7 +409,10 @@ app.use((req, res) => {
     if (req.path.startsWith('/api/') || req.path === '/api') {
         return res.status(404).json({ success: false, error: "Route not found", path: req.path });
     }
-    res.status(404).sendFile(path.join(__dirname, 'docs', '404.html'));
+    const notFound = fs.existsSync(path.join(__dirname, 'dist', '404.html'))
+        ? path.join(__dirname, 'dist', '404.html')
+        : path.join(__dirname, 'docs', '404.html');
+    res.status(404).sendFile(notFound);
 });
 
 

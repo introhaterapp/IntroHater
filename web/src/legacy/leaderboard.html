@@ -1,0 +1,50 @@
+<main>
+        <section class="section">
+            <div class="container text-center">
+                <div class="page-hero reveal-on-scroll">
+                    <p class="eyebrow">Leaderboard</p>
+                    <h1 class="page-hero-title">Top Contributors</h1>
+                    <p class="page-hero-subtitle">
+                        The heroes making streaming smooth for everyone.
+                    </p>
+                    <p class="page-hero-subtitle">
+                        Segments = skips a person has added. Votes = times they rated a skip as right or wrong.
+                        Time Saved = viewing time everyone's skips have saved.
+                    </p>
+                </div>
+
+                <div class="tabs-premium reveal-on-scroll"
+                    style="max-width: 600px; margin-left: auto; margin-right: auto;">
+                    <div id="tab-indicator" class="tab-indicator"></div>
+                    <button class="tab-btn-premium active" data-tab="segments">Most Segments</button>
+                    <button class="tab-btn-premium" data-tab="votes">Most Votes</button>
+                    <button class="tab-btn-premium" data-tab="saved">Most Time Saved</button>
+                </div>
+
+                <div class="glass-panel text-center reveal-on-scroll" style="overflow: hidden;">
+                    <div class="table-container" style="margin-top: 0;">
+                        <table class="leaderboard-table" data-metric="segments">
+                            <thead>
+                                <tr>
+                                    <th style="width: 100px; text-align: center;">Rank</th>
+                                    <th>Contributor</th>
+                                    <th style="text-align: right;">Segments</th>
+                                    <th style="text-align: right;">Votes</th>
+                                    <th style="text-align: right;">Time Saved</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaderboard-body">
+                                <tr>
+                                    <td colspan="5" style="text-align: center; padding: 40px;">Loading data...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p
+                        style="font-size: 0.85rem; color: var(--text-dim); padding: 15px; border-top: 1px solid rgba(255,255,255,0.05); margin: 0;">
+                        Last updated: <span id="update-time">Loading...</span>
+                    </p>
+                </div>
+            </div>
+        </section>
+    </main>

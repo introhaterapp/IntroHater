@@ -1,0 +1,15 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import body from '../legacy/api.html?raw';
+---
+<BaseLayout
+    title="IntroHater API — Build on the Skip Database"
+    description="The IntroHater API: look up intro, recap, and credit skip segments for any TV episode, submit new timings, and read live database totals. Free, no key needed for reads."
+>
+    
+    <div class="legacy-page" set:html={body} />
+    
+    <Fragment slot="scripts">
+        <script is:inline defer src="/js/pages/api.js"></script>
+    </Fragment>
+</BaseLayout>

@@ -1,0 +1,17 @@
+# IntroHater Robots.txt
+# https://introhater.com
+
+User-agent: *
+Allow: /
+
+Sitemap: https://introhater.com/sitemap.xml
+
+Disallow: /api/
+Disallow: /admin.html
+Disallow: /admin-keys.html
+Disallow: /admin-analytics.html
+Disallow: /admin
+Disallow: /admin-keys
+Disallow: /admin-analytics
+Disallow: /api-keys.html
+Disallow: /api-docs

@@ -1,0 +1,59 @@
+---
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const current = (href) => {
+    if (href === '/') return path === '/' || path === '/index.html' ? 'page' : undefined;
+    return path === href || path === href.replace('.html', '') ? 'page' : undefined;
+};
+---
+<header class="site-header">
+    <div class="container header-inner">
+        <a class="brand" href="/">
+            <span class="brand-mark" aria-hidden="true">IH</span>
+            IntroHater
+        </a>
+        <nav class="nav-desktop" aria-label="Main">
+            <a href="/configure.html" aria-current={current('/configure.html')}>Install</a>
+            <a href="/faq.html" aria-current={current('/faq.html')}>FAQ</a>
+            <div class="nav-drop">
+                <button type="button" aria-haspopup="true">Community</button>
+                <div class="nav-drop-menu">
+                    <a href="/catalog.html">Catalog</a>
+                    <a href="/contribute.html">Contribute</a>
+                    <a href="/review.html">Review</a>
+                    <a href="/leaderboard.html">Leaderboard</a>
+                    <a href="/profile.html">Profile</a>
+                </div>
+            </div>
+            <div class="nav-drop">
+                <button type="button" aria-haspopup="true">Developers</button>
+                <div class="nav-drop-menu">
+                    <a href="/api.html">For developers</a>
+                    <a href="/api-docs">API docs</a>
+                    <a href="/api-keys.html">API console</a>
+                </div>
+            </div>
+            <a class="header-cta" href="/configure.html">Install free</a>
+        </nav>
+        <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="siteDrawer" aria-label="Open menu">
+            Menu
+        </button>
+    </div>
+</header>
+<nav class="drawer" id="siteDrawer" hidden aria-label="Site menu">
+    <h2>Watch</h2>
+    <a href="/configure.html">Install</a>
+    <a href="/faq.html">FAQ</a>
+    <h2>Community</h2>
+    <a href="/catalog.html">Catalog</a>
+    <a href="/contribute.html">Contribute</a>
+    <a href="/review.html">Review</a>
+    <a href="/leaderboard.html">Leaderboard</a>
+    <a href="/profile.html">Profile</a>
+    <h2>Developers</h2>
+    <a href="/api.html">For developers</a>
+    <a href="/api-docs">API docs</a>
+    <a href="/api-keys.html">API console</a>
+    <h2>Legal</h2>
+    <a href="/privacy.html">Privacy</a>
+    <a href="/terms.html">Terms</a>
+</nav>

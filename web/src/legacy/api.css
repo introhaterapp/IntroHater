@@ -1,0 +1,31 @@
+.api-code {
+            background: #2f4a67;
+            color: #fffaf1;
+            border-radius: 14px;
+            padding: 18px 20px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            line-height: 1.55;
+            overflow-x: auto;
+            white-space: pre;
+            margin: 12px 0 0;
+        }
+        .api-endpoints { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px; }
+        .api-endpoints li { display: flex; flex-direction: column; gap: 2px; }
+        .api-endpoints code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+        .api-endpoints span { color: var(--text-muted); font-size: 0.95rem; }
+        .api-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+        .api-table th, .api-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(47, 74, 103, 0.15); }
+        .api-table th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+        .status-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(47, 74, 103, 0.12); }
+        .status-row:last-of-type { border-bottom: 0; }
+        .status-dot { width: 11px; height: 11px; border-radius: 50%; background: #b9c6d2; flex: 0 0 auto; }
+        .status-dot.on { background: #2fa84f; }
+        .status-dot.off { background: #d64541; }
+        .status-name { font-weight: 700; }
+        .status-detail { color: var(--text-muted); margin-left: auto; font-size: 0.9rem; text-align: right; }

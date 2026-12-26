@@ -1,0 +1,41 @@
+.an-wrap { max-width: 1060px; margin: 0 auto; padding: 110px 20px 60px; }
+        .an-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+        .an-head h1 { font-family: 'Anton', sans-serif; font-size: 2rem; margin: 0; }
+        .an-updated { color: #5b7186; font-family: 'JetBrains Mono', monospace; font-size: .78rem; }
+        .an-note { color: #5b7186; font-size: .85rem; margin: 4px 0 0; }
+        .an-live { display: flex; align-items: center; gap: 10px; margin-top: 26px; }
+        .an-live .dot { width: 11px; height: 11px; border-radius: 50%; background: #2fa84f; box-shadow: 0 0 0 0 rgba(47,168,79,.5); animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(47,168,79,.45); } 70% { box-shadow: 0 0 0 9px rgba(47,168,79,0); } 100% { box-shadow: 0 0 0 0 rgba(47,168,79,0); } }
+        .an-live h2, .an-section h2 { font-family: 'Anton', sans-serif; font-size: 1.2rem; margin: 0; }
+        .an-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 12px; }
+        .an-tile { background: #fff; border: 2px solid #2f4a67; border-radius: 14px; padding: 13px 15px; box-shadow: 4px 4px 0 #2f4a67; }
+        .an-tile .num { font-family: 'Anton', sans-serif; font-size: 1.65rem; line-height: 1.05; color: #2f4a67; }
+        .an-tile .lbl { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #5b7186; margin-top: 4px; }
+        .an-tile.hot { background: #2f4a67; }
+        .an-tile.hot .num { color: #fff; }
+        .an-tile.hot .lbl { color: #bcd2e4; }
+        .an-section { margin-top: 36px; }
+        table.an-table { width: 100%; border-collapse: collapse; background: #fff; border: 2px solid #2f4a67; border-radius: 12px; overflow: hidden; font-size: .92rem; margin-top: 10px; }
+        .an-table th, .an-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid #e3ecf2; }
+        .an-table th { background: #eef6f9; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: #2f4a67; }
+        .an-table td.n, .an-table th.n { text-align: right; font-variant-numeric: tabular-nums; }
+        .an-bar { height: 8px; background: #ff7a5c; border-radius: 4px; min-width: 2px; }
+        .an-key { background: #fff; border: 2px solid #2f4a67; border-radius: 14px; box-shadow: 4px 4px 0 #2f4a67; padding: 18px 20px; margin-top: 14px; }
+        .an-key-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+        .an-key-head .name { font-family: 'Anton', sans-serif; font-size: 1.3rem; color: #2f4a67; }
+        .an-key-head .calls { font-family: 'JetBrains Mono', monospace; font-weight: 700; color: #e85d3f; }
+        .an-key-head .meta { color: #5b7186; font-size: .82rem; }
+        .an-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px 16px; margin: 12px 0; font-size: .88rem; }
+        .an-facts b { display: block; font-size: 1.02rem; color: #2f4a67; }
+        .an-facts span { color: #5b7186; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+        .an-read { background: #eef6f9; border-left: 5px solid #ff7a5c; border-radius: 8px; padding: 10px 14px; font-size: .92rem; margin: 10px 0 0; }
+        .an-mini { margin-top: 10px; }
+        .an-mini .cap { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #5b7186; margin-bottom: 4px; }
+        .an-bars { display: flex; align-items: flex-end; gap: 2px; height: 44px; }
+        .an-bars div { flex: 1; background: #2f4a67; border-radius: 2px 2px 0 0; min-height: 2px; }
+        .an-bars div.peak { background: #ff7a5c; }
+        .an-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+        .an-login { max-width: 420px; margin: 60px auto; background: #fff; border: 2px solid #2f4a67; border-radius: 14px; padding: 24px; box-shadow: 5px 5px 0 #2f4a67; }
+        .an-login input { width: 100%; padding: 10px 12px; border: 2px solid #2f4a67; border-radius: 10px; font-size: 1rem; margin: 10px 0; box-sizing: border-box; }
+        .an-btn { background: #ff7a5c; color: #fff; border: 2px solid #2f4a67; border-radius: 10px; padding: 8px 16px; font-weight: 800; cursor: pointer; box-shadow: 3px 3px 0 #2f4a67; }
+        .an-btn.ghost { background: #fff; color: #2f4a67; }

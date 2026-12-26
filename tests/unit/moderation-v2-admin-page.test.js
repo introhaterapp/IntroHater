@@ -5,7 +5,10 @@
 const fs = require('fs');
 const path = require('path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'admin.html'), 'utf8');
+const html = [
+    fs.readFileSync(path.join(__dirname, '..', '..', 'web', 'src', 'legacy', 'admin.html'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '..', '..', 'web', 'public', 'js', 'pages', 'admin.js'), 'utf8')
+].join('\n');
 
 describe('admin.html exceptions queue (Moderation V2)', () => {
     test('has the exceptions section with held and conflict lists', () => {
