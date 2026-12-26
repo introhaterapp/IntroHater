@@ -1133,8 +1133,15 @@
     .pitch h1 span:nth-child(2) { animation-delay: .13s; }
     .pitch .description { animation: ih-hero-rise .55s ease-out .4s backwards; }
     .pitch .primary { animation: ih-hero-rise .55s ease-out .52s backwards; }
-    .pitch .proof { animation: ih-hero-rise .55s ease-out .64s backwards; }
-  </style>
+    .pitch .proofgrid { animation: ih-hero-rise .55s ease-out .64s backwards; }
+  
+    /* Polish sample: stats grid replaces the proof sentence */
+    .proofgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 24px; margin-top: 26px; max-width: 430px; }
+    .pg-cell { border-top: 2px solid #d6e5ec; padding-top: 9px; }
+    .pg-cell strong { display: block; font-family: var(--mono); font-weight: 700; font-size: clamp(22px, 2.2vw, 30px); line-height: 1.1; color: var(--navy); font-variant-numeric: tabular-nums; }
+    .pg-cell span { font-size: 13px; color: var(--muted); }
+    .pg-cell:first-child strong { display: inline-block; border-bottom: 3px solid var(--coral); }
+</style>
 </head>
 
 <body>
@@ -1165,7 +1172,7 @@
         <a class="nav-link" href="/leaderboard.html">Leaderboard</a>
         <a class="nav-link" href="/contribute.html">Contribute</a>
         <a class="nav-link" href="/profile.html">Profile</a>
-        <a class="nav-link" href="/api-docs">API Docs</a>
+        <a class="nav-link" href="/api.html">For developers</a>
         <span class="divider" aria-hidden="true"></span>
         <a class="github" href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer" aria-label="IntroHater on GitHub">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -1214,9 +1221,12 @@
           <svg aria-hidden="true"><use href="#arrow"/></svg>
         </button>
 
-        <p class="proof">
-          <strong id="proofSegments">471,460 submissions</strong> · <strong id="proofEpisodes">819,013 episodes tracked</strong> across <strong id="proofShows">12,612 titles</strong> · <strong id="proofHours">268 hours saved</strong>
-        </p>
+        <div class="proofgrid" aria-label="IntroHater in numbers">
+          <div class="pg-cell"><strong id="proofSkips">705,602</strong><span>skips served</span></div>
+          <div class="pg-cell"><strong id="proofSegments">514,983</strong><span>submissions</span></div>
+          <div class="pg-cell"><strong id="proofEpisodes">819,013</strong><span>episodes tracked</span></div>
+          <div class="pg-cell"><strong id="proofShows">12,612</strong><span>titles</span></div>
+        </div>
       </section>
 
       <figure class="player" id="player" data-phase="before" data-clip="intro" aria-label="Animated demonstration of IntroHater skipping a 48-second intro">
@@ -1418,7 +1428,7 @@
                       <path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                   </span>
-                  <span><strong>Intro skipped</strong> — 48 seconds saved</span>
+                  <span><strong>Intro skipped</strong></span>
                 </div>
               </div>
             </div>
@@ -1903,12 +1913,12 @@
       fetch('/api/stats').then(function(r){return r.ok?r.json():null}).then(function(s){
         if(!s) return;
         var sg=Number(s.submissions || s.segments), ep=Number(s.episodesTracked || s.episodeCount), sh=Number(s.mediaTracked || s.showCount);
-        var hrs=Math.floor(Number(s.savedTime)/3600);
-        var sgEl=document.getElementById('proofSegments'), epEl=document.getElementById('proofEpisodes'), shEl=document.getElementById('proofShows'), hrEl=document.getElementById('proofHours');
-        if(Number.isFinite(sg) && sg>0 && sgEl) jobs.push({el:sgEl, value:sg, suffix:' submissions'});
-        if(Number.isFinite(ep) && ep>0 && epEl) jobs.push({el:epEl, value:ep, suffix:' episodes tracked'});
-        if(Number.isFinite(sh) && sh>0 && shEl) jobs.push({el:shEl, value:sh, suffix:' titles'});
-        if(Number.isFinite(hrs) && hrs>0 && hrEl) jobs.push({el:hrEl, value:hrs, suffix:' hours saved'});
+        var sk=Number(s.skips);
+        var sgEl=document.getElementById('proofSegments'), epEl=document.getElementById('proofEpisodes'), shEl=document.getElementById('proofShows'), skEl=document.getElementById('proofSkips');
+        if(Number.isFinite(sg) && sg>0 && sgEl) jobs.push({el:sgEl, value:sg, suffix:''});
+        if(Number.isFinite(ep) && ep>0 && epEl) jobs.push({el:epEl, value:ep, suffix:''});
+        if(Number.isFinite(sh) && sh>0 && shEl) jobs.push({el:shEl, value:sh, suffix:''});
+        if(Number.isFinite(sk) && sk>0 && skEl) jobs.push({el:skEl, value:sk, suffix:''});
         run();
       }).catch(function(){});
     })();
