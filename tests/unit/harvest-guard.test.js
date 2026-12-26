@@ -18,6 +18,7 @@ function feed(keyId, shows) {
 beforeEach(() => {
     guard._state.clear();
     guard._blocked.clear();
+    guard._ipState.clear();
 });
 
 describe('extractShowId', () => {
@@ -98,5 +99,41 @@ describe('harvest-guard extractShowId forms (audit fixes)', () => {
     });
     it('still reads the plain path form', () => {
         expect(extractShowId('/api/v1/segments/tt0903747:1:1')).toBe('tt0903747');
+    });
+});
+
+describe('IP buckets (media-server retune, Dec 2026)', () => {
+    const ep = (show, s, e) => `/api/v1/segments/${show}:${s}:${e}`;
+
+    it('does not block a media-server library scan (many episodes per show)', () => {
+        // 10 shows x 30 episodes each, every episode queried once: the
+        // Jellyfin/Emby library-scan shape that the old rule banned.
+        for (let show = 0; show < 10; show++) {
+            for (let e = 1; e <= 30; e++) {
+                guard.observeIp('203.0.113.10', ep('tt' + (2000000 + show), 1, e));
+            }
+        }
+        expect(guard.isBlockedIp('203.0.113.10')).toBe(false);
+    });
+
+    it('blocks a show walk (hundreds of shows, one episode each)', () => {
+        for (let show = 0; show < 300; show++) {
+            guard.observeIp('203.0.113.11', ep('tt' + (3000000 + show), 1, 1));
+        }
+        expect(guard.isBlockedIp('203.0.113.11')).toBe(true);
+    });
+
+    it('does not block below the call floor even for a pure show walk', () => {
+        for (let show = 0; show < 100; show++) {
+            guard.observeIp('203.0.113.12', ep('tt' + (4000000 + show), 1, 1));
+        }
+        expect(guard.isBlockedIp('203.0.113.12')).toBe(false);
+    });
+
+    it('does not block a big single-show archive binge', () => {
+        for (let e = 1; e <= 400; e++) {
+            guard.observeIp('203.0.113.13', ep('tt5000000', 1, e));
+        }
+        expect(guard.isBlockedIp('203.0.113.13')).toBe(false);
     });
 });

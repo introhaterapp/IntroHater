@@ -110,7 +110,7 @@
                     <div class="glass-panel p-40" style="flex: 1 1 240px;">
                         <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Building something?</h2>
                         <p>Free read access to every segment in the database, no key required.
-                            A key with write permission is only needed to submit timings of your own through the API — the browser extension can contribute anonymously.</p>
+                            A free key raises your read limit; keys from the console are read-only. To add timings of your own, use the <a href="contribute.html" class="text-link">contribute page</a> or the browser extension, which can contribute anonymously.</p>
                         <p style="margin-top: 14px;"><a href="#quickstart" class="btn btn-secondary">Read the quickstart</a></p>
                     </div>
                 </div>
@@ -128,7 +128,7 @@
                         </li>
                         <li>
                             <code>POST /api/v1/segments</code>
-                            <span>Submit a new or corrected timing. Needs a free API key with the write permission.</span>
+                            <span>Submit a new or corrected timing. Needs a key with the write permission; the console does not issue those, so most submissions arrive through the contribute page instead.</span>
                         </li>
                         <li>
                             <code>GET /api/stats</code>
@@ -186,7 +186,8 @@
                             </thead>
                             <tbody>
                                 <tr><td>Segment reads, no key</td><td>300 / 15 min</td><td>IP address</td></tr>
-                                <tr><td>Reads and writes with an API key</td><td>100 / 15 min</td><td>API key</td></tr>
+                                <tr><td>Segment reads with an API key</td><td>3,000 / 15 min</td><td>API key</td></tr>
+                                <tr><td>Stats and writes with an API key</td><td>100 / 15 min</td><td>API key</td></tr>
                                 <tr><td>Everything under /api/</td><td>5,000 / hour</td><td>IP address</td></tr>
                                 <tr><td>Playback (manifests and stream lists)</td><td>600 / 15 min</td><td>IP address</td></tr>
                                 <tr><td>Segment submissions</td><td>10 / 15 min</td><td>IP address</td></tr>
@@ -217,9 +218,11 @@
 
                 <div class="glass-panel p-40 mt-24">
                     <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Keys and licensing</h2>
-                    <p>Watching and reading never need a key. A key is only for submitting segments or
-                        reading keyed statistics, and it is free: sign in at the
-                        <a href="api-keys.html" class="text-link">API console</a> with Google or GitHub and create one.</p>
+                    <p>Watching and reading never need a key. A key raises your read limit and unlocks
+                        keyed statistics, and it is free: sign in at the
+                        <a href="api-keys.html" class="text-link">API console</a> with Google or GitHub and create one.
+                        Console keys are read-only; submitting segments happens on the contribute page
+                        or through the browser extension.</p>
                     <p style="margin-top: 10px;">The segment data is published under the
                         <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer" class="text-link">Open Database License (ODbL) v1.0</a>.
                         If you use the data, attribute IntroHater. The IntroHater code is open source under the MIT License.</p>

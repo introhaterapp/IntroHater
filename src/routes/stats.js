@@ -182,7 +182,16 @@ router.get('/leaderboard', async (req, res) => {
     if (leaderboardCache && Date.now() - leaderboardCache.at < LEADERBOARD_CACHE_TTL_MS) {
         return res.json(leaderboardCache.payload);
     }
-    const board = await userService.getLeaderboard(100);
+    let board;
+    try {
+        board = await userService.getLeaderboard(100);
+    } catch (e) {
+        // Never hang the request on a repository failure (an async
+        // rejection here leaves the response unsent): serve an empty
+        // board and let the next request retry.
+        console.error('[API] Leaderboard error:', e.message);
+        return res.json({ users: [], lastUpdated: new Date().toISOString() });
+    }
     const payload = {
         users: board.map((u, i) => ({
             rank: i + 1,
