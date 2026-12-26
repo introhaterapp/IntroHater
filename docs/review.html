@@ -26,6 +26,13 @@
         .rq-btn.confirm { background: #ff7a5c; border-color: #ff7a5c; color: #fff; }
         .rq-btn:disabled { opacity: .45; cursor: default; }
         .rq-votes { font-family: "JetBrains Mono", monospace; font-size: 13px; color: #5b748c; }
+        .tl-wrap { margin-top: 12px; }
+        .tl-lane { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+        .tl-track { position: relative; flex: 1; height: 18px; background: #eef6f9; border: 1px solid #d6e5ec; border-radius: 6px; }
+        .tl-bar { position: absolute; top: 2px; bottom: 2px; background: #ff7a5c; border-radius: 4px; }
+        .tl-side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .tl-times { font-family: "JetBrains Mono", monospace; font-size: 12px; color: #2f4a67; min-width: 108px; }
+        .tl-axis { display: flex; justify-content: space-between; font-family: "JetBrains Mono", monospace; font-size: 11px; color: #5b748c; margin-top: 2px; }
         .rq-note { font-size: 13px; color: #5b748c; margin-top: 6px; }
     </style>
 </head>
@@ -73,11 +80,12 @@
             <div class="container text-center">
                 <div class="page-hero reveal-on-scroll">
                     <p class="eyebrow">Community review</p>
-                    <h1 class="page-hero-title">Check the newest submissions</h1>
+                    <h1 class="page-hero-title">Compare the candidates</h1>
                     <p class="page-hero-subtitle">
-                        These segments were submitted by the community and are not verified yet.
-                        If the timings match the episode you know, confirm them. If they look off, flag them.
-                        Confirmed segments carry more weight in the consensus that decides what gets served.
+                        Each group is one segment slot on one episode, with every community
+                        submission drawn on the same timeline. Pick the timing that matches
+                        the episode. A moderator makes the final call, and consensus decides
+                        what gets served.
                     </p>
                 </div>
                 <div id="rqList" class="rq-list">
@@ -150,41 +158,48 @@
             if (parts.length === 3) return 'S' + parts[1] + ' E' + parts[2];
             return 'Movie';
         }
-        function keyOf(item) { return item.videoId + '|' + item.label + '|' + item.start + '|' + item.end; }
+        function keyOf(videoId, label, c) { return videoId + '|' + label + '|' + c.start + '|' + c.end; }
 
-        function render(queue) {
-            if (!queue.length) {
+        function render(groups) {
+            if (!groups.length) {
                 list.innerHTML = '<p class="rq-note">Nothing is waiting for review right now. New community submissions land here first.</p>';
                 return;
             }
             list.innerHTML = '';
-            queue.forEach(function (item) {
+            groups.forEach(function (g) {
                 var card = document.createElement('div');
                 card.className = 'rq-card';
-                var title = item.title || item.videoId.split(':')[0];
-                var mine = voted[keyOf(item)];
-                card.innerHTML =
-                    '<div class="rq-title">' + esc(title) + ' &middot; ' + esc(epLabel(item.videoId)) + ' &middot; ' + esc(item.label) + '</div>' +
-                    '<div class="rq-meta">' + fmt(item.start) + ' to ' + fmt(item.end) + ' &middot; ' + Math.max(0, Math.round((item.end || 0) - (item.start || 0))) + 's</div>' +
-                    '<div class="rq-actions">' +
-                        '<button class="rq-btn confirm" data-vote="1">Looks right</button>' +
-                        '<button class="rq-btn" data-vote="-1">Looks off</button>' +
-                        '<span class="rq-votes">' + (item.votes || 0) + ' votes</span>' +
-                    '</div>' +
-                    (mine ? '<p class="rq-note">You voted on this one. You can change your vote.</p>' : '');
+                var title = g.title || g.videoId.split(':')[0];
+                var head = '<div class="rq-title">' + esc(title) + ' &middot; ' + esc(epLabel(g.videoId)) + ' &middot; ' + esc(g.label) + '</div>';
+                var lanes = '<div class="tl-wrap">';
+                g.candidates.forEach(function (c, i) {
+                    var left = Math.min(100, (c.start / g.scaleEnd) * 100);
+                    var width = Math.max(1.5, ((c.end - c.start) / g.scaleEnd) * 100);
+                    lanes += '<div class="tl-lane">' +
+                        '<div class="tl-track"><div class="tl-bar" style="left:' + left.toFixed(1) + '%;width:' + width.toFixed(1) + '%"></div></div>' +
+                        '<div class="tl-side"><span class="tl-times">' + fmt(c.start) + ' to ' + fmt(c.end) + '</span>' +
+                        '<span class="rq-votes">' + (c.votes || 0) + ' votes</span>' +
+                        '<button class="rq-btn confirm" data-i="' + i + '" data-vote="1">This one</button>' +
+                        '<button class="rq-btn" data-i="' + i + '" data-vote="-1">Off</button></div>' +
+                        '</div>';
+                });
+                lanes += '</div><div class="tl-axis"><span>00:00</span><span>' + fmt(g.scaleEnd) + '</span></div>';
+                card.innerHTML = head + lanes;
                 card.querySelectorAll('button[data-vote]').forEach(function (btn) {
                     btn.addEventListener('click', function () {
+                        var c = g.candidates[parseInt(btn.getAttribute('data-i'), 10)];
                         var value = parseInt(btn.getAttribute('data-vote'), 10);
                         card.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
-                        fetch('/api/v1/segments/' + encodeURIComponent(item.videoId) + '/vote', {
+                        fetch('/api/v1/segments/' + encodeURIComponent(g.videoId) + '/vote', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ start: item.start, end: item.end, label: item.label, vote: value })
+                            body: JSON.stringify({ start: c.start, end: c.end, label: g.label, vote: value })
                         }).then(function (r) { return r.ok ? r.json() : null; }).then(function (res) {
                             card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
                             if (res && typeof res.votes === 'number') {
-                                card.querySelector('.rq-votes').textContent = res.votes + ' votes';
-                                voted[keyOf(item)] = value;
+                                var lane = btn.closest('.tl-lane');
+                                if (lane) lane.querySelector('.rq-votes').textContent = res.votes + ' votes';
+                                voted[keyOf(g.videoId, g.label, c)] = value;
                                 try { localStorage.setItem('ih-review-votes', JSON.stringify(voted)); } catch (e) {}
                             }
                         }).catch(function () {
@@ -196,9 +211,9 @@
             });
         }
 
-        fetch('/api/v1/review/queue?limit=50')
+        fetch('/api/v1/review/groups?limit=30')
             .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (data) { render((data && data.queue) || []); })
+            .then(function (data) { render((data && data.groups) || []); })
             .catch(function () { list.innerHTML = '<p class="rq-note">The queue could not be loaded. Try again in a moment.</p>'; });
     })();
     </script>

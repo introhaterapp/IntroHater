@@ -524,13 +524,25 @@
                     data.episodes.forEach((ep) => {
                         const row = document.createElement('div');
                         row.className = 'search-result';
-                        const has = ep.labels.length ? ep.labels.join(', ') : 'nothing yet';
-                        const missing = ep.missing.length ? ep.missing.join(', ') : 'nothing, this episode is covered';
+                        const chip = (label, kind) => {
+                            const colors = {
+                                live: 'background:#ff7a5c;color:#fff;',
+                                review: 'background:#fff;color:#b3543f;border:1px solid #ff7a5c;',
+                                unverified: 'background:#eef6f9;color:#5b748c;border:1px solid #d6e5ec;',
+                                missing: 'background:#fff;color:#9db4c4;border:1px dashed #c8dae4;'
+                            };
+                            const names = { live: 'Live', review: 'In review', unverified: 'Has data', missing: 'Missing' };
+                            return '<span style="display:inline-block;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;margin:0 4px 4px 0;' + colors[kind] + '">' + label + ' · ' + names[kind] + '</span>';
+                        };
+                        let chips = '';
+                        (ep.live || []).forEach(l => { chips += chip(l, 'live'); });
+                        (ep.inReview || []).forEach(l => { chips += chip(l, 'review'); });
+                        (ep.unverified || []).forEach(l => { chips += chip(l, 'unverified'); });
+                        (ep.missing || []).forEach(l => { chips += chip(l, 'missing'); });
                         row.innerHTML = '<div class="search-result-info"><div class="search-result-title"></div>' +
-                            '<div class="search-result-meta"></div></div>';
+                            '<div class="search-result-meta">' + chips + '</div></div>';
                         row.querySelector('.search-result-title').textContent = 'S' + ep.season + ' E' + ep.episode;
-                        row.querySelector('.search-result-meta').textContent = 'Has: ' + has + ' · Missing: ' + missing;
-                        if (ep.missing.length) {
+                        if ((ep.missing || []).length || (ep.inReview || []).length) {
                             const btn = document.createElement('button');
                             btn.className = 'btn btn-primary';
                             btn.textContent = 'Submit a skip';

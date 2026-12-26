@@ -1305,6 +1305,26 @@ async function getReviewQueue(limit = 50) {
     }
 }
 
+async function getSegmentsForShow(imdbId) {
+    await ensureInit();
+    try {
+        return await skipRepository.getSegmentsForShow(imdbId);
+    } catch (e) {
+        log.error({ err: e.message }, 'getSegmentsForShow error');
+        return [];
+    }
+}
+
+async function getReviewGroups(limit = 30) {
+    await ensureInit();
+    try {
+        return await skipRepository.getReviewGroups(limit);
+    } catch (e) {
+        log.error({ err: e.message }, 'getReviewGroups error');
+        return [];
+    }
+}
+
 // One voter's ballot on one segment. Votes are stored per voter
 // (seg.voters) so a voter can change their mind but never stack;
 // seg.votes is the recomputed total: any pre-ballot legacy count
@@ -1391,6 +1411,8 @@ module.exports = {
     getAllSegments,
     getRecentSegments,
     getReviewQueue,
+    getSegmentsForShow,
+    getReviewGroups,
     voteSegment,
     applyVote,
     getSegmentCount,
