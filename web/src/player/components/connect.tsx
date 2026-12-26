@@ -1,24 +1,33 @@
 /**
  * Debrid connection, web surface (SPEC v2 sections 3 and 11).
  *
- * Neither provider can be connected from a web page today:
- * TorBox runs an origin allowlist and has not enabled
- * introhater.com yet (our request was sent 2026-12-26), and
- * Real-Debrid's API answers only its own origin. So this panel
- * never fires a doomed API call and never shows a key form that
- * could not succeed. It states the gate plainly and points at the
- * extension, where both providers connect today.
+ * TorBox connects for real from this page: its REST data plane is
+ * origin-allowlisted, but its OAuth server and MCP endpoint answer
+ * any origin, so the connect runs the OAuth authorization-code
+ * flow (lib/debrid/oauth.ts) and every TorBox call rides MCP
+ * (lib/debrid/providers.ts). The token the flow returns is the
+ * user's TorBox API key; it is stored only in this browser's local
+ * storage and is sent only to TorBox's own endpoints. It never
+ * touches an IntroHater server.
+ *
+ * Real-Debrid's API answers only its own origin, so it still
+ * cannot be connected from a web page: its panel stays gated and
+ * points at the extension, where it connects today.
  *
  * The hook keeps the extension connect hook's interface, so the
- * shared shell (App, SettingsPanel, ConnectModal) is unchanged:
- * key is always empty and connected always false on this surface,
- * which keeps every cloud feature honestly empty while addons,
- * local files, and the catalog work without a connection.
+ * shared shell (App, SettingsPanel, ConnectModal) is unchanged.
  */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { ProviderId } from '../lib/debrid/providers';
-import { loadProviderPref, saveProviderPref } from '../lib/debrid/store';
+import { tbTestKey } from '../lib/debrid/providers';
+import {
+  forgetDebridKey,
+  loadDebridKey,
+  loadProviderPref,
+  saveProviderPref,
+} from '../lib/debrid/store';
+import { TorBoxOAuthClient } from '../lib/debrid/oauth.ts';
 
 export interface Status {
   msg: string;
@@ -33,7 +42,7 @@ export function StatusLine({ status }: { status: Status }) {
 
 export interface DebridConnect {
   provider: ProviderId;
-  /** Always empty on the web surface: no provider can connect here yet. */
+  /** The TorBox OAuth token when connected; empty otherwise. */
   key: string;
   connected: boolean;
   accountLabel: string;
@@ -54,22 +63,6 @@ function ExtensionLinks() {
   );
 }
 
-function TorBoxGate() {
-  return (
-    <div className="devicePanel">
-      <div>
-        TorBox has not enabled web access for this site yet. We have asked TorBox to allowlist introhater.com;
-        until they do, this page cannot talk to their API, so there is no connect button or key form here, because
-        neither could work.
-      </div>
-      <p className="note">
-        TorBox connects today in the IntroHater browser extension, which is not bound by that web rule.
-      </p>
-      <ExtensionLinks />
-    </div>
-  );
-}
-
 function RealDebridGate() {
   return (
     <div className="devicePanel">
@@ -83,21 +76,148 @@ function RealDebridGate() {
   );
 }
 
-export function useDebridConnect(_onConnected?: () => void): DebridConnect {
-  const [provider, setProvider] = useState<ProviderId>('realdebrid');
+function errText(e: unknown): string {
+  return e instanceof Error ? e.message : 'Something went wrong. Try again.';
+}
 
-  async function refresh() {
-    setProvider(await loadProviderPref());
+export function useDebridConnect(onConnected?: () => void): DebridConnect {
+  const [provider, setProvider] = useState<ProviderId>('realdebrid');
+  const [key, setKey] = useState('');
+  const [connected, setConnected] = useState(false);
+  const [accountLabel, setAccountLabel] = useState('');
+  const [status, setStatus] = useState<Status>(EMPTY_STATUS);
+  const [busy, setBusy] = useState(false);
+  const oauthRef = useRef<TorBoxOAuthClient | null>(null);
+  const startedRef = useRef(false);
+
+  function oauth(): TorBoxOAuthClient {
+    if (!oauthRef.current) oauthRef.current = new TorBoxOAuthClient();
+    return oauthRef.current;
+  }
+
+  function redirectUri(): string {
+    return window.location.origin + window.location.pathname;
+  }
+
+  async function verify(token: string): Promise<boolean> {
+    try {
+      const acct = await tbTestKey(token);
+      setKey(token);
+      setConnected(true);
+      setAccountLabel(acct.who + ' · ' + acct.plan);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function init() {
+    const pref = await loadProviderPref();
+    setProvider(pref);
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('code') || params.has('error')) {
+      // Back from TorBox: finish the OAuth exchange, then clean the URL.
+      const clientId = oauth().getClientId();
+      try {
+        if (!clientId) throw new Error('The sign-in could not be completed in this browser. Connect again.');
+        const token = await oauth().handleCallback(window.location.href, clientId);
+        if (await verify(token)) {
+          setStatus({ msg: 'TorBox connected.', kind: 'ok' });
+          onConnected?.();
+        } else {
+          throw new Error('TorBox signed you in, but the account check failed. Try connecting again.');
+        }
+      } catch (e) {
+        setStatus({ msg: errText(e), kind: 'err' });
+      } finally {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+      return;
+    }
+    const token = await loadDebridKey('torbox');
+    if (token) {
+      if (await verify(token)) {
+        onConnected?.();
+      } else {
+        // A stored token TorBox no longer accepts: drop it quietly.
+        await forgetDebridKey('torbox');
+      }
+    }
   }
 
   useEffect(() => {
-    void refresh();
+    if (startedRef.current) return;
+    startedRef.current = true;
+    void init();
   }, []);
+
+  async function refresh() {
+    setProvider(await loadProviderPref());
+    const token = await loadDebridKey('torbox');
+    if (token && !connected) await verify(token);
+    if (!token && connected) {
+      setKey('');
+      setConnected(false);
+      setAccountLabel('');
+    }
+  }
 
   async function changeProvider(p: ProviderId) {
     setProvider(p);
     await saveProviderPref(p);
   }
+
+  async function connect() {
+    setBusy(true);
+    setStatus(EMPTY_STATUS);
+    try {
+      const client = oauth();
+      const uri = redirectUri();
+      let clientId = client.getClientId();
+      if (!clientId || client.getRegisteredRedirectUri() !== uri) {
+        const reg = await client.registerClient(uri, 'IntroHater');
+        clientId = reg.clientId;
+      }
+      const url = await client.startAuth({ clientId, redirectUri: uri });
+      window.location.href = url;
+    } catch (e) {
+      setStatus({ msg: errText(e), kind: 'err' });
+      setBusy(false);
+    }
+  }
+
+  async function disconnect() {
+    oauth().clearToken();
+    await forgetDebridKey('torbox');
+    setKey('');
+    setConnected(false);
+    setAccountLabel('');
+    setStatus({ msg: 'TorBox disconnected on this device.', kind: 'ok' });
+  }
+
+  const torboxBody = connected ? (
+    <div className="devicePanel">
+      <div>Signed in as {accountLabel}.</div>
+      <div className="row" style={{ marginTop: 12 }}>
+        <button type="button" className="btn ghost" onClick={() => void disconnect()}>
+          Disconnect TorBox
+        </button>
+      </div>
+      <StatusLine status={status} />
+    </div>
+  ) : (
+    <div className="devicePanel">
+      <div>
+        TorBox connects directly from your browser. Your key stays on this device and never touches our servers.
+      </div>
+      <div className="row" style={{ marginTop: 12 }}>
+        <button type="button" className="btn" disabled={busy} onClick={() => void connect()}>
+          {busy ? 'Opening TorBox ...' : 'Connect TorBox'}
+        </button>
+      </div>
+      <StatusLine status={status} />
+    </div>
+  );
 
   const panel = (
     <div>
@@ -115,7 +235,7 @@ export function useDebridConnect(_onConnected?: () => void): DebridConnect {
           </select>
         </div>
       </div>
-      <div style={{ marginTop: 12 }}>{provider === 'torbox' ? <TorBoxGate /> : <RealDebridGate />}</div>
+      <div style={{ marginTop: 12 }}>{provider === 'torbox' ? torboxBody : <RealDebridGate />}</div>
       <p className="note">
         Browsing the catalog, your own stream addons, and local files all work here without a debrid connection.
       </p>
@@ -124,9 +244,9 @@ export function useDebridConnect(_onConnected?: () => void): DebridConnect {
 
   return {
     provider,
-    key: '',
-    connected: false,
-    accountLabel: '',
+    key: provider === 'torbox' ? key : '',
+    connected: provider === 'torbox' && connected,
+    accountLabel: provider === 'torbox' && connected ? accountLabel : '',
     panel,
     refresh,
   };

@@ -2,16 +2,16 @@
  * Player-local storage, web surface: the user's provider
  * preference and player prefs in this browser's local storage.
  *
- * On the web surface no debrid key is ever collected (SPEC v2
- * sections 3 and 11: TorBox is gated on their origin allowlist and
- * Real-Debrid does not answer web pages at all), so unlike the
- * extension copy of this module there are no key slots here. The
- * key functions keep the extension's signatures and always report
- * "no key", so the shared shell behaves honestly: cloud features
- * stay empty and the connect panels explain the gate instead of
- * offering a form that could not succeed.
+ * No debrid key is ever typed or collected on this surface. The
+ * one credential-shaped value held here is the TorBox OAuth token:
+ * it arrives only through TorBox's own OAuth redirect (lib/debrid/
+ * oauth.ts), lives in localStorage under that module's key, and is
+ * sent only to TorBox's own endpoints from this browser. It never
+ * touches an IntroHater server. Real-Debrid cannot connect from a
+ * web page at all, so it keeps no slot here.
  */
 import type { ProviderId } from './providers';
+import { TB_TOKEN_STORAGE_KEY } from './oauth.ts';
 
 export const DEBRID_KEY_PREFIX = 'ihDebridKey.';
 export const DEBRID_PROVIDER_KEY = 'ihDebridProvider';
@@ -25,19 +25,35 @@ function ls(): Storage | null {
   }
 }
 
-/** Web surface: no key can be connected here, by design. */
-export async function loadDebridKey(_provider: ProviderId): Promise<string> {
-  return '';
+/**
+ * The TorBox OAuth token, when the user has connected TorBox.
+ * Real-Debrid has no web connection, so it always reports none.
+ */
+export async function loadDebridKey(provider: ProviderId): Promise<string> {
+  if (provider !== 'torbox') return '';
+  try {
+    return ls()?.getItem(TB_TOKEN_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
 }
 
-/** Web surface: nothing to save; keys are never collected on the web. */
+/**
+ * Nothing to save: no key is ever typed on the web. The TorBox
+ * token is written by the OAuth flow itself, not through here.
+ */
 export async function saveDebridKey(_provider: ProviderId, _key: string): Promise<void> {
   /* intentionally empty */
 }
 
-/** Web surface: nothing stored, nothing to forget. */
-export async function forgetDebridKey(_provider: ProviderId): Promise<void> {
-  /* intentionally empty */
+/** Forget the TorBox OAuth token (disconnect). Real-Debrid stores nothing. */
+export async function forgetDebridKey(provider: ProviderId): Promise<void> {
+  if (provider !== 'torbox') return;
+  try {
+    ls()?.removeItem(TB_TOKEN_STORAGE_KEY);
+  } catch {
+    /* non-fatal */
+  }
 }
 
 export async function loadProviderPref(): Promise<ProviderId> {

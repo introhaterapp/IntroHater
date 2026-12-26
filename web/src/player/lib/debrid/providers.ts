@@ -4,33 +4,29 @@
  * A TypeScript port of the prototype's provider layer
  * (~/workspace/introhater-webplayer/prototype.html), with the fetch
  * function injectable so the node test suite can drive every flow
- * against stub responses. On this web surface the clients are
- * dormant by design: neither provider answers web pages (SPEC v2
- * sections 3 and 11), the connect panels are gated, and no key is
- * ever collected here, so no call below is reachable from the web
- * UI. The code is the shared core, kept identical to the
- * extension's, where the calls do run.
+ * against stub responses.
  *
- * The user's key is passed in per call by the player page, which is
- * the only place it is stored (extension storage, lib/debrid/store).
- * It is sent only to the provider's own API, with the one documented
- * exception of TorBox requestdl, which takes the key as a `token`
- * query parameter by the provider's own design; those URLs are never
- * copied or logged here.
+ * Real-Debrid does not answer web pages at all (SPEC v2 sections 3
+ * and 11), so its client is dormant on this surface and its connect
+ * panel stays gated. TorBox connects for real: its REST data plane
+ * is origin-allowlisted, but its OAuth server and MCP endpoint
+ * answer any origin, so the TorBox section below runs over MCP
+ * (lib/debrid/torboxMcp.ts) with the token the OAuth flow in
+ * lib/debrid/oauth.ts obtained. The token is passed in per call by
+ * the player page, is stored only in this browser's local storage,
+ * and is sent only to TorBox's own endpoints. It never touches an
+ * IntroHater server.
  *
- * TorBox connect supports two routes to the same token:
- *   - the device code flow (primary): GET /user/auth/device/start,
- *     then poll POST /user/auth/device/token. Per TorBox's auth docs
- *     the token it returns IS the user's API key, so everything
- *     downstream is identical to a pasted key. The device flow needs
- *     no client registration; the RFC 7591 dynamic registration in
- *     TorBox's docs belongs to their separate authorization-code flow.
- *   - pasting the API key (fallback).
+ * The REST TorBox helpers (tbCall and the device code flow at the
+ * bottom) remain for parity with the extension build, where they
+ * are the working transport; the web UI does not call them.
  */
 import type { FetchFn } from '../resolver';
 // Extension on the runtime import so the node test suite can resolve
 // it directly (the build's bundler resolution accepts it too).
 import { baseName, fmtSize, formBody, isVideo, sleep } from './parse.ts';
+import { McpClient } from './mcp.ts';
+import { TorBoxMcpAdapter } from './torboxMcp.ts';
 
 export type ProviderId = 'realdebrid' | 'torbox';
 
@@ -355,20 +351,50 @@ export interface TbAccount {
   plan: string;
 }
 
+/* ------------------------------------------------------------------ */
+/* TorBox over MCP (the web transport)                                 */
+/*                                                                     */
+/* One MCP session per token, opened lazily and cached. The token    */
+/* here is the OAuth token from lib/debrid/oauth.ts, which is the    */
+/* user's TorBox API key; it goes out only as the MCP Bearer header. */
+/* A failed session is evicted so the next call retries cleanly.     */
+/* ------------------------------------------------------------------ */
+
+const tbSessions = new Map<string, Promise<TorBoxMcpAdapter>>();
+
+export function tbSession(token: string, fetchFn?: FetchFn): Promise<TorBoxMcpAdapter> {
+  const cached = tbSessions.get(token);
+  if (cached) return cached;
+  const p = (async () => {
+    const client = new McpClient({
+      getToken: () => token,
+      fetchFn: fetchFn as never,
+      clientName: 'IntroHater',
+      clientVersion: '1.0.0',
+    });
+    const adapter = new TorBoxMcpAdapter(client, () => token);
+    await client.initialize();
+    const tools = await client.listTools();
+    const resolved = adapter.resolveTools(tools);
+    if (resolved.missing.length) {
+      throw new Error(
+        'TorBox did not offer everything the player needs over this connection (' +
+          resolved.missing.join(', ') +
+          '). Try again in a moment.',
+      );
+    }
+    return adapter;
+  })();
+  tbSessions.set(token, p);
+  p.catch(() => {
+    if (tbSessions.get(token) === p) tbSessions.delete(token);
+  });
+  return p;
+}
+
 export async function tbTestKey(key: string, fetchFn?: FetchFn): Promise<TbAccount> {
-  const d =
-    (await tbCall<{ email?: string; username?: string; premium_expires?: string; plan?: number }>(
-      key,
-      '/user/me',
-      {},
-      fetchFn,
-    )) || {};
-  return {
-    who: d.email || d.username || 'TorBox account',
-    plan: d.premium_expires
-      ? 'premium until ' + String(d.premium_expires).slice(0, 10)
-      : 'plan ' + (d.plan !== undefined ? d.plan : 'unknown'),
-  };
+  const adapter = await tbSession(key, fetchFn);
+  return adapter.getUser();
 }
 
 async function playTbFile(
@@ -379,34 +405,24 @@ async function playTbFile(
   name: string,
   fetchFn?: FetchFn,
 ): Promise<PlayResult> {
-  const base = kind === 'webdl' ? '/webdl/requestdl' : '/torrents/requestdl';
-  const idParam = kind === 'webdl' ? 'webdl_id' : 'torrent_id';
-  const path =
-    base +
-    '?token=' +
-    encodeURIComponent(key) +
-    '&' +
-    idParam +
-    '=' +
-    encodeURIComponent(itemId) +
-    '&file_id=' +
-    encodeURIComponent(fileId) +
-    '&redirect=false';
-  const url = await tbCall<string>(key, path, {}, fetchFn);
-  if (typeof url !== 'string' || url.indexOf('http') !== 0) {
-    throw new Error('TorBox did not return a stream link. The file may still be downloading on their side.');
-  }
+  const adapter = await tbSession(key, fetchFn);
+  const url =
+    kind === 'webdl'
+      ? await adapter.requestWebDownloadLink(itemId, fileId)
+      : await adapter.requestTorrentLink(itemId, fileId);
   return { url, name };
 }
 
 export async function tbCloudRows(key: string, fetchFn?: FetchFn): Promise<FileRow[]> {
+  const adapter = await tbSession(key, fetchFn);
   const rows: FileRow[] = [];
-  const torrents = await tbCall<TbTorrent[]>(key, '/torrents/mylist?bypass_cache=true', {}, fetchFn);
-  (Array.isArray(torrents) ? torrents : []).forEach((t) => {
-    (t.files || [])
+  const torrents = await adapter.getTorrentList();
+  for (const t of torrents) {
+    const files = await adapter.getTorrentFiles(t.id);
+    const ready = !!(t.download_finished || t.cached);
+    files
       .filter((f) => isVideo(f.name))
       .forEach((f) => {
-        const ready = !!(t.download_finished || t.cached);
         rows.push({
           title: baseName(f.name),
           sub:
@@ -425,10 +441,11 @@ export async function tbCloudRows(key: string, fetchFn?: FetchFn): Promise<FileR
           },
         });
       });
-  });
-  const webdls = await tbCall<TbWebdl[]>(key, '/webdl/mylist', {}, fetchFn);
-  (Array.isArray(webdls) ? webdls : []).forEach((w) => {
-    (w.files || [])
+  }
+  const webdls = await adapter.getWebDownloadList();
+  for (const w of webdls) {
+    const files = await adapter.getWebDownloadFiles(w.id);
+    files
       .filter((f) => isVideo(f.name))
       .forEach((f) => {
         rows.push({
@@ -437,7 +454,7 @@ export async function tbCloudRows(key: string, fetchFn?: FetchFn): Promise<FileR
           play: () => playTbFile(key, 'webdl', w.id, f.id, f.name, fetchFn),
         });
       });
-  });
+  }
   return rows;
 }
 
@@ -457,26 +474,14 @@ export async function tbAddMagnetTracked(
   onStatus: StatusFn,
   fetchFn?: FetchFn,
 ): Promise<{ torrentId: number; rows: FileRow[] }> {
-  const fd = new FormData();
-  fd.append('magnet', magnet);
-  const data = await tbCall<{ torrent_id?: number; id?: number }>(
-    key,
-    '/torrents/createtorrent',
-    { method: 'POST', body: fd },
-    fetchFn,
-  );
-  const tid = data && (data.torrent_id || data.id);
+  const adapter = await tbSession(key, fetchFn);
+  const tid = await adapter.createTorrent(magnet);
   if (!tid) throw new Error('TorBox accepted the magnet but gave no torrent id back.');
   let tries = 0;
   for (;;) {
     tries++;
-    const t = await tbCall<TbTorrent[] | TbTorrent>(
-      key,
-      '/torrents/mylist?bypass_cache=true&id=' + encodeURIComponent(tid),
-      {},
-      fetchFn,
-    );
-    const tor = Array.isArray(t) ? t[0] : t;
+    const items = await adapter.listTorrentsWithFilesFresh();
+    const tor = items.find((it) => Number(it.id) === Number(tid));
     if (tor && tor.files && tor.files.length) {
       onStatus('Magnet added. Pick the file to play. State: ' + (tor.download_state || 'ready') + '.');
       const rows = tor.files.map((f) => ({
@@ -499,11 +504,9 @@ export async function tbAddLink(
   link: string,
   fetchFn?: FetchFn,
 ): Promise<{ playNow?: PlayResult; rows?: FileRow[] }> {
-  const fd = new FormData();
-  fd.append('link', link);
-  await tbCall(key, '/webdl/createwebdl', { method: 'POST', body: fd }, fetchFn);
-  const list = await tbCall<TbWebdl[]>(key, '/webdl/mylist?bypass_cache=true', {}, fetchFn);
-  const items = Array.isArray(list) ? list : [];
+  const adapter = await tbSession(key, fetchFn);
+  await adapter.createWebDownload(link);
+  const items = await adapter.listWebDownloadsWithFilesFresh();
   if (!items.length) {
     throw new Error('TorBox accepted the link but it is not listed yet. Load your cloud list in a moment.');
   }
@@ -562,55 +565,35 @@ export async function tbTorrentProgress(
   torrentId: number,
   fetchFn?: FetchFn,
 ): Promise<CacheProgress> {
-  const t = await tbCall<TbTorrent[] | (TbTorrent & { progress?: number; download_speed?: number; eta?: number })>(
-    key,
-    '/torrents/mylist?bypass_cache=true&id=' + encodeURIComponent(torrentId),
-    {},
-    fetchFn,
-  );
-  const tor = (Array.isArray(t) ? t[0] : t) as
-    | (TbTorrent & { progress?: number; download_speed?: number; eta?: number })
+  const adapter = await tbSession(key, fetchFn);
+  const items = await adapter.getTorrentList({ bypassCache: true });
+  const tor = items.find((it) => Number(it.id) === Number(torrentId)) as
+    | (typeof items)[number]
     | undefined;
   if (!tor) return { status: 'missing', pct: null, speedBps: null, etaSec: null, ready: false };
+  const extra = tor as Record<string, unknown>;
   return {
     status: tor.download_state || 'working',
-    pct: typeof tor.progress === 'number' ? tor.progress : null,
-    speedBps: typeof tor.download_speed === 'number' ? tor.download_speed : null,
-    etaSec: typeof tor.eta === 'number' ? tor.eta : null,
+    pct: typeof extra.progress === 'number' ? extra.progress : null,
+    speedBps: typeof extra.download_speed === 'number' ? extra.download_speed : null,
+    etaSec: typeof extra.eta === 'number' ? extra.eta : null,
     ready: !!(tor.download_finished || tor.cached),
   };
 }
 
 /**
- * TorBox cache probe: which of these info hashes TorBox already
- * has cached. This is the availability check Real-Debrid no longer
- * offers. Unknown hashes (any failure) come back absent from the
- * map, which callers must read as "unknown", never "uncached".
+ * TorBox cache probe. Over MCP there is no cache check tool on
+ * TorBox's server (confirmed live, December 26, 2026), so this
+ * returns an empty map: every hash stays absent, which callers
+ * read as "unknown", never "uncached". The extension's REST
+ * transport still has the real probe.
  */
 export async function tbCheckCached(
-  key: string,
-  hashes: string[],
-  fetchFn?: FetchFn,
+  _key: string,
+  _hashes: string[],
+  _fetchFn?: FetchFn,
 ): Promise<Map<string, boolean>> {
-  const out = new Map<string, boolean>();
-  const wanted = [...new Set(hashes.map((h) => h.toLowerCase()))].filter((h) =>
-    /^[a-f0-9]{40}$/.test(h),
-  );
-  if (!wanted.length) return out;
-  const qs = wanted.map((h) => 'hash=' + encodeURIComponent(h)).join('&');
-  const data = await tbCall<Record<string, unknown>>(key, '/torrents/checkcached?' + qs, {}, fetchFn);
-  if (data && typeof data === 'object') {
-    for (const h of wanted) {
-      const v = (data as Record<string, unknown>)[h];
-      if (v && typeof v === 'object') {
-        const o = v as Record<string, unknown>;
-        out.set(h, o.cached === true || o.download_finished === true);
-      } else if (typeof v === 'boolean') {
-        out.set(h, v);
-      }
-    }
-  }
-  return out;
+  return new Map<string, boolean>();
 }
 
 export interface RdRendition {
