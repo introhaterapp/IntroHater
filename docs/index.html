@@ -1098,11 +1098,13 @@
       .navigation { gap: 18px; font-size: 14px; }
     }
 
+    .dev-link { display: none; }
     @media (max-width: 1080px) {
       .navigation .nav-link,
       .navigation .how-link,
       .navigation .divider { display: none; }
       .navigation .menu-btn { display: inline-flex; }
+      .dev-link { display: inline-block; margin-top: 16px; font-weight: 700; font-size: 15px; color: var(--navy); text-decoration: underline; text-underline-offset: 4px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1220,6 +1222,7 @@
           Choose your player
           <svg aria-hidden="true"><use href="#arrow"/></svg>
         </button>
+        <a class="dev-link" href="/api.html">For developers</a>
 
         <div class="proofgrid" aria-label="IntroHater in numbers">
           <div class="pg-cell"><strong id="proofSkips">705,602</strong><span>skips served</span></div>
