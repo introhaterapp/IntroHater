@@ -6,8 +6,8 @@ import body from '../legacy/configure.html?raw';
     title="Install IntroHater — Step by Step"
     description="Install IntroHater on Stremio in three steps: paste your debrid key, copy your install link, and add it to Stremio."
 >
-    
     <div class="legacy-page" set:html={body} />
-    
-    
+    <Fragment slot="scripts">
+        <script is:inline defer src="/js/pages/configure.js"></script>
+    </Fragment>
 </BaseLayout>
