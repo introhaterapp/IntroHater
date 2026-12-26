@@ -14,6 +14,11 @@
     <meta name="theme-color" content="#EEF6F9">
     <script src="js/toast.js" defer></script>
     <script src="js/main.js" defer></script>
+    <style>
+        .cr-tabs { display: flex; gap: 8px; justify-content: center; margin: 0 auto 22px; }
+        .cr-tab { border: 2px solid #2f4a67; color: #2f4a67; border-radius: 999px; padding: 7px 18px; font-weight: 700; text-decoration: none; }
+        .cr-tab.active { background: #2f4a67; color: #fff; }
+    </style>
 </head>
 <body>
     <header>
@@ -45,6 +50,7 @@
         <a class="menu-item" href="catalog.html"><span>Catalog</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="leaderboard.html"><span>Leaderboard</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="contribute.html"><span>Contribute</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="review.html"><span>Review</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="profile.html"><span>Profile</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="api-keys.html"><span>API keys</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="api.html"><span>API</span><span class="menu-arrow">&#8594;</span></a>
@@ -58,6 +64,10 @@
                     <p class="page-hero-subtitle">
                         Search for a show and add the intro, recap, and credits times so everyone can skip them.
                     </p>
+                </div>
+                <div class="cr-tabs">
+                    <a href="contribute.html" class="cr-tab active">Submit timings</a>
+                    <a href="review.html" class="cr-tab">Review submissions</a>
                 </div>
                 <div id="login-banner" class="login-banner d-none">
                     <span class="login-banner-icon">🔑</span>
@@ -580,6 +590,7 @@
                         <li><a href="catalog.html">Catalog</a></li>
                         <li><a href="leaderboard.html">Leaderboard</a></li>
                         <li><a href="contribute.html">Contribute</a></li>
+                    <li><a href="review.html">Review</a></li>
                         <li><a href="https://introhater.com/jellyfin-repo.json" target="_blank" rel="noopener noreferrer">Jellyfin Repository</a></li>
                         <li><a href="https://introhater.com/kodi/">Kodi Repository</a></li>
                     </ul>

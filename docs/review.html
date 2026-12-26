@@ -17,6 +17,9 @@
     <meta name="theme-color" content="#EEF6F9">
     <script src="js/main.js" defer></script>
     <style>
+        .cr-tabs { display: flex; gap: 8px; justify-content: center; margin: 0 auto 22px; }
+        .cr-tab { border: 2px solid #2f4a67; color: #2f4a67; border-radius: 999px; padding: 7px 18px; font-weight: 700; text-decoration: none; }
+        .cr-tab.active { background: #2f4a67; color: #fff; }
         .rq-list { max-width: 760px; margin: 0 auto; text-align: left; }
         .rq-card { background: #fff; border: 1px solid #d6e5ec; border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; }
         .rq-title { font-weight: 800; color: #2f4a67; }
@@ -52,6 +55,7 @@
                     <li><a href="catalog.html">Catalog</a></li>
                     <li><a href="leaderboard.html">Leaderboard</a></li>
                     <li><a href="contribute.html">Contribute</a></li>
+                    <li><a href="review.html">Review</a></li>
                     <li><a href="profile.html">Profile</a></li>
                     <li><a href="/api-docs">API Docs</a></li>
                     <li><a href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer">GitHub</a></li>
@@ -69,6 +73,7 @@
         <a class="menu-item" href="catalog.html"><span>Catalog</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="leaderboard.html"><span>Leaderboard</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="contribute.html"><span>Contribute</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="review.html"><span>Review</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="profile.html"><span>Profile</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="api-keys.html"><span>API keys</span><span class="menu-arrow">&#8594;</span></a>
         <a class="menu-item" href="api.html"><span>API</span><span class="menu-arrow">&#8594;</span></a>
@@ -87,6 +92,10 @@
                         the episode. A moderator makes the final call, and consensus decides
                         what gets served.
                     </p>
+                </div>
+                <div class="cr-tabs">
+                    <a href="contribute.html" class="cr-tab">Submit timings</a>
+                    <a href="review.html" class="cr-tab active">Review submissions</a>
                 </div>
                 <div id="rqList" class="rq-list">
                     <p class="rq-note">Loading the queue...</p>
@@ -110,6 +119,7 @@
                         <li><a href="catalog.html">Catalog</a></li>
                         <li><a href="leaderboard.html">Leaderboard</a></li>
                         <li><a href="contribute.html">Contribute</a></li>
+                    <li><a href="review.html">Review</a></li>
                         <li><a href="https://introhater.com/jellyfin-repo.json" target="_blank" rel="noopener noreferrer">Jellyfin Repository</a></li>
                         <li><a href="https://introhater.com/kodi/">Kodi Repository</a></li>
                     </ul>
