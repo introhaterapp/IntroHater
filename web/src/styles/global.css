@@ -411,29 +411,32 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 .rq-list { max-width: 760px; margin: 0 auto; text-align: left; }
 .rq-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; }
 .rq-title { font-weight: 800; }
-.rq-meta, .rq-votes, .rq-note, .tl-axis { color: var(--muted); font-size: 0.85rem; }
-.rq-actions { margin-top: 10px; display: flex; gap: 10px; align-items: center; }
-.rq-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 6px 16px; font-weight: 700; }
-.rq-btn.confirm { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.rq-btn:disabled { opacity: .45; cursor: default; }
-.rq-say { color: var(--muted); margin: 6px 0 0; }
-.tl-axis { display: flex; justify-content: space-between; margin-top: 4px; }
-.tl-axis.tl-indent { margin-left: 46px; }
-.tl-shared { margin-top: 10px; }
-.tl-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
-.tl-letter { flex: none; width: 36px; text-align: center; font-weight: 800; color: var(--accent); font-size: 0.85rem; }
-.tl-tag { display: inline-block; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 6px; }
-.tl-track { position: relative; height: 18px; background: #161412; border: 1px solid var(--border); border-radius: 6px; margin-top: 4px; }
-.tl-row .tl-track { flex: 1; margin-top: 0; }
-.tl-bar { position: absolute; top: 2px; bottom: 2px; background: var(--accent); border-radius: 4px; min-width: 5px; }
-.tl-bar.current { background: #8d857a; }
-.rq-cand { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
-.rq-badge { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 0.8rem; display: inline-flex; align-items: center; justify-content: center; }
-.rq-range { font-weight: 700; }
-.rq-cvotes { color: var(--muted); font-size: 0.85rem; }
+.rq-note { color: var(--muted); font-size: 0.85rem; }
+.rq-say { color: var(--muted); margin: 4px 0 0; font-size: 0.85rem; }
+.tl-panel { background: #161412; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px 6px; margin-top: 12px; }
+.tl-row { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+.tl-row:first-child { margin-top: 0; }
+.tl-gutter { flex: none; width: 24px; text-align: right; font-weight: 700; color: var(--accent); font-size: 0.72rem; }
+.tl-gutter.live { color: var(--muted); font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.tl-lane { position: relative; flex: 1; height: 9px; }
+.tl-bar { position: absolute; top: 0; bottom: 0; border-radius: 3px; min-width: 5px; }
+.tl-bar.live { background: var(--muted); }
+.tl-bar.lead { background: var(--accent); }
+.tl-bar.dim { background: var(--accent); opacity: 0.45; }
+.tl-ticks { position: relative; height: 14px; margin: 5px 0 0 32px; color: var(--muted); font-family: var(--mono); font-size: 0.68rem; }
+.tl-ticks span { position: absolute; top: 0; white-space: nowrap; }
+.rq-cand { display: flex; align-items: center; gap: 9px; margin-top: 8px; padding: 8px 10px; flex-wrap: wrap; }
+.rq-cand.lead { background: rgba(227, 169, 60, 0.07); border-radius: 9px; }
+.rq-letter { flex: none; font-weight: 700; color: var(--accent); font-size: 0.85rem; }
+.rq-range { font-family: var(--mono); font-size: 0.88rem; }
+.rq-cvotes { color: var(--muted); font-size: 0.8rem; }
 .rq-cbtns { margin-left: auto; display: flex; gap: 8px; }
-.rq-own { margin-top: 12px; font-size: 0.85rem; }
-.rq-own a { color: var(--muted); }
+.rq-btn { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 7px; padding: 5px 11px; font-weight: 650; font-size: 0.8rem; cursor: pointer; }
+.rq-btn.confirm { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.rq-btn.outline { background: transparent; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.rq-btn:disabled { opacity: .45; cursor: default; }
+.rq-own { margin-top: 10px; font-size: 0.78rem; color: var(--muted); }
+.rq-own a { color: var(--accent); }
 .legacy-page .container { padding-top: 12px; }
 
 @media (max-width: 900px) {
