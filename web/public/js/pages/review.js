@@ -20,6 +20,7 @@
             return 'Movie';
         }
         function keyOf(videoId, label, c) { return videoId + '|' + label + '|' + c.start + '|' + c.end; }
+        function letterOf(i) { return String.fromCharCode(65 + i); }
 
         function render(groups) {
             if (!groups.length) {
@@ -33,25 +34,41 @@
                 var title = g.title || g.videoId.split(':')[0];
                 var html = '<div class="rq-title">' + esc(title) + ' &middot; ' + esc(epLabel(g.videoId)) + ' &middot; ' + esc(g.label) + '</div>';
 
-                // Reference lane: what is serving now
-                html += '<div class="tl-lane"><div class="tl-head"><span class="tl-name">Now serving</span><span class="tl-times">' +
-                    (g.current ? fmt(g.current.start) + ' to ' + fmt(g.current.end) : 'Nothing yet') + '</span></div>' +
-                    '<div class="tl-track' + (g.current ? '' : ' empty') + '">' +
-                    (g.current ? '<div class="tl-bar current" style="left:' + (g.current.start / g.scaleEnd * 100).toFixed(1) + '%;width:' + Math.max(1.2, ((g.current.end - g.current.start) / g.scaleEnd * 100)).toFixed(1) + '%"></div>' : '') +
-                    '</div></div>';
+                // Plain-language summary of the slot
+                var say = g.current
+                    ? 'Now serving is ' + fmt(g.current.start) + ' to ' + fmt(g.current.end) + '.'
+                    : 'Nothing is serving for this slot yet.';
+                if (g.candidates.length > 1) say += ' ' + g.candidates.length + ' timestamps disagree.';
+                say += ' Vote on whether each submission matches the episode.';
+                html += '<p class="rq-say">' + esc(say) + '</p>';
 
+                // One shared timeline: the live bar plus one lettered row per candidate
+                html += '<div class="tl-shared">';
+                if (g.current) {
+                    html += '<div class="tl-row"><span class="tl-letter"><span class="tl-tag">live</span></span>' +
+                        '<div class="tl-track"><div class="tl-bar current" style="left:' + (g.current.start / g.scaleEnd * 100).toFixed(1) + '%;width:' + Math.max(1.2, ((g.current.end - g.current.start) / g.scaleEnd * 100)).toFixed(1) + '%"></div></div></div>';
+                }
                 g.candidates.forEach(function (c, i) {
                     var left = Math.min(100, (c.start / g.scaleEnd) * 100);
                     var width = Math.max(1.2, ((c.end - c.start) / g.scaleEnd) * 100);
-                    html += '<div class="tl-lane"><div class="tl-head"><span class="tl-name sub">Submission</span>' +
-                        '<span class="tl-times">' + fmt(c.start) + ' to ' + fmt(c.end) + ' &middot; ' + (c.votes || 0) + ((c.votes || 0) === 1 ? ' vote' : ' votes') + '</span></div>' +
-                        '<div class="tl-track"><div class="tl-bar" style="left:' + left.toFixed(1) + '%;width:' + width.toFixed(1) + '%"></div></div>' +
-                        '<div class="tl-btns">' +
-                        '<button class="rq-btn confirm" data-i="' + i + '" data-vote="1">This one</button>' +
-                        '<button class="rq-btn" data-i="' + i + '" data-vote="-1">Wrong timing</button>' +
-                        '</div></div>';
+                    html += '<div class="tl-row"><span class="tl-letter">' + letterOf(i) + '</span>' +
+                        '<div class="tl-track"><div class="tl-bar" style="left:' + left.toFixed(1) + '%;width:' + width.toFixed(1) + '%"></div></div></div>';
                 });
-                html += '<div class="tl-axis"><span>00:00</span><span>' + fmt(g.scaleEnd) + '</span></div>';
+                html += '</div>';
+                html += '<div class="tl-axis tl-indent"><span>00:00</span><span>' + fmt(g.scaleEnd) + '</span></div>';
+
+                // One row per candidate, buttons on the same row as its letter and range
+                g.candidates.forEach(function (c, i) {
+                    html += '<div class="rq-cand">' +
+                        '<span class="rq-badge">' + letterOf(i) + '</span>' +
+                        '<span class="rq-range">' + fmt(c.start) + ' to ' + fmt(c.end) + '</span>' +
+                        '<span class="rq-cvotes">&middot; ' + (c.votes || 0) + ((c.votes || 0) === 1 ? ' vote' : ' votes') + '</span>' +
+                        '<span class="rq-cbtns">' +
+                        '<button class="rq-btn" data-i="' + i + '" data-vote="-1">Looks off</button>' +
+                        '<button class="rq-btn confirm" data-i="' + i + '" data-vote="1">Looks right</button>' +
+                        '</span></div>';
+                });
+                html += '<div class="rq-own"><a href="/contribute.html">Neither is right? Submit your own</a></div>';
                 card.innerHTML = html;
                 card.querySelectorAll('button[data-vote]').forEach(function (btn) {
                     btn.addEventListener('click', function () {
@@ -65,8 +82,8 @@
                         }).then(function (r) { return r.ok ? r.json() : null; }).then(function (res) {
                             card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
                             if (res && typeof res.votes === 'number') {
-                                var lane = btn.closest('.tl-lane');
-                                if (lane) lane.querySelector('.tl-times').innerHTML = fmt(c.start) + ' to ' + fmt(c.end) + ' &middot; ' + res.votes + (res.votes === 1 ? ' vote' : ' votes');
+                                var row = btn.closest('.rq-cand');
+                                if (row) row.querySelector('.rq-cvotes').innerHTML = '&middot; ' + res.votes + (res.votes === 1 ? ' vote' : ' votes');
                                 voted[keyOf(g.videoId, g.label, c)] = value;
                                 try { localStorage.setItem('ih-review-votes', JSON.stringify(voted)); } catch (e) {}
                             }
