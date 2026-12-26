@@ -306,7 +306,16 @@ app.use((req, res, next) => {
 const distDir = path.join(__dirname, 'dist');
 const docsDir = path.join(__dirname, 'docs');
 if (fs.existsSync(distDir)) {
-    app.use(express.static(distDir));
+    app.use(express.static(distDir, {
+        setHeaders: (res, filePath) => {
+            // Page scripts and styles change with deploys; keep their
+            // browser cache short so UI fixes reach people in about a
+            // minute instead of sitting behind a multi-hour cache.
+            if (/\.(js|css)$/.test(filePath)) {
+                res.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
+            }
+        }
+    }));
 }
 // Remaining public files that are not part of the Astro build:
 // Kodi repository indexes, plugin zips, player downloads, repo JSON.

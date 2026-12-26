@@ -418,6 +418,7 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 .rq-btn:disabled { opacity: .45; cursor: default; }
 .tl-lane { margin-top: 12px; }
 .tl-head { display: flex; justify-content: space-between; }
+.tl-axis { display: flex; justify-content: space-between; margin-top: 4px; }
 .tl-head .tl-name { font-weight: 700; color: var(--text); }
 .tl-head .tl-name.sub { color: var(--accent); }
 .tl-track { position: relative; height: 18px; background: #161412; border: 1px solid var(--border); border-radius: 6px; margin-top: 4px; }
