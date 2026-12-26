@@ -425,4 +425,107 @@ router.get('/stats', apiKeyAuth, apiLimiter, requirePermission('read:stats'), as
     }
 });
 
+// ---------------------------------------------------------------------------
+// Contribute/review v1 (Loop 12 F05/F13): a per-show episode worklist so
+// contributors can see what is missing, a public queue of community
+// segments awaiting confirmation, and a ballot endpoint for that queue.
+// ---------------------------------------------------------------------------
+const catalogService = require('../services/catalog');
+
+const voteLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    message: { error: "Too many requests, please try again later." }
+});
+
+router.get('/shows/:imdbId/episodes', publicReadAuth, readRateLimiter, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const imdbId = String(req.params.imdbId || '').toLowerCase();
+        if (!/^tt\d+$/.test(imdbId)) {
+            return res.status(400).json({ error: 'Invalid IMDb ID' });
+        }
+        const show = await catalogService.getShowByImdbId(imdbId);
+        if (!show) {
+            return res.status(404).json({ error: 'Show not in the catalog yet' });
+        }
+        const episodes = Object.values(show.episodes || {})
+            .map(e => ({
+                season: e.season,
+                episode: e.episode,
+                segmentCount: e.count || 0,
+                labels: [...new Set((e.segments || []).map(s => s.label).filter(Boolean))],
+                missing: SEGMENT_LABELS.filter(l => !(e.segments || []).some(s => s.label === l))
+            }))
+            .sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+        res.json({
+            imdbId,
+            title: show.title || null,
+            year: show.year || null,
+            totalSegments: show.totalSegments || 0,
+            episodes
+        });
+    } catch (error) {
+        log.error({ err: error }, "Error fetching show worklist in v1 API");
+        res.status(500).json({ error: "Failed to retrieve episode worklist" });
+    }
+});
+
+router.get('/review/queue', publicReadAuth, readRateLimiter, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 50));
+        const queue = await skipService.getReviewQueue(limit);
+        const enriched = await Promise.all(queue.map(async item => {
+            const imdbId = (item.videoId || '').split(':')[0];
+            let title = null;
+            try {
+                const show = await catalogService.getShowByImdbId(imdbId);
+                title = show ? (show.title || null) : null;
+            } catch { /* title is decoration; never fail the queue on it */ }
+            return { ...item, title };
+        }));
+        res.json({ queue: enriched });
+    } catch (error) {
+        log.error({ err: error }, "Error fetching review queue in v1 API");
+        res.status(500).json({ error: "Failed to retrieve review queue" });
+    }
+});
+
+router.post('/segments/:videoId/vote', voteLimiter, async (req, res) => {
+    try {
+        const videoId = req.params.videoId;
+        if (!isValidVideoId(videoId)) {
+            return res.status(400).json({ error: 'Invalid video ID' });
+        }
+        const { start, end, label, vote } = req.body || {};
+        if (!SEGMENT_LABELS.includes(label)) {
+            return res.status(400).json({ error: 'Invalid segment label' });
+        }
+        if (!isValidSegmentTimes(start, end)) {
+            return res.status(400).json({ error: 'Invalid segment times' });
+        }
+        if (vote !== 1 && vote !== -1) {
+            return res.status(400).json({ error: 'Vote must be 1 or -1' });
+        }
+        // One ballot per visitor per segment: the voter key is a hash of
+        // the caller IP and agent, never stored raw.
+        const voterKey = crypto.createHash('sha256')
+            .update(`${req.ip || ''}|${req.headers['user-agent'] || ''}`)
+            .digest('hex').slice(0, 32);
+        const result = await skipService.voteSegment(videoId, { start: Number(start), end: Number(end), label }, voterKey, vote);
+        if (!result) {
+            return res.status(404).json({ error: 'Segment not found' });
+        }
+        eventsService.recordFromRequest({
+            type: 'vote',
+            vote: vote === 1 ? 'confirm' : 'reject',
+            videoId,
+            endpoint: '/api/v1/segments/:videoId/vote'
+        }, req, '/api/v1/segments/:videoId/vote');
+        res.json({ success: true, votes: result.votes, verified: result.verified });
+    } catch (error) {
+        log.error({ err: error }, "Error recording review vote in v1 API");
+        res.status(500).json({ error: "Failed to record vote" });
+    }
+});
+
 module.exports = router;

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="color-scheme" content="light only">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IntroHater - Review Submissions</title>
+    <meta name="description" content="Help verify community skip segments on IntroHater. Confirm the timings that look right and flag the ones that do not.">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="css/style.css?v=33">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <meta name="theme-color" content="#EEF6F9">
+    <script src="js/main.js" defer></script>
+    <style>
+        .rq-list { max-width: 760px; margin: 0 auto; text-align: left; }
+        .rq-card { background: #fff; border: 1px solid #d6e5ec; border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; }
+        .rq-title { font-weight: 800; color: #2f4a67; }
+        .rq-meta { font-family: "JetBrains Mono", monospace; font-size: 13px; color: #5b748c; margin-top: 4px; }
+        .rq-actions { margin-top: 10px; display: flex; gap: 10px; align-items: center; }
+        .rq-btn { border: 2px solid #2f4a67; background: #fff; color: #2f4a67; border-radius: 999px; padding: 6px 16px; font-weight: 700; cursor: pointer; }
+        .rq-btn.confirm { background: #ff7a5c; border-color: #ff7a5c; color: #fff; }
+        .rq-btn:disabled { opacity: .45; cursor: default; }
+        .rq-votes { font-family: "JetBrains Mono", monospace; font-size: 13px; color: #5b748c; }
+        .rq-note { font-size: 13px; color: #5b748c; margin-top: 6px; }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="container">
+            <a href="/" class="logo">
+                <img src="icon.svg" alt="IntroHater logo">
+                IntroHater
+            </a>
+
+            <nav id="mainNav">
+                <ul class="nav-links">
+                    <li><a href="/">Home</a></li>
+                    <li><a href="catalog.html">Catalog</a></li>
+                    <li><a href="leaderboard.html">Leaderboard</a></li>
+                    <li><a href="contribute.html">Contribute</a></li>
+                    <li><a href="profile.html">Profile</a></li>
+                    <li><a href="/api-docs">API Docs</a></li>
+                    <li><a href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                </ul>
+            </nav>
+            <div class="header-actions">
+                <button class="menu-btn" id="menuOpen" type="button" aria-haspopup="true" aria-expanded="false">Menu</button>
+                <a href="configure.html" class="btn btn-primary btn-header-install">Install</a>
+            </div>
+        </div>
+    </header>
+    <nav class="menu-panel" id="menuPanel" aria-label="Site menu">
+        <a class="menu-item" href="/"><span>Home</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="configure.html"><span>Install</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="catalog.html"><span>Catalog</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="leaderboard.html"><span>Leaderboard</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="contribute.html"><span>Contribute</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="profile.html"><span>Profile</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="api-keys.html"><span>API keys</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="api.html"><span>API</span><span class="menu-arrow">&#8594;</span></a>
+        <a class="menu-item" href="faq.html"><span>FAQ</span><span class="menu-arrow">&#8594;</span></a>
+    </nav>
+
+    <main>
+        <section class="section">
+            <div class="container text-center">
+                <div class="page-hero reveal-on-scroll">
+                    <p class="eyebrow">Community review</p>
+                    <h1 class="page-hero-title">Check the newest submissions</h1>
+                    <p class="page-hero-subtitle">
+                        These segments were submitted by the community and are not verified yet.
+                        If the timings match the episode you know, confirm them. If they look off, flag them.
+                        Confirmed segments carry more weight in the consensus that decides what gets served.
+                    </p>
+                </div>
+                <div id="rqList" class="rq-list">
+                    <p class="rq-note">Loading the queue...</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <a href="/" class="logo">IntroHater</a>
+                    <p class="footer-tagline">
+                        Making streaming better, one skip at a time.
+                    </p>
+                </div>
+                <div class="footer-col">
+                    <h4>Product</h4>
+                    <ul>
+                        <li><a href="catalog.html">Catalog</a></li>
+                        <li><a href="leaderboard.html">Leaderboard</a></li>
+                        <li><a href="contribute.html">Contribute</a></li>
+                        <li><a href="https://introhater.com/jellyfin-repo.json" target="_blank" rel="noopener noreferrer">Jellyfin Repository</a></li>
+                        <li><a href="https://introhater.com/kodi/">Kodi Repository</a></li>
+                    </ul>
+                </div>
+                <div class="footer-col">
+                    <h4>Developers</h4>
+                    <ul>
+                        <li><a href="api.html">API</a></li>
+                        <li><a href="/api-docs">API Documentation</a></li>
+                        <li><a href="api-keys.html">API Console</a></li>
+                        <li><a href="https://github.com/introhaterapp/IntroHater">GitHub</a></li>
+                        <li><a href="https://github.com/introhaterapp/IntroHater/issues">Report Issue</a></li>
+                    </ul>
+                </div>
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul>
+                        <li><a href="privacy.html">Privacy Policy</a></li>
+                        <li><a href="terms.html">Terms of Service</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2026 IntroHater. Open source and community powered.</p>
+            </div>
+        </div>
+    </footer>
+    <script>
+    (function () {
+        var list = document.getElementById('rqList');
+        var voted = {};
+        try { voted = JSON.parse(localStorage.getItem('ih-review-votes') || '{}'); } catch (e) { voted = {}; }
+
+        function fmt(sec) {
+            sec = Math.max(0, Math.round(sec || 0));
+            var m = Math.floor(sec / 60), s = sec % 60;
+            return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+        }
+        function esc(t) {
+            return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+        function epLabel(videoId) {
+            var parts = String(videoId || '').split(':');
+            if (parts.length === 3) return 'S' + parts[1] + ' E' + parts[2];
+            return 'Movie';
+        }
+        function keyOf(item) { return item.videoId + '|' + item.label + '|' + item.start + '|' + item.end; }
+
+        function render(queue) {
+            if (!queue.length) {
+                list.innerHTML = '<p class="rq-note">Nothing is waiting for review right now. New community submissions land here first.</p>';
+                return;
+            }
+            list.innerHTML = '';
+            queue.forEach(function (item) {
+                var card = document.createElement('div');
+                card.className = 'rq-card';
+                var title = item.title || item.videoId.split(':')[0];
+                var mine = voted[keyOf(item)];
+                card.innerHTML =
+                    '<div class="rq-title">' + esc(title) + ' &middot; ' + esc(epLabel(item.videoId)) + ' &middot; ' + esc(item.label) + '</div>' +
+                    '<div class="rq-meta">' + fmt(item.start) + ' to ' + fmt(item.end) + ' &middot; ' + Math.max(0, Math.round((item.end || 0) - (item.start || 0))) + 's</div>' +
+                    '<div class="rq-actions">' +
+                        '<button class="rq-btn confirm" data-vote="1">Looks right</button>' +
+                        '<button class="rq-btn" data-vote="-1">Looks off</button>' +
+                        '<span class="rq-votes">' + (item.votes || 0) + ' votes</span>' +
+                    '</div>' +
+                    (mine ? '<p class="rq-note">You voted on this one. You can change your vote.</p>' : '');
+                card.querySelectorAll('button[data-vote]').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        var value = parseInt(btn.getAttribute('data-vote'), 10);
+                        card.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+                        fetch('/api/v1/segments/' + encodeURIComponent(item.videoId) + '/vote', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ start: item.start, end: item.end, label: item.label, vote: value })
+                        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (res) {
+                            card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+                            if (res && typeof res.votes === 'number') {
+                                card.querySelector('.rq-votes').textContent = res.votes + ' votes';
+                                voted[keyOf(item)] = value;
+                                try { localStorage.setItem('ih-review-votes', JSON.stringify(voted)); } catch (e) {}
+                            }
+                        }).catch(function () {
+                            card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+                        });
+                    });
+                });
+                list.appendChild(card);
+            });
+        }
+
+        fetch('/api/v1/review/queue?limit=50')
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) { render((data && data.queue) || []); })
+            .catch(function () { list.innerHTML = '<p class="rq-note">The queue could not be loaded. Try again in a moment.</p>'; });
+    })();
+    </script>
+</body>
+
+</html>

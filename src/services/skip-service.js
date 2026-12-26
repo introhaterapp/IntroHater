@@ -1293,7 +1293,51 @@ async function reportSegment(fullId, index, reporterId) {
     return true;
 }
 
+// Public review queue (Loop 12 F05): community segments awaiting
+// confirmation. Thin wrapper over the repository aggregation.
+async function getReviewQueue(limit = 50) {
+    await ensureInit();
+    try {
+        return await skipRepository.getReviewQueue(limit);
+    } catch (e) {
+        log.error({ err: e.message }, 'getReviewQueue error');
+        return [];
+    }
+}
 
+// One voter's ballot on one segment. Votes are stored per voter
+// (seg.voters) so a voter can change their mind but never stack;
+// seg.votes is the recomputed total: any pre-ballot legacy count
+// (votesBase) plus the sum of current ballots. Pure function, unit
+// tested; voteSegment below handles persistence.
+function applyVote(seg, voterKey, value) {
+    if (!Array.isArray(seg.voters)) {
+        seg.votesBase = seg.votes || 0;
+        seg.voters = [];
+    }
+    const existing = seg.voters.findIndex(v => v.by === voterKey);
+    if (existing >= 0) seg.voters[existing].value = value;
+    else seg.voters.push({ by: voterKey, value, at: new Date().toISOString() });
+    seg.votes = (seg.votesBase || 0) + seg.voters.reduce((sum, v) => sum + (v.value || 0), 0);
+    return seg.votes;
+}
+
+async function voteSegment(fullId, match, voterKey, value) {
+    await ensureInit();
+    const doc = await skipRepository.findByFullId(fullId);
+    if (!doc || !Array.isArray(doc.segments)) return null;
+    const idx = doc.segments.findIndex(s =>
+        s.label === match.label
+        && Math.abs((s.start || 0) - match.start) <= 1
+        && Math.abs((s.end || 0) - match.end) <= 1
+        && !s.deletedAt);
+    if (idx < 0) return null;
+    const seg = doc.segments[idx];
+    const votes = applyVote(seg, voterKey, value);
+    await skipRepository.updateSegments(fullId, doc.segments);
+    invalidateReadCache(fullId);
+    return { votes, verified: !!seg.verified };
+}
 
 async function cleanupDuplicates() {
     await ensureInit();
@@ -1346,6 +1390,9 @@ module.exports = {
     fetchTheIntroDBDetailed: fetchMediaLookupDetailed,
     getAllSegments,
     getRecentSegments,
+    getReviewQueue,
+    voteSegment,
+    applyVote,
     getSegmentCount,
     getContributorBreakdown,
     addSkipSegment,

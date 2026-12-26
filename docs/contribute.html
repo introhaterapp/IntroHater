@@ -96,6 +96,24 @@
                         </div>
                     </div>
                 </div>
+                <div id="worklist-section">
+                    <div class="glass-panel dashboard-panel">
+                        <h2 class="section-title">See What Is Missing</h2>
+                        <p class="form-hint mb-16">
+                            Paste a show's IMDb ID to see which episodes already have skips and which
+                            segment types are still missing. Pick an episode to submit the missing piece.
+                        </p>
+                        <div class="search-row">
+                            <input type="text" id="worklistInput" class="form-input"
+                                placeholder="e.g. tt0903747">
+                            <button id="worklistBtn" class="btn btn-primary">Check</button>
+                        </div>
+                        <div id="worklist-results" class="flex-stack-lg"></div>
+                        <p class="form-hint mt-10">
+                            Rather check other people's work? <a href="review.html">Review new submissions</a>.
+                        </p>
+                    </div>
+                </div>
             </div>
         </section>
     </main>
@@ -470,6 +488,69 @@
                     closeSubmit();
                 }
             }
+
+            // --- Episode worklist (Loop 12): what is missing per episode ---
+            const worklistBtn = document.getElementById('worklistBtn');
+            const worklistInput = document.getElementById('worklistInput');
+            const worklistResults = document.getElementById('worklist-results');
+            async function runWorklist() {
+                const id = (worklistInput.value || '').trim().toLowerCase();
+                if (!/^tt\d+$/.test(id)) {
+                    worklistResults.innerHTML = '<p class="text-center text-muted">That does not look like an IMDb ID (they look like tt0903747).</p>';
+                    return;
+                }
+                worklistResults.innerHTML = '<p class="text-center text-muted">Checking...</p>';
+                try {
+                    const res = await fetch('/api/v1/shows/' + encodeURIComponent(id) + '/episodes');
+                    if (res.status === 404) {
+                        worklistResults.innerHTML = '<p class="text-center text-muted">That show is not in the catalog yet. Search for it above to add its first skip.</p>';
+                        return;
+                    }
+                    if (!res.ok) throw new Error('worklist failed');
+                    const data = await res.json();
+                    worklistResults.innerHTML = '';
+                    const head = document.createElement('p');
+                    head.className = 'text-center';
+                    head.innerHTML = '<strong></strong>';
+                    head.querySelector('strong').textContent = (data.title || id) + (data.year ? ' (' + data.year + ')' : '');
+                    worklistResults.appendChild(head);
+                    if (!data.episodes.length) {
+                        const none = document.createElement('p');
+                        none.className = 'text-center text-muted';
+                        none.textContent = 'No episodes are tracked for this show yet.';
+                        worklistResults.appendChild(none);
+                        return;
+                    }
+                    data.episodes.forEach((ep) => {
+                        const row = document.createElement('div');
+                        row.className = 'search-result';
+                        const has = ep.labels.length ? ep.labels.join(', ') : 'nothing yet';
+                        const missing = ep.missing.length ? ep.missing.join(', ') : 'nothing, this episode is covered';
+                        row.innerHTML = '<div class="search-result-info"><div class="search-result-title"></div>' +
+                            '<div class="search-result-meta"></div></div>';
+                        row.querySelector('.search-result-title').textContent = 'S' + ep.season + ' E' + ep.episode;
+                        row.querySelector('.search-result-meta').textContent = 'Has: ' + has + ' · Missing: ' + missing;
+                        if (ep.missing.length) {
+                            const btn = document.createElement('button');
+                            btn.className = 'btn btn-primary';
+                            btn.textContent = 'Submit a skip';
+                            btn.addEventListener('click', () => openSubmit({
+                                imdbID: id + ':' + ep.season + ':' + ep.episode,
+                                Title: data.title || id,
+                                Year: data.year || '',
+                                Type: 'series',
+                                Poster: 'N/A'
+                            }));
+                            row.appendChild(btn);
+                        }
+                        worklistResults.appendChild(row);
+                    });
+                } catch (e) {
+                    worklistResults.innerHTML = '<p class="text-center text-muted">The worklist could not be loaded. Try again in a moment.</p>';
+                }
+            }
+            worklistBtn?.addEventListener('click', runWorklist);
+            worklistInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') runWorklist(); });
         });
     </script>
     <footer class="footer-spaced">
