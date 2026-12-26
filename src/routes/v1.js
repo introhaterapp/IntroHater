@@ -103,7 +103,7 @@ const readRateLimiter = (req, res, next) => {
  *       403:
  *         description: API key lacks the read:segments permission
  */
-router.get('/segments/:videoId', publicReadAuth, readRateLimiter, requirePermission('read:segments'), async (req, res) => {
+router.get('/segments/:videoId', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), async (req, res) => {
     try {
         const { videoId } = req.params;
         if (!isValidReadId(videoId)) {
@@ -205,7 +205,7 @@ router.get('/segments/:videoId', publicReadAuth, readRateLimiter, requirePermiss
  *       404:
  *         description: No segments found for the video (SponsorBlock semantics)
  */
-router.get('/skipSegments', publicReadAuth, readRateLimiter, requirePermission('read:segments'), async (req, res) => {
+router.get('/skipSegments', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), async (req, res) => {
     try {
         const videoID = req.query.videoID;
         if (!videoID) {
@@ -438,7 +438,23 @@ const voteLimiter = createRateLimiter({
     message: { error: "Too many requests, please try again later." }
 });
 
-router.get('/shows/:imdbId/episodes', publicReadAuth, readRateLimiter, requirePermission('read:segments'), async (req, res) => {
+// Anti-mirror meter: keyless reads get a generous daily budget per IP.
+// A home media server scanning a large library fits comfortably; a full
+// database walk (hundreds of thousands of episode lookups) would need
+// ~100+ IPs or ~100 days from one address. Keyed reads skip this cap
+// (they have their own, much higher rate limit), which makes a free key
+// the pressure valve for heavy legitimate users.
+const dailyAnonReadLimiter = createRateLimiter({
+    windowMs: 24 * 60 * 60 * 1000,
+    max: 6000,
+    message: { error: "Daily anonymous read limit reached for this network. Reads resume tomorrow, or use a free API key for higher limits." }
+});
+function dailyAnonReadCap(req, res, next) {
+    if (req.apiKey && req.apiKey._id) return next();
+    return dailyAnonReadLimiter(req, res, next);
+}
+
+router.get('/shows/:imdbId/episodes', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), async (req, res) => {
     try {
         const imdbId = String(req.params.imdbId || '').toLowerCase();
         if (!/^tt\d+$/.test(imdbId)) {
@@ -448,14 +464,47 @@ router.get('/shows/:imdbId/episodes', publicReadAuth, readRateLimiter, requirePe
         if (!show) {
             return res.status(404).json({ error: 'Show not in the catalog yet' });
         }
+        // Merge the catalog's baked view with the live segment store so
+        // each label carries a status: live (a verified segment exists),
+        // inReview (only community submissions, awaiting moderation),
+        // unverified (segments exist from other sources), or missing.
+        const segs = await skipService.getSegmentsForShow(imdbId);
+        const byEpisode = new Map();
+        for (const s of segs) {
+            if (!byEpisode.has(s.videoId)) byEpisode.set(s.videoId, new Map());
+            const m = byEpisode.get(s.videoId);
+            const cur = m.get(s.label) || { verified: false, community: false, any: false };
+            cur.any = true;
+            if (s.verified) cur.verified = true;
+            if (s.source === 'user' || s.source === 'device' || s.source === 'community' || s.source == null) cur.community = true;
+            m.set(s.label, cur);
+        }
         const episodes = Object.values(show.episodes || {})
-            .map(e => ({
-                season: e.season,
-                episode: e.episode,
-                segmentCount: e.count || 0,
-                labels: [...new Set((e.segments || []).map(s => s.label).filter(Boolean))],
-                missing: SEGMENT_LABELS.filter(l => !(e.segments || []).some(s => s.label === l))
-            }))
+            .map(e => {
+                const baked = new Set((e.segments || []).map(s => s.label).filter(Boolean));
+                const liveMap = byEpisode.get(`${imdbId}:${e.season}:${e.episode}`) || new Map();
+                const live = [];
+                const inReview = [];
+                const unverified = [];
+                const missing = [];
+                for (const label of SEGMENT_LABELS) {
+                    const st = liveMap.get(label);
+                    if (st && st.verified) live.push(label);
+                    else if (st && st.community) inReview.push(label);
+                    else if ((st && st.any) || baked.has(label)) unverified.push(label);
+                    else missing.push(label);
+                }
+                return {
+                    season: e.season,
+                    episode: e.episode,
+                    segmentCount: e.count || 0,
+                    labels: [...live, ...inReview, ...unverified],
+                    live,
+                    inReview,
+                    unverified,
+                    missing
+                };
+            })
             .sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
         res.json({
             imdbId,
@@ -487,6 +536,32 @@ router.get('/review/queue', publicReadAuth, readRateLimiter, requirePermission('
     } catch (error) {
         log.error({ err: error }, "Error fetching review queue in v1 API");
         res.status(500).json({ error: "Failed to retrieve review queue" });
+    }
+});
+
+// Grouped review: candidates for the same episode + label side by side,
+// so a reviewer compares timings on one timeline and picks the right
+// one (the introdb-style review). scaleEnd is the timeline width in
+// seconds (the longest candidate end, padded).
+router.get('/review/groups', publicReadAuth, readRateLimiter, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const limit = Math.min(60, Math.max(1, parseInt(req.query.limit) || 30));
+        const groups = await skipService.getReviewGroups(limit);
+        const enriched = await Promise.all(groups.map(async g => {
+            const imdbId = (g.videoId || '').split(':')[0];
+            let title = null;
+            try {
+                const show = await catalogService.getShowByImdbId(imdbId);
+                title = show ? (show.title || null) : null;
+            } catch { /* decoration only */ }
+            const candidates = [...(g.candidates || [])].sort((a, b) => (b.votes || 0) - (a.votes || 0));
+            const maxEnd = candidates.reduce((m, c) => Math.max(m, c.end || 0), 0);
+            return { ...g, title, candidates, scaleEnd: Math.max(60, Math.ceil(maxEnd * 1.1)) };
+        }));
+        res.json({ groups: enriched });
+    } catch (error) {
+        log.error({ err: error }, "Error fetching review groups in v1 API");
+        res.status(500).json({ error: "Failed to retrieve review groups" });
     }
 });
 

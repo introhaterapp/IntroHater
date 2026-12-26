@@ -145,8 +145,7 @@ class SkipRepository extends BaseRepository {
     // are not verified yet and not hidden by any moderation state.
     // Imported/mirrored rows are excluded: the queue is for community
     // submissions awaiting community confirmation.
-    async getReviewQueue(limit = 50) {
-        return await this.aggregate([
+    async getReviewQueue(limit = 50) {        return await this.aggregate([
             { $unwind: "$segments" },
             {
                 $match: {
@@ -174,6 +173,85 @@ class SkipRepository extends BaseRepository {
                     votes: { $ifNull: ["$segments.votes", 0] },
                     reportCount: { $ifNull: ["$segments.reportCount", 0] },
                     createdAt: "$segments.createdAt"
+                }
+            }
+        ]);
+    }
+
+    // All visible segments for one show (every episode doc), flattened.
+    // Used by the contribute worklist to mark each label Live / In review.
+    async getSegmentsForShow(imdbId) {
+        const docs = await this.aggregate([
+            { $match: { fullId: { $regex: `^${imdbId}(:|$)` } } },
+            { $unwind: "$segments" },
+            {
+                $match: {
+                    "segments.deletedAt": { $exists: false },
+                    "segments.held": { $ne: true },
+                    "segments.heldSeries": { $ne: true },
+                    "segments.quarantined": { $ne: true }
+                }
+            },
+            {
+                $project: {
+                    _id: 0,
+                    videoId: "$fullId",
+                    label: { $ifNull: ["$segments.label", "Intro"] },
+                    verified: { $ifNull: ["$segments.verified", false] },
+                    source: { $ifNull: ["$segments.source", null] }
+                }
+            }
+        ]);
+        return docs;
+    }
+
+    // Review queue grouped by episode + label, candidates side by side
+    // (the introdb-style review: compare timings on one timeline, pick
+    // the right one). Only community submissions are reviewable here.
+    async getReviewGroups(limit = 30) {
+        return await this.aggregate([
+            { $unwind: "$segments" },
+            {
+                $match: {
+                    "segments.verified": { $ne: true },
+                    "segments.deletedAt": { $exists: false },
+                    "segments.held": { $ne: true },
+                    "segments.heldSeries": { $ne: true },
+                    "segments.quarantined": { $ne: true },
+                    $or: [
+                        { "segments.source": { $in: ["user", "device", "community"] } },
+                        { "segments.source": { $exists: false } },
+                        { "segments.source": null }
+                    ]
+                }
+            },
+            {
+                $group: {
+                    _id: {
+                        videoId: "$fullId",
+                        label: { $ifNull: ["$segments.label", "Intro"] }
+                    },
+                    candidates: {
+                        $push: {
+                            start: "$segments.start",
+                            end: "$segments.end",
+                            votes: { $ifNull: ["$segments.votes", 0] },
+                            reportCount: { $ifNull: ["$segments.reportCount", 0] },
+                            createdAt: "$segments.createdAt"
+                        }
+                    },
+                    latestAt: { $max: "$segments.createdAt" }
+                }
+            },
+            { $sort: { latestAt: -1 } },
+            { $limit: limit },
+            {
+                $project: {
+                    _id: 0,
+                    videoId: "$_id.videoId",
+                    label: "$_id.label",
+                    candidates: 1,
+                    latestAt: 1
                 }
             }
         ]);
