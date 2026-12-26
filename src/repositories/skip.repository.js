@@ -140,6 +140,44 @@ class SkipRepository extends BaseRepository {
             }
         ]);
     }
+
+    // Public review queue (Loop 12 F05): newest community segments that
+    // are not verified yet and not hidden by any moderation state.
+    // Imported/mirrored rows are excluded: the queue is for community
+    // submissions awaiting community confirmation.
+    async getReviewQueue(limit = 50) {
+        return await this.aggregate([
+            { $unwind: "$segments" },
+            {
+                $match: {
+                    "segments.verified": { $ne: true },
+                    "segments.deletedAt": { $exists: false },
+                    "segments.held": { $ne: true },
+                    "segments.heldSeries": { $ne: true },
+                    "segments.quarantined": { $ne: true },
+                    $or: [
+                        { "segments.source": { $in: ["user", "device", "community"] } },
+                        { "segments.source": { $exists: false } },
+                        { "segments.source": null }
+                    ]
+                }
+            },
+            { $sort: { "segments.createdAt": -1 } },
+            { $limit: limit },
+            {
+                $project: {
+                    _id: 0,
+                    videoId: "$fullId",
+                    label: { $ifNull: ["$segments.label", "Intro"] },
+                    start: "$segments.start",
+                    end: "$segments.end",
+                    votes: { $ifNull: ["$segments.votes", 0] },
+                    reportCount: { $ifNull: ["$segments.reportCount", 0] },
+                    createdAt: "$segments.createdAt"
+                }
+            }
+        ]);
+    }
 }
 
 module.exports = new SkipRepository();

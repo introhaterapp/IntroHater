@@ -30,14 +30,25 @@ describe('F8 — harvest guard IP buckets', () => {
         expect(guard.extractEpisodeId('/api/v1/stats')).toBeNull();
     });
 
-    it('blocks an IP after 250 distinct episode lookups, not before', () => {
-        for (let i = 1; i <= 249; i++) {
+    it('does not block a single-show episode binge (media-server retune, Dec 2026)', () => {
+        // The pre-retune rule blocked an IP after 250 distinct episode
+        // lookups of one show. That is exactly a Jellyfin/Emby server
+        // scanning its library, and it locked real users out, so the
+        // trip signature is now the show walk (see harvest-guard).
+        for (let i = 1; i <= 300; i++) {
             guard.observeIp('10.0.0.1', `/api/v1/segments/tt0903747:1:${i}`);
         }
         expect(guard.isBlockedIp('10.0.0.1')).toBe(false);
-        guard.observeIp('10.0.0.1', '/api/v1/segments/tt0903747:1:250');
-        expect(guard.isBlockedIp('10.0.0.1')).toBe(true);
         expect(guard.isBlockedIp('10.0.0.2')).toBe(false);
+    });
+
+    it('blocks an IP walking many shows at one episode each', () => {
+        for (let i = 0; i < 249; i++) {
+            guard.observeIp('10.0.0.9', `/api/v1/segments/tt${7000000 + i}:1:1`);
+        }
+        expect(guard.isBlockedIp('10.0.0.9')).toBe(false);
+        guard.observeIp('10.0.0.9', '/api/v1/segments/tt7000300:1:1');
+        expect(guard.isBlockedIp('10.0.0.9')).toBe(true);
     });
 
     it('does not trip on repeated lookups of the same episode', () => {
