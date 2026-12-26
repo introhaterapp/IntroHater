@@ -1,0 +1,147 @@
+<main>
+        <section class="section">
+            <div class="container max-w-600">
+                <div class="section-head-left">
+                    <p class="eyebrow">Developers</p>
+                    <h1 class="page-hero-title">The IntroHater API</h1>
+                    <p>
+                        One database of skip times for TV intros, recaps, and credits, open to any app.
+                        Look up an episode, get its segments as JSON, and skip. Reads are free and need
+                        no key. <span id="api-totals"></span>
+                    </p>
+                    <p style="margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap;">
+                        <a href="/api-docs" class="btn btn-primary">Full API reference</a>
+                        <a href="/api-keys.html" class="btn btn-secondary">Get an API key</a>
+                    </p>
+                </div>
+
+                <div style="display: flex; gap: 16px; flex-wrap: wrap; margin-top: 24px;">
+                    <div class="glass-panel p-40" style="flex: 1 1 240px;">
+                        <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Just here to watch?</h2>
+                        <p>Install IntroHater in Stremio, Stremio Enhanced, Jellyfin, Emby, Kodi, or mpv
+                            and intros, recaps, and credits skip themselves. No IntroHater account or key — the Stremio setup asks for your debrid provider's key, which belongs to that service, not to us. Each player has its own install path; the picker on the front page routes you to the right one.</p>
+                        <p style="margin-top: 14px;"><a href="/" class="btn btn-primary">Pick your player</a></p>
+                    </div>
+                    <div class="glass-panel p-40" style="flex: 1 1 240px;">
+                        <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Building something?</h2>
+                        <p>Free read access to every segment in the database, no key required.
+                            A free key raises your read limit; keys from the console are read-only. To add timings of your own, use the <a href="/contribute.html" class="text-link">contribute page</a> or the browser extension, which can contribute anonymously.</p>
+                        <p style="margin-top: 14px;"><a href="#quickstart" class="btn btn-secondary">Read the quickstart</a></p>
+                    </div>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">What you can do</h2>
+                    <ul class="api-endpoints">
+                        <li>
+                            <code>GET /api/v1/segments/{videoId}</code>
+                            <span>The skip segments for one episode, in IntroHater's native format: label, start and end in seconds, votes, and verified status. No key needed.</span>
+                        </li>
+                        <li>
+                            <code>GET /api/v1/skipSegments</code>
+                            <span>The same segments in the SponsorBlock wire format, for clients that already speak it. No key needed. The videoID parameter is required — an IMDb ID with season and episode, e.g. GET /api/v1/skipSegments?videoID=tt0903747:1:1. A lookup with no match returns 404 here; the native endpoint above returns an empty list instead.</span>
+                        </li>
+                        <li>
+                            <code>POST /api/v1/segments</code>
+                            <span>Submit a new or corrected timing. Needs a key with the write permission; the console does not issue those, so most submissions arrive through the contribute page instead.</span>
+                        </li>
+                        <li>
+                            <code>GET /api/stats</code>
+                            <span>Live totals for the whole service: segments, episodes, shows, registered users, and skips served. No key needed.</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="glass-panel p-40 mt-24" id="quickstart">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Quickstart</h2>
+                    <p>Ask for the segments of any episode by its IMDb episode ID
+                        (<code>tt0903747:1:1</code> is Breaking Bad, season 1, episode 1):</p>
+                    <div class="api-code">curl "https://introhater.com/api/v1/segments/tt0903747:1:1"</div>
+                    <p style="margin-top: 16px;">The answer is a JSON list of segments. Times are seconds into the episode:</p>
+                    <div class="api-code">[
+  {
+    "videoId": "tt0903747:1:1",
+    "start": 228,
+    "end": 246,
+    "label": "Intro",
+    "votes": 1,
+    "verified": true,
+    "seriesSkip": false
+  }
+]</div>
+                    <p style="margin-top: 16px;">An empty list means nobody has timed that episode yet.
+                        Episode IDs follow the pattern <code>imdbID:season:episode</code>. Every endpoint,
+                        parameter, and response field is in the <a href="/api-docs" class="text-link">full API reference</a>,
+                        and the <a href="https://github.com/introhaterapp/IntroHater/blob/main/docs/INTEGRATORS.md" target="_blank" rel="noopener noreferrer" class="text-link">integrator guide</a>
+                        covers which surface fits which kind of client.</p>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Try it live</h2>
+                    <p>Look up any episode and see the exact JSON the API returns. Episode IDs follow
+                        the pattern <code>imdbID:season:episode</code>.</p>
+                    <p style="margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap;">
+                        <input id="try-id" type="text" value="tt0903747:1:1" spellcheck="false"
+                            style="flex: 1 1 220px; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--border, #d7e3ea); font: inherit;"
+                            aria-label="Episode ID">
+                        <button id="try-btn" type="button" class="btn btn-primary">Look up</button>
+                    </p>
+                    <p id="try-summary" class="hint-line" style="margin-top: 12px;">Breaking Bad, season 1, episode 1 is filled in. Hit Look up.</p>
+                    <div class="api-code" id="try-out" style="white-space: pre-wrap; word-break: break-word; display: none;"></div>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Rate limits</h2>
+                    <p>Limits are per 15 minutes unless noted. They are sized for real viewers and
+                        real integrations; a player checking the episode it is about to play never comes close.</p>
+                    <div class="table-container">
+                        <table class="api-table">
+                            <thead>
+                                <tr><th>Surface</th><th>Limit</th><th>Counted by</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Segment reads, no key</td><td>300 / 15 min</td><td>IP address</td></tr>
+                                <tr><td>Segment reads with an API key</td><td>3,000 / 15 min</td><td>API key</td></tr>
+                                <tr><td>Stats and writes with an API key</td><td>100 / 15 min</td><td>API key</td></tr>
+                                <tr><td>Everything under /api/</td><td>5,000 / hour</td><td>IP address</td></tr>
+                                <tr><td>Playback (manifests and stream lists)</td><td>600 / 15 min</td><td>IP address</td></tr>
+                                <tr><td>Segment submissions</td><td>10 / 15 min</td><td>IP address</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p style="margin-top: 12px;">Keys whose lookups look like a catalog sweep instead of
+                        viewer traffic are suspended automatically. There is no bulk export endpoint;
+                        cache per-episode answers on your side instead.</p>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Service status</h2>
+                    <div id="api-status">
+                        <div class="status-row"><span class="status-dot"></span><span class="status-name">Checking...</span><span class="status-detail"></span></div>
+                    </div>
+                    <p class="hint-line" id="api-status-note" style="margin-top: 10px;">Live from the status endpoint, refreshed every minute.</p>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">The database, live</h2>
+                    <p id="ldb-updated">Checking the database...</p>
+                    <ul class="api-endpoints" id="ldb-recent" style="margin-top: 12px;"></ul>
+                    <p style="margin-top: 14px;">Found a timestamp that is off, or a show with no timings yet?
+                        <a href="/contribute.html" class="text-link">Report a bad timestamp</a> or
+                        <a href="/contribute.html" class="text-link">request a missing show</a> on the contribute page.</p>
+                </div>
+
+                <div class="glass-panel p-40 mt-24">
+                    <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Keys and licensing</h2>
+                    <p>Watching and reading never need a key. A key raises your read limit and unlocks
+                        keyed statistics, and it is free: sign in at the
+                        <a href="/api-keys.html" class="text-link">API console</a> with Google or GitHub and create one.
+                        Console keys are read-only; submitting segments happens on the contribute page
+                        or through the browser extension.</p>
+                    <p style="margin-top: 10px;">The segment data is published under the
+                        <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer" class="text-link">Open Database License (ODbL) v1.0</a>.
+                        If you use the data, attribute IntroHater. The IntroHater code is open source under the MIT License.</p>
+                </div>
+            </div>
+        </section>
+    </main>

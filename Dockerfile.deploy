@@ -13,12 +13,16 @@ RUN apt-get update && \
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci --omit=dev --ignore-scripts
+# Astro is a runtime-build dependency; install the full tree, build, then prune.
+RUN npm ci --ignore-scripts
 
 COPY server.js .
 COPY src ./src
 COPY docs ./docs
+COPY web ./web
 COPY run-dump-import.js .
+
+RUN npm run build && npm prune --omit=dev
 
 RUN mkdir -p src/data && chown -R node:node /app
 

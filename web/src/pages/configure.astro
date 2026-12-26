@@ -1,0 +1,13 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import body from '../legacy/configure.html?raw';
+---
+<BaseLayout
+    title="Install IntroHater — Step by Step"
+    description="Install IntroHater on Stremio in three steps: paste your debrid key, copy your install link, and add it to Stremio."
+>
+    
+    <div class="legacy-page" set:html={body} />
+    
+    
+</BaseLayout>

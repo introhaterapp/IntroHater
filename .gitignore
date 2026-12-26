@@ -9,6 +9,8 @@ node_modules/
 # Build output
 build/
 dist/
+.astro/
+web/.astro/
 
 # IDE specific files
 .idea/

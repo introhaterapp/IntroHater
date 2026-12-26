@@ -1,0 +1,46 @@
+<main>
+        <section class="section">
+            <div class="container text-center">
+                <div class="page-hero reveal-on-scroll">
+                    <p class="eyebrow">The catalog</p>
+                    <h1 class="page-hero-title">Global Catalog</h1>
+                    <p class="page-hero-subtitle">Browse all supported shows and skip segments.</p>
+                </div>
+
+                <div class="glass-panel text-center reveal-on-scroll" style="overflow: hidden; padding: 24px;">
+                    <p class="hint-line" style="text-align: left; margin-bottom: 12px;">Search by show name — for
+                        example, The Office. Use the search box above the list, then choose View next to a show to
+                        see its skip times.</p>
+                    <p class="hint-line" style="text-align: left; margin-bottom: 12px;">This list covers shows in
+                        IntroHater's own database with at least one episode indexed. The totals on the homepage
+                        also count shows that are served on demand, so they run higher.</p>
+                    <div id="catalog-loading" class="catalog-loading"><div class="spinner"></div><p>Loading the catalog...</p></div>
+                    <div class="table-container" style="margin-top: 0;">
+                        <table id="catalogTable" class="display responsive" style="width:100%">
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <div id="catalog-error" class="d-none" style="margin-top: 16px;">
+                        <p class="text-danger">The catalog didn't load. Check your connection and try again.</p>
+                        <button id="catalogRetryBtn" class="btn btn-primary" style="margin-top: 8px;">Try again</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+
+    <div id="episodeModal" class="modal">
+        <div class="modal-content glass-panel">
+            <div class="modal-header">
+                <h3 id="modalTitle">Episodes</h3>
+                <span id="closeEpisodeModal" class="modal-close">&times;</span>
+            </div>
+            <div id="episodeGrid" class="episode-grid">
+
+            </div>
+            <div style="margin-top: 20px; text-align: right;">
+                <button id="closeModalBtn" class="btn btn-secondary" style="width: 100%">Close</button>
+            </div>
+        </div>
+    </div>

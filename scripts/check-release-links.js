@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const DOWNLOAD_RE = /(?:href=["']|\]\()(?:(?:https:\/\/introhater\.com)?(\/downloads\/[^\s"'<>)\]]+))/g;
-const FILES = ['docs/index.html', 'README.md'];
+const FILES = ['web/src/pages/index.astro', 'README.md'];
 const URL_RE = /https:\/\/github\.com\/introhaterapp\/IntroHater\/releases\/[^\s"'<>)\]]+/g;
 
 async function main() {

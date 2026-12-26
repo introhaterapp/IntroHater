@@ -1,0 +1,16 @@
+{
+    "name": "IntroHater",
+    "short_name": "IntroHater",
+    "description": "Skip intros, recaps, and credits",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#121110",
+    "theme_color": "#121110",
+    "icons": [
+        {
+            "src": "/icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml"
+        }
+    ]
+}

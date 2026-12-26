@@ -1,0 +1,114 @@
+{
+  "404": {
+    "title": "404 - Page Not Found | IntroHater",
+    "description": "",
+    "robots": "",
+    "hasStyles": false,
+    "hasScripts": false
+  },
+  "configure": {
+    "title": "Install IntroHater — Step by Step",
+    "description": "Install IntroHater on Stremio in three steps: paste your debrid key, copy your install link, and add it to Stremio.",
+    "robots": "",
+    "hasStyles": false,
+    "hasScripts": false
+  },
+  "stremio": {
+    "title": "IntroHater - Install the Stremio Addon",
+    "description": "Install IntroHater on Stremio in three steps: paste your debrid key, copy your install link, and add it to Stremio.",
+    "robots": "",
+    "hasStyles": false,
+    "hasScripts": true
+  },
+  "catalog": {
+    "title": "IntroHater - Global Catalog",
+    "description": "Browse the IntroHater catalog: every show with community-timed intro, recap, and credit skip segments.",
+    "robots": "",
+    "hasStyles": false,
+    "hasScripts": true
+  },
+  "contribute": {
+    "title": "IntroHater - Contribute",
+    "description": "Add skip times for your favorite shows. Time an intro, recap, or credits once and every IntroHater viewer skips it automatically.",
+    "robots": "",
+    "hasStyles": true,
+    "hasScripts": true
+  },
+  "review": {
+    "title": "IntroHater - Review Submissions",
+    "description": "Help verify community skip segments on IntroHater. Confirm the timings that look right and flag the ones that do not.",
+    "robots": "",
+    "hasStyles": true,
+    "hasScripts": true
+  },
+  "profile": {
+    "title": "IntroHater - My Profile",
+    "description": "Your IntroHater profile: the skip segments you have contributed and the viewing time you have saved other people.",
+    "robots": "",
+    "hasStyles": false,
+    "hasScripts": true
+  },
+  "leaderboard": {
+    "title": "IntroHater - Leaderboard",
+    "description": "The IntroHater leaderboard: the community members who have contributed the most skip segments and saved viewers the most time.",
+    "robots": "",
+    "hasStyles": false,
+    "hasScripts": true
+  },
+  "faq": {
+    "title": "FAQ — IntroHater",
+    "description": "Questions and answers about IntroHater: what it does, which apps it works with, and how the skip times get made.",
+    "robots": "",
+    "hasStyles": true,
+    "hasScripts": true
+  },
+  "api": {
+    "title": "IntroHater API — Build on the Skip Database",
+    "description": "The IntroHater API: look up intro, recap, and credit skip segments for any TV episode, submit new timings, and read live database totals. Free, no key needed for reads.",
+    "robots": "",
+    "hasStyles": true,
+    "hasScripts": true
+  },
+  "api-keys": {
+    "title": "IntroHater - API Console",
+    "description": "The IntroHater API console: create and manage API keys for building on the IntroHater segment database.",
+    "robots": "",
+    "hasStyles": true,
+    "hasScripts": true
+  },
+  "privacy": {
+    "title": "Privacy Policy - IntroHater",
+    "description": "IntroHater Privacy Policy - Learn how we handle your data.",
+    "robots": "",
+    "hasStyles": false,
+    "hasScripts": false
+  },
+  "terms": {
+    "title": "Terms of Service - IntroHater",
+    "description": "IntroHater Terms of Service - Read our terms and conditions.",
+    "robots": "",
+    "hasStyles": false,
+    "hasScripts": false
+  },
+  "admin": {
+    "title": "IntroHater - Admin Moderation",
+    "description": "IntroHater admin sign-in and moderation tools.",
+    "robots": "noindex, nofollow",
+    "hasStyles": true,
+    "hasScripts": true
+  },
+  "admin-keys": {
+    "title": "IntroHater - Admin: API Keys",
+    "description": "",
+    "robots": "noindex, nofollow",
+    "hasStyles": false,
+    "hasScripts": true
+  },
+  "admin-analytics": {
+    "title": "Usage Analytics — IntroHater Admin",
+    "description": "",
+    "robots": "noindex, nofollow",
+    "hasStyles": true,
+    "hasScripts": true
+  }
+}

@@ -1,0 +1,55 @@
+---
+import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import '../styles/global.css';
+
+const {
+    title = 'IntroHater',
+    description = 'Skip intros, recaps, and credits in the player you already use.',
+    robots = '',
+    canonical = '',
+    extraCss = '',
+    bodyClass = ''
+} = Astro.props;
+
+const pageTitle = title.includes('IntroHater') ? title : `${title} · IntroHater`;
+const canonicalUrl = canonical || `https://introhater.com${Astro.url.pathname === '/' ? '/' : Astro.url.pathname}`;
+---
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#121110" />
+    <meta name="color-scheme" content="dark" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    {robots && <meta name="robots" content={robots} />}
+    <link rel="canonical" href={canonicalUrl} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="https://introhater.com/og.png" />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:wght@400;550;650;700&display=swap" rel="stylesheet" />
+    {extraCss && <style set:html={extraCss} />}
+    <script is:inline src="/js/site.js"></script>
+</head>
+<body class={bodyClass || undefined}>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="page-shell">
+        <SiteHeader />
+        <div class="page-main" id="main">
+            <slot />
+        </div>
+        <SiteFooter />
+    </div>
+    <script is:inline src="/js/nav.js"></script>
+    <script is:inline src="/js/toast.js"></script>
+    <slot name="scripts" />
+</body>
+</html>

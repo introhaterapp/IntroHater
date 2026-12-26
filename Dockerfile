@@ -17,10 +17,12 @@ RUN npm ci --ignore-scripts
 COPY server.js .
 COPY src ./src
 COPY docs ./docs
+COPY web ./web
 COPY tests ./tests
 COPY run-dump-import.js .
 
-# Run tests
+# Build the Astro frontend into dist/, then run tests
+RUN npm run build
 RUN npm test
 
 # Drop devDependencies again for the runtime image

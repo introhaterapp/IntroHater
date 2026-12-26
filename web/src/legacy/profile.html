@@ -1,0 +1,199 @@
+<div id="login-overlay">
+        <div class="glass-panel login-overlay-panel">
+            <button id="closeOverlayBtn" class="modal-close-btn" aria-label="Close login dialog">&times;</button>
+            <div class="text-center mb-16">
+                <p class="text-3xl" style="font-weight: 700; margin: 0 0 8px;">My Profile</p>
+                <p class="page-hero-note">Two ways in. Sign in and your profile is your account — the same one your signed-in skips are credited to. Or use a debrid key, and your profile is tied to that key instead. The two profiles are separate for now.</p>
+                <a href="/login" class="btn btn-primary w-full justify-center mt-10">Sign in with Google or GitHub</a>
+                <p class="page-hero-note mt-10">Already signed in? Your account profile opens on its own — no key needed.</p>
+                <p class="page-hero-note" style="font-weight: 700;">Or use a debrid key:</p>
+                <p class="page-hero-note">• Your key is stored only in this browser.</p>
+                <p class="page-hero-note">• Use the same key on another device and you'll see this same profile.</p>
+                <p class="page-hero-note">• If you change your key or switch services, you'll start a new, empty profile.</p>
+            </div>
+            <div class="form-group mb-16">
+                <label class="form-label" for="authProvider">Debrid Provider</label>
+                <select id="authProvider" class="form-input">
+                    <option value="realdebrid">Real-Debrid</option>
+                    <option value="torbox">TorBox</option>
+                    <option value="premiumize">Premiumize</option>
+                    <option value="alldebrid">AllDebrid</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="authKey" id="authKeyLabel">API Key</label>
+                <input type="text" id="authKey" class="form-input" placeholder="Paste your key here">
+                <p id="authKeyError" class="field-error d-none"></p>
+            </div>
+            <button id="enterBtn" class="btn btn-primary w-full justify-center mt-10">View Profile</button>
+            <p class="text-center mt-20 text-sm">
+                <a id="getAuthKeyLink" href="https://real-debrid.com/apitoken" target="_blank"
+                    class="text-link">Get your key
+                    here ↗</a>
+            </p>
+        </div>
+    </div>
+
+    
+    
+
+    <main>
+        <section class="section profile-top-section">
+            <div class="container container-profile">
+
+                <div id="show-login-panel" class="glass-panel d-none">
+                    <p>Want to see your profile?</p>
+                    <button id="showLoginBtn" class="btn btn-primary">Add your debrid key</button>
+                </div>
+
+                <div id="profile-content" class="d-none">
+                    <div class="page-hero text-center pb-24">
+                        <p class="eyebrow">Profile</p>
+                        <h1 class="page-hero-title">My Profile</h1>
+                        <p class="page-hero-subtitle">Track your contributions and activity.</p>
+                    </div>
+                    <div class="profile-header">
+                        <div class="profile-avatar" id="avatar">?</div>
+                        <div class="profile-info">
+                            <h2 id="userName">Loading...</h2>
+                            <p class="hint-line">Your contributor ID — this is how you appear on the leaderboard.</p>
+                            <p>Rank: <span id="userRank">#-</span><span id="joinDateWrap"> · Member since <span id="joinDate">-</span></span></p>
+                        </div>
+                        <button id="logoutBtn" class="btn btn-danger-ghost ml-auto" title="This also signs you out of Contribute and clears the saved key on the Install page.">
+                            Forget my key on this browser
+                        </button>
+                    </div>
+
+
+                    <div class="stat-grid">
+                        <div class="stat-card">
+                            <div class="value" id="statSegments">0</div>
+                            <div class="label">Segments Submitted</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="value" id="statVotes">0</div>
+                            <div class="label">Votes Cast</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="value" id="statSaved">0h</div>
+                            <div class="label">Time Saved</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="value" id="statWatched">0</div>
+                            <div class="label">Shows Watched</div>
+                        </div>
+                    </div>
+
+
+                    <div class="glass-panel dashboard-panel" id="breakdownPanel">
+                        <h3 class="section-title">Contribution Breakdown</h3>
+                        <div class="contribution-breakdown">
+                            <div class="breakdown-chart" id="contributionChart">
+                                <div class="breakdown-item">
+                                    <div class="breakdown-label">Intros</div>
+                                    <div class="breakdown-bar">
+                                        <div class="breakdown-fill fill-intro" id="fillIntro"
+                                            style="width: 0%;"></div>
+                                    </div>
+                                    <div class="breakdown-value" id="valIntro">0</div>
+                                </div>
+                                <div class="breakdown-item">
+                                    <div class="breakdown-label">Outros</div>
+                                    <div class="breakdown-bar">
+                                        <div class="breakdown-fill fill-outro" id="fillOutro"
+                                            style="width: 0%;"></div>
+                                    </div>
+                                    <div class="breakdown-value" id="valOutro">0</div>
+                                </div>
+                                <div class="breakdown-item">
+                                    <div class="breakdown-label">Credits</div>
+                                    <div class="breakdown-bar">
+                                        <div class="breakdown-fill fill-credits" id="fillCredits"
+                                            style="width: 0%;"></div>
+                                    </div>
+                                    <div class="breakdown-value" id="valCredits">0</div>
+                                </div>
+                            </div>
+                            <div class="stats-summary">
+                                <div class="stats-row" id="approvalRateRow">
+                                    <span class="label">Approval Rate</span>
+                                    <span class="value" id="approvalRate">-</span>
+                                </div>
+                                <div class="stats-row">
+                                    <span class="label">Shows Contributed</span>
+                                    <span class="value" id="showsContributed">0</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+
+                    <div class="glass-panel dashboard-panel">
+                        <h3 class="section-title">Achievements</h3>
+                        <div class="badge-grid" id="badgeGrid">
+
+                        </div>
+                    </div>
+
+
+                    <div class="glass-panel dashboard-panel dashboard-panel-last">
+                        <h3 class="section-title">Recently Watched</h3>
+                        <p class="hint-line">Shows you watched with IntroHater recently. Refine lets you fix a skip's times; Report flags a wrong skip.</p>
+                        <div id="history-list" class="history-list">
+
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+    </main>
+
+
+    <div id="refine-overlay" class="modal d-none">
+        <div class="glass-panel premium-modal">
+            <button id="closeRefineX" class="modal-close-btn">&times;</button>
+            <h2 id="refine-title" class="modal-title-lg">Refine Skip
+                Segment</h2>
+
+            <div class="submit-meta-card">
+                <div class="poster-wrapper">
+                    <img id="refine-poster" class="refine-poster-sm"
+                        src="/icon.svg" alt="">
+                    <div id="refine-poster-placeholder" class="poster-placeholder refine-poster-placeholder-sm d-none">
+                        No Poster</div>
+                </div>
+                <div class="flex-1">
+                    <div id="refine-name" class="history-title">-</div>
+                    <div id="refine-vid" class="history-meta">-</div>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group flex-1">
+                    <label class="form-label">Start Time</label>
+                    <input type="text" id="refineStart" class="form-input" placeholder="e.g. 01:25 or 85">
+                </div>
+                <div class="form-group flex-1">
+                    <label class="form-label">End Time</label>
+                    <input type="text" id="refineEnd" class="form-input" placeholder="e.g. 03:00 or 180">
+                </div>
+            </div>
+
+            <div class="form-group mb-16">
+                <label class="form-label">Segment Type</label>
+                <select id="refineSegmentType" class="form-input cursor-pointer">
+                    <option value="Intro">Intro</option>
+                    <option value="Recap">Recap</option>
+                    <option value="Credits">Credits</option>
+                    <option value="Preview">Preview</option>
+                    <option value="Outro">Outro</option>
+                </select>
+            </div>
+
+            <div class="modal-actions">
+                <button id="closeRefineBtn" class="btn btn-secondary">Cancel</button>
+                <button id="refineSubmitBtn" class="btn btn-primary justify-center">Submit Refinement</button>
+            </div>
+        </div>
+    </div>

@@ -1,0 +1,10 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import body from '../legacy/faq.html?raw';
+---
+<BaseLayout
+    title="FAQ — IntroHater"
+    description="Questions and answers about IntroHater: what it does, which apps it works with, and how the skip times get made."
+>
+    <article class="faq-page" set:html={body} />
+</BaseLayout>

@@ -1,0 +1,378 @@
+/* extracted from docs/contribute.html script 1 */
+document.addEventListener('DOMContentLoaded', () => {
+            const { provider, debridKey } = getDebridConfig();
+            let currentItem = null;
+            let signedIn = false;
+            // --- Event Listeners (Fix for CSP) ---
+            document.getElementById('closeSubmitX')?.addEventListener('click', closeSubmit);
+            document.getElementById('closeSubmitBtn')?.addEventListener('click', closeSubmit);
+            // A signed-in session is a contributor identity on its own
+            // (Proposal 1): no debrid key needed. Otherwise the banner
+            // offers both routes when no key is saved either.
+            (async () => {
+                try {
+                    const res = await fetch('/api/auth/session');
+                    const data = await res.json();
+                    if (data && data.authenticated) {
+                        signedIn = true;
+                        const nameEl = document.getElementById('signedin-name');
+                        if (nameEl && data.user && (data.user.name || data.user.email)) {
+                            nameEl.textContent = ` as ${data.user.name || data.user.email}`;
+                        }
+                        document.getElementById('signedin-banner')?.classList.remove('d-none');
+                        return;
+                    }
+                } catch { /* session probe failed; fall back to the key check */ }
+                if (!debridKey) {
+                    document.getElementById('login-banner')?.classList.remove('d-none');
+                }
+            })();
+            // --- Search/Submit Logic ---
+            let searchTimeout = null;
+            document.getElementById('searchInput').addEventListener('input', () => {
+                clearTimeout(searchTimeout);
+                searchTimeout = setTimeout(performSearch, 500);
+            });
+            document.getElementById('searchBtn').onclick = performSearch;
+            async function performSearch() {
+                const q = document.getElementById('searchInput').value.trim();
+                if (!q) {
+                    document.getElementById('search-results').innerHTML = '<p class="text-center text-muted">Type a show name first — for example, Breaking Bad.</p>';
+                    return;
+                }
+                if (q.length < 3) {
+                    // One- and two-letter queries only burn a provider
+                    // search for noise (Loop 4).
+                    document.getElementById('search-results').innerHTML = '<p class="text-center text-muted">Keep typing — three letters or more starts the search.</p>';
+                    return;
+                }
+                const btn = document.getElementById('searchBtn');
+                btn.textContent = 'Searching...';
+                try {
+                    const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+                    const data = await res.json();
+                    const cont = document.getElementById('search-results');
+                    cont.innerHTML = '';
+                    // An empty array is truthy, so the old `if (data.Search)`
+                    // check never showed the "No results" branch — the area
+                    // just went blank (issue #23). Check length explicitly,
+                    // and keep "search unavailable" distinct from "no hits".
+                    const results = Array.isArray(data.Search) ? data.Search : [];
+                    if (data.providerError && results.length === 0) {
+                        cont.innerHTML = '<p class="text-center text-danger">Search is temporarily unavailable. Please try again in a moment.</p>';
+                    } else if (results.length > 0) {
+                        if (data.providerError) {
+                            const note = document.createElement('p');
+                            note.className = 'text-center text-muted';
+                            note.textContent = 'External search is unavailable right now — showing matches from the IntroHater catalog only.';
+                            cont.appendChild(note);
+                        }
+                        results.forEach(item => {
+                            const row = document.createElement('div');
+                            row.className = 'glass-panel search-result-row';
+                            const imgEl = document.createElement('img');
+                            imgEl.src = item.Poster !== 'N/A' ? item.Poster : '/icon.svg';
+                            imgEl.className = 'search-result-poster';
+                            const infoEl = document.createElement('div');
+                            infoEl.className = 'search-result-info';
+                            infoEl.innerHTML = `
+                            <div class="search-result-title">${esc(item.Title)}</div>
+                            <div class="search-result-meta">${esc(item.Year)} • ${esc(item.Type)}</div>
+                        `;
+                            const contributeBtn = document.createElement('button');
+                            contributeBtn.className = 'btn btn-primary text-sm';
+                            if (item.imdbID) {
+                                contributeBtn.textContent = 'Contribute';
+                                contributeBtn.onclick = (e) => { e.stopPropagation(); openSubmit(item); };
+                            } else {
+                                contributeBtn.textContent = "Can't add skips for this one yet";
+                                contributeBtn.disabled = true;
+                                contributeBtn.title = "This result can't take skips yet.";
+                            }
+                            row.appendChild(imgEl);
+                            row.appendChild(infoEl);
+                            row.appendChild(contributeBtn);
+                            cont.appendChild(row);
+                        });
+                    } else {
+                        cont.innerHTML = '<p class="text-center text-muted">No results found. Check the spelling, or try the show\'s exact title.</p><p class="text-center hint-line">Know the IMDb ID? You can search with that instead (for example tt0944947).</p>';
+                    }
+                } catch (e) {
+                    console.error(e);
+                    document.getElementById('search-results').innerHTML = '<p class="text-center text-danger">Search failed. Check your connection and try again.</p>';
+                }
+                finally { btn.textContent = 'Search'; }
+            }
+            function openSubmit(item) {
+                if (!debridKey && !signedIn) {
+                    if (typeof Toast !== 'undefined') {
+                        Toast.warning("Sign in, or add your debrid key on the Install page (the same key you use to watch). Search still works without either.");
+                    } else {
+                        alert("Sign in, or add your debrid key on the Install page (the same key you use to watch). Search still works without either.");
+                    }
+                    return;
+                }
+                currentItem = item;
+                document.getElementById('submit-name').textContent = item.Title;
+                document.getElementById('submit-year').textContent = `${item.Year} • ${item.Type}`;
+                const posterImg = document.getElementById('submit-poster');
+                const posterPlaceholder = document.getElementById('poster-placeholder');
+                if (item.Poster && item.Poster !== 'N/A') {
+                    posterImg.src = item.Poster;
+                    posterImg.classList.remove('d-none');
+                    posterPlaceholder.classList.add('d-none');
+                } else {
+                    posterImg.src = '';
+                    posterImg.classList.add('d-none');
+                    posterPlaceholder.classList.remove('d-none');
+                }
+                const epiSection = document.getElementById('episode-inputs');
+                const episodeHint = document.getElementById('episodeHint');
+                const episodeError = document.getElementById('episodeError');
+                episodeError.classList.add('d-none');
+                if (item.Type === 'series' || item.Type === 'episode' || (item.imdbID && item.imdbID.includes(':'))) {
+                    epiSection.classList.remove('d-none');
+                    episodeHint.classList.remove('d-none');
+                    document.getElementById('seriesOptionContainer').classList.remove('d-none');
+                    // Pre-fill season/episode if present in ID
+                    if (item.imdbID && item.imdbID.includes(':')) {
+                        const parts = item.imdbID.split(':');
+                        if (parts.length >= 3) {
+                            document.getElementById('seasonNum').value = parts[1];
+                            document.getElementById('episodeNum').value = parts[2];
+                        }
+                    }
+                } else {
+                    epiSection.classList.add('d-none');
+                    episodeHint.classList.add('d-none');
+                    document.getElementById('seriesOptionContainer').classList.add('d-none');
+                }
+                // Reset series options
+                document.getElementById('applySeries').checked = false;
+                document.getElementById('seriesWarning').classList.add('d-none');
+                document.getElementById('submit-overlay').classList.add('active');
+            }
+            // Season/episode pair validation on blur: flag it inline as soon
+            // as one field is filled and the other is left empty.
+            function validateEpisodePair() {
+                const seasonVal = document.getElementById('seasonNum').value.trim();
+                const episodeVal = document.getElementById('episodeNum').value.trim();
+                const episodeError = document.getElementById('episodeError');
+                if ((seasonVal && !episodeVal) || (!seasonVal && episodeVal)) {
+                    episodeError.classList.remove('d-none');
+                } else {
+                    episodeError.classList.add('d-none');
+                }
+            }
+            document.getElementById('seasonNum').addEventListener('blur', validateEpisodePair);
+            document.getElementById('episodeNum').addEventListener('blur', validateEpisodePair);
+            // Toggle warning
+            document.getElementById('applySeries').addEventListener('change', (e) => {
+                const warn = document.getElementById('seriesWarning');
+                if (e.target.checked) warn.classList.remove('d-none');
+                else warn.classList.add('d-none');
+            });
+            function openSubmitFromHistory(vid, title, poster) {
+                // Pseudo-item for history
+                const parts = vid.split(':');
+                const imdbID = parts[0];
+                const isSeries = parts.length >= 3;
+                openSubmit({
+                    Title: title || vid,
+                    imdbID: vid,
+                    Year: isSeries ? "Series Item" : "Movie",
+                    Type: isSeries ? 'series' : 'movie',
+                    Poster: poster
+                });
+            }
+            function closeSubmit() {
+                document.getElementById('submit-overlay').classList.remove('active');
+            }
+            function parseTime(v) {
+                // Accepts plain seconds ("85"), MM:SS ("1:25") and
+                // H:MM:SS ("1:02:30"). Returns NaN for anything else,
+                // including minute/second parts of 60 or more.
+                const parts = String(v).split(':').map(x => x.trim());
+                if (parts.length > 3) return NaN;
+                if (parts.some(p => p === '' || isNaN(Number(p)))) return NaN;
+                const nums = parts.map(Number);
+                if (nums.some(n => n < 0)) return NaN;
+                // Every part after the first is a minutes or seconds
+                // component and must stay under 60.
+                if (nums.slice(1).some(n => n >= 60)) return NaN;
+                if (nums.length === 3) return nums[0] * 3600 + nums[1] * 60 + nums[2];
+                if (nums.length === 2) return nums[0] * 60 + nums[1];
+                return nums[0];
+            }
+            document.getElementById('submitBtn').onclick = async () => {
+                const startStr = document.getElementById('skipStart').value.trim();
+                const endStr = document.getElementById('skipEnd').value.trim();
+                const season = document.getElementById('seasonNum').value;
+                const episode = document.getElementById('episodeNum').value;
+                const applyToSeries = document.getElementById('applySeries').checked;
+                // Helper function for showing messages
+                function showMessage(msg, type = 'error') {
+                    if (typeof Toast !== 'undefined') {
+                        Toast[type](msg);
+                    } else {
+                        alert(msg);
+                    }
+                }
+                if (!startStr || !endStr) {
+                    return showMessage("Please enter start and end times.");
+                }
+                const start = parseTime(startStr);
+                const end = parseTime(endStr);
+                if (isNaN(start) || isNaN(end)) {
+                    return showMessage("That time doesn't look right. Use minutes:seconds like 1:25, or just seconds like 85.");
+                }
+                if (start >= end) {
+                    return showMessage("Start time must be before end time.");
+                }
+                // Validate season/episode for series content (unless applying to whole series)
+                const isSeries = currentItem && (currentItem.Type === 'series' || currentItem.Type === 'episode');
+                if (isSeries && !applyToSeries) {
+                    if (!season || !episode) {
+                        return showMessage("Add both the season and episode numbers (as shown in Stremio).");
+                    }
+                    if (parseInt(season) < 1 || parseInt(episode) < 1) {
+                        return showMessage("Season and episode must be positive numbers.");
+                    }
+                }
+                const btn = document.getElementById('submitBtn');
+                btn.disabled = true;
+                btn.textContent = 'Sending...';
+                try {
+                    const segmentType = document.getElementById('segmentType').value;
+                    const res = await fetch('/api/submit', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            provider,
+                            debridKey,
+                            rdKey: debridKey, // Compat
+                            imdbID: currentItem.imdbID,
+                            season,
+                            episode,
+                            start,
+                            end,
+                            label: segmentType,
+                            applyToSeries: applyToSeries
+                        })
+                    });
+                    if (res.ok) {
+                        const data = await res.json().catch(() => ({}));
+                        if (data && data.duplicate) {
+                            showMessage("That skip is already in the database — thanks anyway!", 'success');
+                        } else {
+                            showMessage("Thanks for your contribution! 🎉 An admin will review it shortly.", 'success');
+                        }
+                        closeSubmit();
+                        // Clear form inputs for next submission
+                        document.getElementById('skipStart').value = '';
+                        document.getElementById('skipEnd').value = '';
+                    } else {
+                        const errText = await res.text();
+                        let serverMsg = errText;
+                        try {
+                            const parsed = JSON.parse(errText);
+                            if (parsed && parsed.error) serverMsg = parsed.error;
+                        } catch { /* server sent plain text; use it as-is */ }
+                        if (/key/i.test(serverMsg)) {
+                            showMessage("That key didn't work — check the Install page has the right provider and key.");
+                        } else {
+                            showMessage(serverMsg || "Submission failed.");
+                        }
+                    }
+                } catch (e) {
+                    console.error('Submission error:', e);
+                    showMessage("Network error. Please try again.");
+                }
+                finally {
+                    btn.disabled = false;
+                    btn.textContent = 'Submit for review';
+                }
+            };
+            // --- Global Modal Close ---
+            window.onclick = function (event) {
+                const submitOverlay = document.getElementById('submit-overlay');
+                if (event.target == submitOverlay) {
+                    closeSubmit();
+                }
+            }
+
+            // --- Episode worklist (Loop 12): what is missing per episode ---
+            const worklistBtn = document.getElementById('worklistBtn');
+            const worklistInput = document.getElementById('worklistInput');
+            const worklistResults = document.getElementById('worklist-results');
+            async function runWorklist() {
+                const id = (worklistInput.value || '').trim().toLowerCase();
+                if (!/^tt\d+$/.test(id)) {
+                    worklistResults.innerHTML = '<p class="text-center text-muted">That does not look like an IMDb ID (they look like tt0903747).</p>';
+                    return;
+                }
+                worklistResults.innerHTML = '<p class="text-center text-muted">Checking...</p>';
+                try {
+                    const res = await fetch('/api/v1/shows/' + encodeURIComponent(id) + '/episodes');
+                    if (res.status === 404) {
+                        worklistResults.innerHTML = '<p class="text-center text-muted">That show is not in the catalog yet. Search for it above to add its first skip.</p>';
+                        return;
+                    }
+                    if (!res.ok) throw new Error('worklist failed');
+                    const data = await res.json();
+                    worklistResults.innerHTML = '';
+                    const head = document.createElement('p');
+                    head.className = 'text-center';
+                    head.innerHTML = '<strong></strong>';
+                    head.querySelector('strong').textContent = (data.title || id) + (data.year ? ' (' + data.year + ')' : '');
+                    worklistResults.appendChild(head);
+                    if (!data.episodes.length) {
+                        const none = document.createElement('p');
+                        none.className = 'text-center text-muted';
+                        none.textContent = 'No episodes are tracked for this show yet.';
+                        worklistResults.appendChild(none);
+                        return;
+                    }
+                    data.episodes.forEach((ep) => {
+                        const row = document.createElement('div');
+                        row.className = 'search-result';
+                        const chip = (label, kind) => {
+                            const colors = {
+                                live: 'background:#ff7a5c;color:#fff;',
+                                review: 'background:#fff;color:#b3543f;border:1px solid #ff7a5c;',
+                                unverified: 'background:#eef6f9;color:#5b748c;border:1px solid #d6e5ec;',
+                                missing: 'background:#fff;color:#9db4c4;border:1px dashed #c8dae4;'
+                            };
+                            const names = { live: 'Live', review: 'In review', unverified: 'Has data', missing: 'Missing' };
+                            return '<span style="display:inline-block;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;margin:0 4px 4px 0;' + colors[kind] + '">' + label + ' · ' + names[kind] + '</span>';
+                        };
+                        let chips = '';
+                        (ep.live || []).forEach(l => { chips += chip(l, 'live'); });
+                        (ep.inReview || []).forEach(l => { chips += chip(l, 'review'); });
+                        (ep.unverified || []).forEach(l => { chips += chip(l, 'unverified'); });
+                        (ep.missing || []).forEach(l => { chips += chip(l, 'missing'); });
+                        row.innerHTML = '<div class="search-result-info"><div class="search-result-title"></div>' +
+                            '<div class="search-result-meta">' + chips + '</div></div>';
+                        row.querySelector('.search-result-title').textContent = 'S' + ep.season + ' E' + ep.episode;
+                        if ((ep.missing || []).length || (ep.inReview || []).length) {
+                            const btn = document.createElement('button');
+                            btn.className = 'btn btn-primary';
+                            btn.textContent = 'Submit a skip';
+                            btn.addEventListener('click', () => openSubmit({
+                                imdbID: id + ':' + ep.season + ':' + ep.episode,
+                                Title: data.title || id,
+                                Year: data.year || '',
+                                Type: 'series',
+                                Poster: 'N/A'
+                            }));
+                            row.appendChild(btn);
+                        }
+                        worklistResults.appendChild(row);
+                    });
+                } catch (e) {
+                    worklistResults.innerHTML = '<p class="text-center text-muted">The worklist could not be loaded. Try again in a moment.</p>';
+                }
+            }
+            worklistBtn?.addEventListener('click', runWorklist);
+            worklistInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') runWorklist(); });
+        });

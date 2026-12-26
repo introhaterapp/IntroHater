@@ -1,0 +1,108 @@
+<main class="container pt-100">
+        <div class="header-actions" style="display:flex; justify-content:flex-end; gap:10px; margin-bottom:16px;">
+            <div id="user-info" class="hidden">
+                <span id="user-name" class="text-sm font-semibold mr-10"></span>
+                <a href="/logout" class="btn btn-secondary">Logout</a>
+            </div>
+            <div id="login-actions" class="hidden">
+                <a href="/login" class="btn btn-primary">Sign in</a>
+            </div>
+        </div>
+        <div id="auth-check" class="text-center p-40">
+            <div class="loading-shimmer" style="height: 200px; width: 100%; border-radius: var(--radius);"></div>
+        </div>
+
+        <div id="dashboard-content" class="hidden">
+            <div class="section-header-lg">
+                <h1>API Console</h1>
+                <p>Manage your developer keys and track usage.</p>
+                <p class="hint-line">Keys created here can read skips and stats. They can't change or delete anything.</p>
+            </div>
+
+            <div class="dashboard-grid">
+                <div class="flex-col gap-24">
+                    <!-- API Keys Section -->
+                    <div class="glass-panel">
+                        <div class="flex justify-between items-center mb-24">
+                            <h3>My API Keys</h3>
+                            <button id="btn-new-key" class="btn btn-primary">Generate New Key</button>
+                        </div>
+                        <div id="keys-message" class="form-hint"></div>
+                        <div id="keys-list" class="flex-col gap-12">
+                            <!-- Keys will be injected here -->
+                        </div>
+                    </div>
+
+                    <!-- Usage Stats -->
+                    <div class="glass-panel">
+                        <h3>API Usage Tracking</h3>
+                        <p class="text-sm text-dim mb-24">Last 30 days of activity across all your keys.</p>
+                        <div id="usage-container" class="flex-col gap-20">
+                            <!-- Usage bars will be injected here -->
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex-col gap-24">
+                    <!-- Documentation Shortcut -->
+                    <div class="glass-panel">
+                        <h3>Quick Start</h3>
+                        <p class="text-sm text-dim mt-10">Our public API allows you to programmatically fetch skip
+                            segments for any video.</p>
+                        <div class="mt-20">
+                            <code
+                                style="background: var(--bg-dark); padding: 8px; border-radius: var(--radius-sm); display: block; font-size: 0.8rem; border: 1px solid var(--border);">
+                                GET /api/v1/segments/{videoId}<br>
+                                x-api-key: your_key_here
+                            </code>
+                        </div>
+                        <a href="/api-docs" class="btn btn-secondary w-full mt-20">Full Documentation</a>
+                    </div>
+
+                    <!-- Developer Support -->
+                    <div class="glass-panel">
+                        <h3>Support</h3>
+                        <p class="text-sm text-dim mt-10">Need help integrating IntroHater? Join our community or report
+                            issues on GitHub.</p>
+                        <a href="https://github.com/introhaterapp/IntroHater/issues" target="_blank"
+                            class="btn btn-secondary w-full mt-20">Open an Issue</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- New Key Modal (Simple Prompt for now) -->
+    <div id="modal-container" class="hidden"
+        style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 2000; display: flex; items-center; justify-center; align-items: center; justify-content: center;">
+        <div class="glass-panel max-w-600 w-full">
+            <h3>New API Key</h3>
+            <p class="text-sm text-dim mt-10">Give your key a name to help you identify it.</p>
+            <div class="mt-20">
+                <input type="text" id="input-key-name" class="btn btn-secondary w-full"
+                    style="background: var(--bg-dark); text-align: left;" placeholder="e.g. My Awesome App">
+            </div>
+            <div class="flex gap-12 mt-20">
+                <button id="btn-cancel-modal" class="btn btn-secondary flex-1">Cancel</button>
+                <button id="btn-create-key" class="btn btn-primary flex-1">Create Key</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Success Key Modal -->
+    <div id="success-modal" class="hidden"
+        style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 2100; display: flex; items-center; justify-center; align-items: center; justify-content: center;">
+        <div class="glass-panel max-w-600 w-full">
+            <h3>Key Generated Successfully!</h3>
+            <p class="text-sm text-dim mt-10">Copy this key now. For security reasons, you won't be able to see it
+                again.</p>
+            <div class="mt-20">
+                <div class="flex items-center gap-12">
+                    <input type="text" id="output-key-string" readonly class="btn btn-secondary flex-1"
+                        style="background: var(--bg-dark); text-align: left; font-family: monospace;">
+                    <button id="btn-copy-key" class="btn btn-secondary">Copy</button>
+                </div>
+            </div>
+            <button id="btn-close-success" class="btn btn-primary w-full mt-20">I've Saved My Key</button>
+        </div>
+    </div>

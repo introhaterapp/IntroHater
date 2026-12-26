@@ -99,23 +99,38 @@ describe('GET /api/admin/analytics auth + shape', () => {
 
 describe('admin analytics page wiring', () => {
     const read = (rel) => fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
+    const adminSurface = () => [
+        read('web/src/pages/admin.astro'),
+        read('web/src/legacy/admin.html'),
+        read('web/public/js/pages/admin.js')
+    ].join('\n');
+    const adminKeysSurface = () => [
+        read('web/src/pages/admin-keys.astro'),
+        read('web/src/legacy/admin-keys.html'),
+        read('web/public/js/pages/admin-keys.js')
+    ].join('\n');
+    const analyticsSurface = () => [
+        read('web/src/pages/admin-analytics.astro'),
+        read('web/src/legacy/admin-analytics.html'),
+        read('web/public/js/pages/admin-analytics.js')
+    ].join('\n');
 
     it('admin.html nav links to the analytics page', () => {
-        expect(read('docs/admin.html')).toContain('admin-analytics.html');
+        expect(adminSurface()).toContain('admin-analytics.html');
     });
 
     it('admin-keys.html nav links to the analytics page', () => {
-        expect(read('docs/admin-keys.html')).toContain('admin-analytics.html');
+        expect(adminKeysSurface()).toContain('admin-analytics.html');
     });
 
     it('the analytics page loads its data from the admin endpoint', () => {
-        const page = read('docs/admin-analytics.html');
+        const page = analyticsSurface();
         expect(page).toContain('/api/admin/analytics');
         expect(page).toContain('/api/admin/login');
     });
 
     it('the analytics page renders the daily split, visitors, events and API usage fields', () => {
-        const page = read('docs/admin-analytics.html');
+        const page = analyticsSurface();
         // Daily keyed/keyless split + distinct visitors.
         expect(page).toContain('apiRequestsKeyed');
         expect(page).toContain('apiRequestsKeyless');
