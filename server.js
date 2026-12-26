@@ -214,6 +214,47 @@ app.use(helmet({
     },
     crossOriginEmbedderPolicy: false,
 }));
+
+// Page-scoped CSP unlock for the web player ONLY (owner-approved
+// Dec 26, 2026). The player is a bring-your-own-addon surface: it
+// must be able to fetch addon manifests and stream metadata from
+// arbitrary https origins, load poster images from CDNs, and play
+// remote https media (plus local-file blob URLs). Every other page
+// keeps the strict global policy above byte-for-byte, and even on
+// the player page script-src (and every directive not listed here)
+// stays exactly the global value. The widened header is DERIVED
+// from the header helmet just set for this request, replacing only
+// the three named directives in place (and inserting media-src,
+// which the global policy leaves unset so it falls back to
+// default-src), so the two policies cannot silently drift apart.
+const PLAY_PAGE_PATHS = new Set(['/play', '/play.html']);
+const PLAY_CSP_OVERRIDES = {
+    'connect-src': "connect-src 'self' https: wss: ws:",
+    'img-src': "img-src 'self' https: data: blob:",
+    'media-src': "media-src 'self' https: blob:"
+};
+app.use((req, res, next) => {
+    if (!PLAY_PAGE_PATHS.has(req.path)) return next();
+    const csp = res.getHeader('Content-Security-Policy');
+    if (typeof csp === 'string') {
+        const seen = new Set();
+        const directives = csp.split(';').filter(Boolean).map((directive) => {
+            const name = directive.trim().split(/\s+/, 1)[0];
+            if (PLAY_CSP_OVERRIDES[name]) {
+                seen.add(name);
+                return PLAY_CSP_OVERRIDES[name];
+            }
+            return directive;
+        });
+        if (!seen.has('media-src')) {
+            const imgIdx = directives.findIndex((d) => d.trim().startsWith('img-src'));
+            if (imgIdx >= 0) directives.splice(imgIdx + 1, 0, PLAY_CSP_OVERRIDES['media-src']);
+            else directives.push(PLAY_CSP_OVERRIDES['media-src']);
+        }
+        res.setHeader('Content-Security-Policy', directives.join(';'));
+    }
+    next();
+});
 app.use(hpp());
 
 // Arch plan item 5: CORS split. The global policy stays permissive
