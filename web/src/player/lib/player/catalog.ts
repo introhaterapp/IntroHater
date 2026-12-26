@@ -1,0 +1,420 @@
+/**
+ * Catalog client for the v2 player (SPEC v2 section 6).
+ *
+ * Primary shapes are the arm33 additions:
+ *   GET /api/v1/search?q=                  (player-shaped, our catalog only)
+ *   GET /api/v1/shows/:imdbId/episodes     (gains skipTimes per episode)
+ *   GET /api/v1/segments/:imdbId/:season   (season-at-a-time segments,
+ *                                           each with referenceDuration)
+ * Those ship separately as arm33. Until they answer, every function
+ * here falls back to what production already serves (the unversioned
+ * /api/search and the per-episode segments endpoint), so the player
+ * works today and gets sharper when arm33 lands. Parsing is
+ * defensive: unknown extra fields are ignored, missing fields
+ * degrade to nulls, and a malformed payload yields empty results
+ * rather than a throw.
+ */
+import type { FetchFn } from '../resolver';
+import { fetchSegments } from '../api.ts';
+import type {
+  EpisodeInfo,
+  EpisodeSegment,
+  SeasonSegmentSet,
+  ShowEpisodes,
+  ShowResult,
+  SkipTime,
+} from './types.ts';
+
+export const BASE = 'https://introhater.com';
+
+function getFetch(fetchFn?: FetchFn): FetchFn {
+  const f = fetchFn || (globalThis.fetch as FetchFn | undefined);
+  if (!f) throw new Error('No network stack is available in this context.');
+  return f;
+}
+
+async function getJson(fetchFn: FetchFn | undefined, url: string): Promise<unknown | null> {
+  try {
+    const res = await getFetch(fetchFn)(url);
+    if (!res || !res.ok) return null;
+    return (await res.json()) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function str(v: unknown): string | null {
+  return typeof v === 'string' && v ? v : null;
+}
+function num(v: unknown): number | null {
+  return typeof v === 'number' && isFinite(v) ? v : null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Search                                                              */
+/* ------------------------------------------------------------------ */
+
+function mapV1Result(raw: unknown): ShowResult | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const imdbId = str(o.imdbId) || str(o.imdbID);
+  if (!imdbId || !/^tt\d+$/.test(imdbId)) return null;
+  const cov = (o.coverage || null) as Record<string, unknown> | null;
+  return {
+    imdbId,
+    title: str(o.title) || str(o.Title) || imdbId,
+    year: str(o.year) || str(o.Year),
+    type: str(o.type) || str(o.Type) || 'series',
+    poster: str(o.poster) || str(o.Poster),
+    coverage: cov
+      ? {
+          episodesWithSkips: num(cov.episodesWithSkips) ?? 0,
+          episodesTracked: num(cov.episodesTracked) ?? 0,
+          seasonsCovered: Array.isArray(cov.seasonsCovered)
+            ? (cov.seasonsCovered as unknown[]).filter(
+                (n): n is number => typeof n === 'number',
+              )
+            : [],
+        }
+      : null,
+  };
+}
+
+/**
+ * Search our skip catalog. Tries the versioned player search first;
+ * on any failure falls back to the site's unversioned /api/search
+ * (OMDb-shaped, merges an external provider) and prefers its
+ * inCatalog hits, since only those are guaranteed catalog data.
+ */
+export async function searchCatalog(
+  q: string,
+  fetchFn?: FetchFn,
+): Promise<ShowResult[]> {
+  const query = q.trim();
+  if (!query) return [];
+  if (/^tt\d+$/.test(query)) {
+    const one = await searchCatalogV1(query, fetchFn);
+    if (one.length) return one;
+  }
+  const v1 = await searchCatalogV1(query, fetchFn);
+  if (v1.length) return v1;
+  return searchCatalogLegacy(query, fetchFn);
+}
+
+async function searchCatalogV1(q: string, fetchFn?: FetchFn): Promise<ShowResult[]> {
+  const data = await getJson(
+    fetchFn,
+    `${BASE}/api/v1/search?q=${encodeURIComponent(q)}`,
+  );
+  if (!data) return [];
+  const list = Array.isArray(data)
+    ? data
+    : Array.isArray((data as Record<string, unknown>).results)
+      ? ((data as Record<string, unknown>).results as unknown[])
+      : [];
+  return list
+    .map(mapV1Result)
+    .filter((r): r is ShowResult => r !== null)
+    .slice(0, 20);
+}
+
+async function searchCatalogLegacy(q: string, fetchFn?: FetchFn): Promise<ShowResult[]> {
+  const data = (await getJson(
+    fetchFn,
+    `${BASE}/api/search?q=${encodeURIComponent(q)}`,
+  )) as Record<string, unknown> | null;
+  const list = data && Array.isArray(data.Search) ? (data.Search as unknown[]) : [];
+  const mapped = list
+    .map((raw) => {
+      const r = mapV1Result(raw);
+      if (!r) return null;
+      const inCatalog = (raw as Record<string, unknown>).inCatalog === true;
+      return { r, inCatalog };
+    })
+    .filter((x): x is { r: ShowResult; inCatalog: boolean } => x !== null);
+  mapped.sort((a, b) => Number(b.inCatalog) - Number(a.inCatalog));
+  return mapped.map((x) => x.r);
+}
+
+/* ------------------------------------------------------------------ */
+/* Home coverage grid                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The home grid is coverage, not popularity: /api/catalog's media
+ * map, filtered to entries with posters and segments, sorted by
+ * segment count. Cached in memory for the session; the endpoint is
+ * heavy, so failures quietly yield an empty grid.
+ */
+let gridCache: ShowResult[] | null = null;
+
+export async function fetchCoverageGrid(fetchFn?: FetchFn): Promise<ShowResult[]> {
+  if (gridCache) return gridCache;
+  const data = (await getJson(fetchFn, `${BASE}/api/catalog`)) as Record<
+    string,
+    unknown
+  > | null;
+  const media = data && typeof data.media === 'object' ? (data.media as Record<string, unknown>) : null;
+  if (!media) return [];
+  const out: ShowResult[] = [];
+  for (const raw of Object.values(media)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const o = raw as Record<string, unknown>;
+    const imdbId = str(o.imdbId);
+    const poster = str(o.poster);
+    const total = num(o.totalSegments) ?? 0;
+    if (!imdbId || !poster || poster === 'N/A' || total <= 0) continue;
+    out.push({
+      imdbId,
+      title: str(o.title) || imdbId,
+      year: str(o.year),
+      type: str(o.type) || 'series',
+      poster,
+      coverage: null,
+      totalSegments: total,
+    });
+  }
+  out.sort((a, b) => (b.totalSegments ?? 0) - (a.totalSegments ?? 0));
+  gridCache = out.slice(0, 24);
+  return gridCache;
+}
+
+/* ------------------------------------------------------------------ */
+/* Episodes                                                            */
+/* ------------------------------------------------------------------ */
+
+function mapSkipTimes(raw: unknown): Record<string, SkipTime> | null {
+  if (!raw) return null;
+  const out: Record<string, SkipTime> = {};
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const o = item as Record<string, unknown>;
+      const label = str(o.label);
+      const start = num(o.start);
+      const end = num(o.end);
+      if (label && start !== null && end !== null && end > start) out[label] = { start, end };
+    }
+  } else if (typeof raw === 'object') {
+    for (const [label, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (!v || typeof v !== 'object') continue;
+      const o = v as Record<string, unknown>;
+      const start = num(o.start);
+      const end = num(o.end);
+      if (start !== null && end !== null && end > start) out[label] = { start, end };
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+export function mapEpisodesPayload(data: unknown, imdbId: string): ShowEpisodes | null {
+  if (!data || typeof data !== 'object') return null;
+  const o = data as Record<string, unknown>;
+  const list = Array.isArray(o.episodes) ? (o.episodes as unknown[]) : [];
+  const episodes: EpisodeInfo[] = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue;
+    const e = raw as Record<string, unknown>;
+    const season = num(e.season);
+    const episode = num(e.episode);
+    if (season === null || episode === null) continue;
+    const strList = (v: unknown): string[] =>
+      Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string') : [];
+    episodes.push({
+      season,
+      episode,
+      segmentCount: num(e.segmentCount) ?? 0,
+      labels: strList(e.labels),
+      live: strList(e.live),
+      inReview: strList(e.inReview),
+      skipTimes: mapSkipTimes(e.skipTimes),
+      runtime: num(e.runtime),
+      title: str(e.title),
+    });
+  }
+  episodes.sort((a, b) => a.season - b.season || a.episode - b.episode);
+  return {
+    imdbId: str(o.imdbId) || imdbId,
+    title: str(o.title),
+    year: str(o.year),
+    totalSegments: num(o.totalSegments) ?? episodes.reduce((n, e) => n + e.segmentCount, 0),
+    episodes,
+  };
+}
+
+export async function fetchShowEpisodes(
+  imdbId: string,
+  fetchFn?: FetchFn,
+): Promise<ShowEpisodes | null> {
+  const data = await getJson(fetchFn, `${BASE}/api/v1/shows/${encodeURIComponent(imdbId)}/episodes`);
+  return mapEpisodesPayload(data, imdbId);
+}
+
+/* ------------------------------------------------------------------ */
+/* Season segments                                                     */
+/* ------------------------------------------------------------------ */
+
+function mapSegmentList(raw: unknown): EpisodeSegment[] {
+  if (!Array.isArray(raw)) return [];
+  const out: EpisodeSegment[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    const start = num(o.start);
+    const end = num(o.end);
+    if (start === null || end === null || end <= start) continue;
+    out.push({
+      start,
+      end,
+      label: typeof o.label === 'string' ? o.label : 'Intro',
+      referenceDuration: num(o.referenceDuration),
+    });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * Parse a season-endpoint payload in any of the shapes the arm33
+ * addition plausibly takes: an episodes array of per-episode
+ * objects, an episodes map keyed by episode number, or a flat
+ * segment list carrying videoIds. Returns null when nothing usable
+ * is present.
+ */
+export function parseSeasonPayload(data: unknown): SeasonSegmentSet | null {
+  if (!data || typeof data !== 'object') return null;
+  const o = data as Record<string, unknown>;
+  const byEpisode: SeasonSegmentSet['byEpisode'] = new Map();
+
+  const takeEpisode = (ep: number, value: unknown) => {
+    if (!value || typeof value !== 'object') return;
+    const v = value as Record<string, unknown>;
+    const segments = mapSegmentList(v.segments);
+    if (!segments.length && !Array.isArray(v.segments)) return;
+    byEpisode.set(ep, {
+      segments,
+      referenceDuration: num(v.referenceDuration),
+      durationObservations: num(v.durationObservations) ?? 0,
+    });
+  };
+
+  if (Array.isArray(o.episodes)) {
+    for (const item of o.episodes) {
+      if (!item || typeof item !== 'object') continue;
+      const ep = num((item as Record<string, unknown>).episode);
+      if (ep !== null) takeEpisode(ep, item);
+    }
+  } else if (o.episodes && typeof o.episodes === 'object') {
+    for (const [k, v] of Object.entries(o.episodes as Record<string, unknown>)) {
+      const ep = parseInt(k, 10);
+      if (isFinite(ep)) takeEpisode(ep, v);
+    }
+  } else if (Array.isArray(o.segments)) {
+    // Flat list: group by the episode number in each videoId.
+    for (const item of o.segments as unknown[]) {
+      if (!item || typeof item !== 'object') continue;
+      const s = item as Record<string, unknown>;
+      const vid = str(s.videoId) || '';
+      const m = vid.match(/:(\d+):(\d+)$/);
+      if (!m) continue;
+      const ep = parseInt(m[2], 10);
+      const cur = byEpisode.get(ep) || { segments: [], referenceDuration: null, durationObservations: 0 };
+      cur.segments.push(...mapSegmentList([item]));
+      if (cur.referenceDuration === null) cur.referenceDuration = num(s.referenceDuration);
+      byEpisode.set(ep, cur);
+    }
+  }
+  if (!byEpisode.size) return null;
+  return { byEpisode, fromSeasonEndpoint: true };
+}
+
+const seasonCache = new Map<string, { at: number; set: SeasonSegmentSet }>();
+export const SEASON_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Segments for a whole season, one call (SPEC section 12). Falls
+ * back to per-episode reads against the long-standing endpoint
+ * when the season endpoint is absent; reference durations are
+ * null on that path. Cached locally for 24 hours per the spec.
+ */
+export async function fetchSeasonSegments(
+  imdbId: string,
+  season: number,
+  fetchFn?: FetchFn,
+  now: number = Date.now(),
+): Promise<SeasonSegmentSet> {
+  const key = imdbId + ':' + season;
+  const hit = seasonCache.get(key);
+  if (hit && now - hit.at < SEASON_CACHE_TTL_MS) return hit.set;
+  const data = await getJson(
+    fetchFn,
+    `${BASE}/api/v1/segments/${encodeURIComponent(imdbId)}/${season}`,
+  );
+  const parsed = parseSeasonPayload(data);
+  if (parsed) {
+    seasonCache.set(key, { at: now, set: parsed });
+    return parsed;
+  }
+  // Fallback: per-episode reads. The caller passes the episode list
+  // it cares about via fetchSeasonSegmentsForEpisodes; here we can
+  // only discover episodes from the episodes endpoint.
+  const show = await fetchShowEpisodes(imdbId, fetchFn);
+  const eps = show ? show.episodes.filter((e) => e.season === season) : [];
+  const set = await fetchEpisodesIndividually(imdbId, season, eps.map((e) => e.episode), fetchFn);
+  seasonCache.set(key, { at: now, set });
+  return set;
+}
+
+export async function fetchEpisodesIndividually(
+  imdbId: string,
+  season: number,
+  episodeNumbers: number[],
+  fetchFn?: FetchFn,
+): Promise<SeasonSegmentSet> {
+  const byEpisode: SeasonSegmentSet['byEpisode'] = new Map();
+  await Promise.all(
+    episodeNumbers.map(async (ep) => {
+      try {
+        const segs = await fetchSegments(`${imdbId}:${season}:${ep}`, fetchFn);
+        byEpisode.set(ep, {
+          segments: segs.map((s) => ({
+            start: s.start,
+            end: s.end,
+            label: s.type,
+            referenceDuration: null,
+          })),
+          referenceDuration: null,
+          durationObservations: 0,
+        });
+      } catch {
+        byEpisode.set(ep, { segments: [], referenceDuration: null, durationObservations: 0 });
+      }
+    }),
+  );
+  return { byEpisode, fromSeasonEndpoint: false };
+}
+
+/* ------------------------------------------------------------------ */
+/* Posters from public metadata                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Poster for an IMDb ID from the IMDb suggestion endpoint (the
+ * extension already holds its host permission; metadata is
+ * decoration and this never blocks playback).
+ */
+export async function posterForImdb(imdbId: string, fetchFn?: FetchFn): Promise<string | null> {
+  const first = imdbId.charAt(2) || 't';
+  const data = (await getJson(
+    fetchFn,
+    `https://v3.sg.media-imdb.com/suggestion/${first}/${encodeURIComponent(imdbId)}.json`,
+  )) as Record<string, unknown> | null;
+  const list = data && Array.isArray(data.d) ? (data.d as unknown[]) : [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue;
+    const o = raw as Record<string, unknown>;
+    if (o.id !== imdbId) continue;
+    const img = o.i as Record<string, unknown> | undefined;
+    return img ? str(img.imageUrl) : null;
+  }
+  return null;
+}

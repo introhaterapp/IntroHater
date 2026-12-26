@@ -1,0 +1,23 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageIsland from '../islands/PageIsland.tsx';
+import PlayerApp from '../islands/PlayerApp.tsx';
+---
+<BaseLayout
+    title="IntroHater Player"
+    description="The IntroHater web player: browse the catalog, connect your own sources, and watch with community skip times applied."
+    robots="noindex, nofollow"
+>
+    <section class="section">
+        <div class="container">
+            <div class="page-hero">
+                <p class="eyebrow">The player</p>
+                <h1 class="page-hero-title">Watch with skips</h1>
+                <p class="page-hero-subtitle">Browse the catalog and play your own files and streams with IntroHater skip times applied. Sources are yours: this page hosts and indexes no video.</p>
+            </div>
+            <PageIsland client:load name="player">
+                <PlayerApp client:load />
+            </PageIsland>
+        </div>
+    </section>
+</BaseLayout>

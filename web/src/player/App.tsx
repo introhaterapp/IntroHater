@@ -1,0 +1,1640 @@
+/**
+ * IntroHater player v2 (SPEC v2): a player for the user's own
+ * library that knows what a TV show is.
+ *
+ * Home is the catalog and the user's library, not a file list.
+ * Streams come only from the user's own sources: their debrid
+ * cloud, stream addons they configured, pasted links and magnets,
+ * and local files. This shell conducts the shared core in
+ * lib/player (catalog, addons, ranker, probe, confidence, binge);
+ * playback state lives in this page (SPEC section 3). Web
+ * surface: providers are gated (see components/connect.tsx) and
+ * state lives in local storage.
+ */
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { fetchSegments } from './lib/api';
+import { baseName, fmtSize, fmtTime, isVideo, parseFilename } from './lib/debrid/parse';
+import {
+  providerName,
+  rdAddLink,
+  rdAddMagnetTracked,
+  rdCloudRows,
+  rdTorrentProgress,
+  rdTranscode,
+  tbAddLink,
+  tbAddMagnetTracked,
+  tbCheckCached,
+  tbCloudRows,
+  tbTorrentProgress,
+  type FileRow,
+} from './lib/debrid/providers';
+import { loadAutoskipPref, saveAutoskipPref } from './lib/debrid/store';
+import { AddonStore } from './lib/player/addons';
+import {
+  fetchEpisodesIndividually,
+  fetchSeasonSegments,
+  fetchShowEpisodes,
+  searchCatalog,
+} from './lib/player/catalog';
+import {
+  COPY_B_ACTIONS,
+  COPY_C_ACTIONS,
+  COPY_D_ACTIONS,
+  COPY_E_ACTIONS,
+  COPY_E_TITLE,
+  copyBNoStreams,
+  copyCUnplayable,
+  copyDCaching,
+  copyEExpanded,
+  skipPromptText,
+  skipToastText,
+} from './lib/player/copy';
+import { classifySegment, SeekEvidence } from './lib/player/confidence';
+import { PlayerEngine, type EngineSegment } from './lib/player/engine';
+import { BingeMachine } from './lib/player/binge';
+import { identifyFile } from './lib/player/identify';
+import {
+  candidatesFromCloudRows,
+  durationInBand,
+  firstAutoPick,
+  ladderStep,
+  resolveWithTimeout,
+  type LadderState,
+} from './lib/player/pipeline';
+import { probeUrl, probeWithElement } from './lib/player/probe';
+import {
+  defaultVideoRank,
+  rankCandidates,
+  type FailureKind,
+  type RankedCandidate,
+} from './lib/player/ranker';
+import {
+  webKV,
+  folderKeyOf,
+  loadContinueWatching,
+  loadFailureMemory,
+  loadFolderMemory,
+  loadFpsConfirmed,
+  loadPlayerSettings,
+  loadProbeBadges,
+  loadReleaseMemory,
+  recordContinueWatching,
+  recordFailure,
+  recordFolderMemory,
+  recordFpsConfirmed,
+  recordProbeBadge,
+  recordReleaseMemory,
+  releaseFingerprintKey,
+  savePlayerSettings,
+  type ContinueEntry,
+  type ProbeBadge,
+} from './lib/player/state';
+import {
+  candidateKey,
+  fingerprintOf,
+  type SeasonSegmentSet,
+  type ShowResult,
+  type StreamCandidate,
+} from './lib/player/types';
+import { useDebridConnect, StatusLine, EMPTY_STATUS, type Status } from './components/connect';
+import Home from './components/Home';
+import ShowPage from './components/ShowPage';
+import SettingsPanel from './components/SettingsPanel';
+import { AddonModal, ChooserModal, ConnectModal, SourcePickerModal } from './components/Modals';
+import type { CloudMatch, PlayTarget, PlayerApi } from './components/shared';
+import { videoIdOf } from './components/shared';
+
+type View = { kind: 'home' } | { kind: 'show'; imdbId: string } | { kind: 'settings' } | { kind: 'watch' };
+
+interface PanelDState {
+  service: string;
+  torrentId: string | number;
+  pct: number | null;
+  speedBps: number | null;
+  etaSec: number | null;
+  startedAt: number;
+  notify: boolean;
+  fileRow: FileRow | null;
+  target: PlayTarget;
+}
+
+export default function App() {
+  const kv = useMemo(() => webKV, []);
+  const addonStoreRef = useRef<AddonStore | null>(null);
+  if (!addonStoreRef.current) addonStoreRef.current = new AddonStore(kv);
+  const addonStore = addonStoreRef.current;
+
+  const [view, setView] = useState<View>({ kind: 'home' });
+  const [addonsVersion, setAddonsVersion] = useState(0);
+  const [autoSkip, setAutoSkip] = useState(true);
+  const [allow4k, setAllow4k] = useState(false);
+  const [cwEntries, setCwEntries] = useState<ContinueEntry[]>([]);
+  const [cloudMatches, setCloudMatches] = useState<CloudMatch[]>([]);
+  const [unsortedRows, setUnsortedRows] = useState<FileRow[]>([]);
+  const [cloudKnown, setCloudKnown] = useState(false);
+  const [probeBadges, setProbeBadges] = useState<Record<string, ProbeBadge>>({});
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<ShowResult[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  const [watchTarget, setWatchTarget] = useState<PlayTarget | null>(null);
+  const [nowPlaying, setNowPlaying] = useState('');
+  const [watchStatus, setWatchStatus] = useState<Status>(EMPTY_STATUS);
+  const [uiSegments, setUiSegments] = useState<EngineSegment[]>([]);
+  const [undoToast, setUndoToast] = useState<{ seg: EngineSegment } | null>(null);
+  const [promptSeg, setPromptSeg] = useState<{ seg: EngineSegment; target: number } | null>(null);
+  const [eToast, setEToast] = useState<{ seg: EngineSegment; fileSec: number; refSec: number } | null>(null);
+  const [panelB, setPanelB] = useState<{ text: string } | null>(null);
+  const [panelC, setPanelC] = useState<{ count: number; ranked: RankedCandidate[] } | null>(null);
+  const [panelD, setPanelD] = useState<PanelDState | null>(null);
+  const [bingeNote, setBingeNote] = useState('');
+  const [nextReady, setNextReady] = useState(false);
+
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [addonOpen, setAddonOpen] = useState(false);
+  const [chooser, setChooser] = useState<{
+    filename: string;
+    choices: ShowResult[];
+    runtimeDemoted: boolean;
+    onPick: (s: ShowResult) => void;
+  } | null>(null);
+  const [picker, setPicker] = useState<{ target: PlayTarget; loading: boolean; ranked: RankedCandidate[] } | null>(null);
+  const [pickerFailures, setPickerFailures] = useState<Map<string, string>>(new Map());
+
+  const connect = useDebridConnect(() => {
+    void scanCloud();
+    if (pendingPlayRef.current) {
+      const p = pendingPlayRef.current;
+      pendingPlayRef.current = null;
+      setConnectOpen(false);
+      void playEpisode(p.target, p.opts);
+    } else if (pendingCandidateRef.current) {
+      const p = pendingCandidateRef.current;
+      pendingCandidateRef.current = null;
+      setConnectOpen(false);
+      const first = p.ranked.find((r) => !r.manualOnly) || p.ranked[0];
+      if (first) void startCandidate(p.target, first, p.ranked);
+    }
+  });
+
+  /* ---------------- playback machinery refs ---------------- */
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const engineRef = useRef<PlayerEngine | null>(null);
+  if (!engineRef.current) engineRef.current = new PlayerEngine();
+  const bingeRef = useRef<BingeMachine | null>(null);
+  const seekEvidenceRef = useRef(new SeekEvidence());
+  const playSeqRef = useRef(0);
+  const currentTargetRef = useRef<PlayTarget | null>(null);
+  const currentCandidateRef = useRef<StreamCandidate | null>(null);
+  const currentRankedRef = useRef<RankedCandidate[]>([]);
+  const ladderRef = useRef<LadderState>({ failedKeys: new Set(), failures: [] });
+  const seasonSegsRef = useRef<{ key: string; set: SeasonSegmentSet } | null>(null);
+  const probeChaptersRef = useRef<{ start: number }[] | null>(null);
+  const episodesCacheRef = useRef(new Map<string, Awaited<ReturnType<typeof fetchShowEpisodes>>>());
+  const searchCacheRef = useRef(new Map<string, Promise<ShowResult[]>>());
+  const pendingPlayRef = useRef<{ target: PlayTarget; opts?: { seekTo?: number } } | null>(null);
+  const pendingCandidateRef = useRef<{ target: PlayTarget; ranked: RankedCandidate[] } | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const promptSegRef = useRef<EngineSegment | null>(null);
+  const cwLastRef = useRef(0);
+  const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const eShownRef = useRef(new Set<string>());
+  const transcodeTriedRef = useRef(false);
+  const panelDRef = useRef<PanelDState | null>(null);
+  panelDRef.current = panelD;
+  const cloudMatchesRef = useRef<CloudMatch[]>([]);
+  cloudMatchesRef.current = cloudMatches;
+  const failuresRef = useRef<Map<string, string>>(new Map());
+  const videoRankRef = useRef<Promise<(codec: string | null) => number> | null>(null);
+  const lastResolveRef = useRef<{ rdFileId?: string; rdStreamable?: boolean }>({});
+  const metadataTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const firstFrameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const advancingRef = useRef(false);
+  const pendingSeekRef = useRef<number | null>(null);
+  const segmentsLoadedForRef = useRef('');
+  const nextTargetRef = useRef<PlayTarget | null>(null);
+  const lastTimeRef = useRef<number | null>(null);
+  const reclassifiedRef = useRef(new Set<string>());
+
+  /* ---------------- init ---------------- */
+  useEffect(() => {
+    (async () => {
+      const [on, settings, badges, failures] = await Promise.all([
+        loadAutoskipPref(),
+        loadPlayerSettings(kv),
+        loadProbeBadges(kv),
+        loadFailureMemory(kv),
+      ]);
+      setAutoSkip(on);
+      engineRef.current!.autoSkip = on;
+      setAllow4k(settings.allow4k);
+      setProbeBadges(badges);
+      failuresRef.current = failures;
+      setPickerFailures(failures);
+      await addonStore.load();
+      setAddonsVersion((v) => v + 1);
+      setCwEntries(await loadContinueWatching(kv));
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (connect.key) void scanCloud();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connect.key, connect.provider]);
+
+  /* ---------------- search ---------------- */
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setResults([]);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      void searchCatalog(q).then((r) => {
+        if (live) {
+          setResults(r);
+          setSearchOpen(true);
+        }
+      });
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [query]);
+
+  function cachedSearch(title: string): Promise<ShowResult[]> {
+    const key = title.toLowerCase();
+    let p = searchCacheRef.current.get(key);
+    if (!p) {
+      p = searchCatalog(title);
+      searchCacheRef.current.set(key, p);
+    }
+    return p;
+  }
+
+  /* ---------------- cloud scan and matching ---------------- */
+  async function scanCloud(): Promise<CloudMatch[]> {
+    const key = connect.key;
+    if (!key) {
+      setCloudKnown(false);
+      return [];
+    }
+    let rows: FileRow[] = [];
+    try {
+      rows = connect.provider === 'realdebrid' ? await rdCloudRows(key) : await tbCloudRows(key);
+    } catch {
+      setCloudKnown(false);
+      return cloudMatchesRef.current;
+    }
+    const matches: CloudMatch[] = [];
+    const unsorted: FileRow[] = [];
+    for (const row of rows) {
+      const parsed = parseFilename(row.title);
+      if (parsed.season === null || parsed.episode === null || !parsed.title) {
+        unsorted.push(row);
+        continue;
+      }
+      const folderImdb = await loadFolderMemory(kv, folderKeyOf(row.title));
+      const ident = await identifyFile({
+        filename: row.title,
+        search: cachedSearch,
+        folderMemoryImdbId: folderImdb,
+      });
+      if (ident.status === 'matched' && ident.imdbId) {
+        const showRes = (await cachedSearch(parsed.title)).find((s) => s.imdbId === ident.imdbId);
+        matches.push({
+          videoId: `${ident.imdbId}:${parsed.season}:${parsed.episode}`,
+          imdbId: ident.imdbId,
+          season: parsed.season,
+          episode: parsed.episode,
+          showTitle: showRes ? showRes.title : parsed.title,
+          poster: showRes ? showRes.poster : null,
+          row,
+          filePath: row.title,
+        });
+      } else {
+        unsorted.push(row);
+      }
+    }
+    setCloudMatches(matches);
+    setUnsortedRows(unsorted);
+    setCloudKnown(true);
+    return matches;
+  }
+
+  /* ---------------- catalog helpers ---------------- */
+  async function episodesFor(imdbId: string) {
+    if (!episodesCacheRef.current.has(imdbId)) {
+      episodesCacheRef.current.set(imdbId, await fetchShowEpisodes(imdbId));
+    }
+    return episodesCacheRef.current.get(imdbId) ?? null;
+  }
+
+  async function nextEpisodeOf(t: PlayTarget): Promise<PlayTarget | null> {
+    const show = await episodesFor(t.imdbId);
+    if (!show) return null;
+    const idx = show.episodes.findIndex((e) => e.season === t.season && e.episode === t.episode);
+    const next = idx >= 0 ? show.episodes[idx + 1] : undefined;
+    if (!next) return null;
+    return { imdbId: t.imdbId, season: next.season, episode: next.episode, showTitle: t.showTitle, poster: t.poster };
+  }
+
+  async function seasonSegmentsFor(t: PlayTarget): Promise<SeasonSegmentSet> {
+    const key = t.imdbId + ':' + t.season;
+    if (seasonSegsRef.current && seasonSegsRef.current.key === key) return seasonSegsRef.current.set;
+    const set = await fetchSeasonSegments(t.imdbId, t.season);
+    seasonSegsRef.current = { key, set };
+    return set;
+  }
+
+  /* ---------------- ranking context ---------------- */
+  function getVideoRank(): Promise<(codec: string | null) => number> {
+    if (!videoRankRef.current) {
+      videoRankRef.current = (async () => {
+        const mc = (navigator as unknown as {
+          mediaCapabilities?: {
+            decodingInfo: (c: unknown) => Promise<{ supported: boolean; smooth: boolean }>;
+          };
+        }).mediaCapabilities;
+        if (!mc) return defaultVideoRank;
+        const test = async (contentType: string): Promise<boolean> => {
+          try {
+            const r = await mc.decodingInfo({
+              type: 'file',
+              video: { contentType, width: 1920, height: 1080, bitrate: 8000000, framerate: 30 },
+            });
+            return r.supported && r.smooth;
+          } catch {
+            return false;
+          }
+        };
+        const [hevc, av1] = await Promise.all([
+          test('video/mp4; codecs="hvc1.1.6.L120.90"'),
+          test('video/mp4; codecs="av01.0.08M.08"'),
+        ]);
+        return (codec: string | null): number => {
+          if (codec === 'hevc') return hevc ? 1 : 3;
+          if (codec === 'av1') return av1 ? 1 : 3;
+          return defaultVideoRank(codec);
+        };
+      })();
+    }
+    return videoRankRef.current;
+  }
+
+  async function rankFor(target: PlayTarget, candidates: StreamCandidate[]): Promise<RankedCandidate[]> {
+    const show = await episodesFor(target.imdbId);
+    const ep = show
+      ? show.episodes.find((e) => e.season === target.season && e.episode === target.episode)
+      : undefined;
+    const memory = await loadReleaseMemory(kv, target.imdbId, target.season);
+    const segs =
+      seasonSegsRef.current && seasonSegsRef.current.key === target.imdbId + ':' + target.season
+        ? seasonSegsRef.current.set.byEpisode.get(target.episode)
+        : undefined;
+    const conn = (navigator as unknown as { connection?: { downlink?: number } }).connection;
+    const { ranked } = rankCandidates(candidates, {
+      ref: { season: target.season, episode: target.episode, type: 'series' },
+      allow4k,
+      memory,
+      videoRank: await getVideoRank(),
+      throughputMbps: conn && typeof conn.downlink === 'number' ? conn.downlink : null,
+      runtimeSec: ep && ep.runtime ? ep.runtime : null,
+      referenceDuration: segs ? segs.referenceDuration : null,
+      failureMemory: failuresRef.current,
+    });
+    return ranked;
+  }
+
+  /* ---------------- candidate gathering (lazy probes only) ---------------- */
+  async function gatherCandidates(target: PlayTarget): Promise<StreamCandidate[]> {
+    const vid = videoIdOf(target);
+    const out: StreamCandidate[] = [];
+    const matches = cloudMatchesRef.current.filter((m) => m.videoId === vid);
+    if (matches.length) {
+      out.push(...candidatesFromCloudRows(matches.map((m) => m.row)));
+    }
+    if (addonStore.list().length) {
+      const { candidates, anyRateLimited } = await addonStore.queryStreams('series', vid);
+      out.push(...candidates);
+      if (anyRateLimited) bingeRef.current?.noteRateLimited(300);
+    }
+    // TorBox cache probe for hash candidates (the check Real-Debrid no longer has).
+    if (connect.provider === 'torbox' && connect.key) {
+      const hashes = out.filter((c) => c.infoHash).map((c) => c.infoHash!);
+      if (hashes.length) {
+        try {
+          const cached = await tbCheckCached(connect.key, hashes);
+          for (const c of out) {
+            if (c.infoHash && cached.has(c.infoHash)) c.cached = cached.get(c.infoHash) ?? null;
+          }
+        } catch {
+          /* unknown stays unknown */
+        }
+      }
+    }
+    void recordProbeBadge(kv, vid, out.length > 0).then(async () => {
+      setProbeBadges(await loadProbeBadges(kv));
+    });
+    return out;
+  }
+
+  async function resolveHashCandidate(c: StreamCandidate): Promise<{ url: string; name: string }> {
+    if (!connect.key) throw new Error('connect-needed');
+    const magnet = 'magnet:?xt=urn:btih:' + c.infoHash;
+    const pick = (rows: FileRow[]): FileRow => {
+      if (c.fileIdx != null && rows[c.fileIdx]) return rows[c.fileIdx];
+      const byName = rows.find((r) => baseName(r.title) === baseName(c.filename));
+      if (byName) return byName;
+      const vids = rows.filter((r) => isVideo(r.title));
+      if (vids.length) return vids[0];
+      throw new Error('No video file came back for that stream.');
+    };
+    if (connect.provider === 'realdebrid') {
+      const { rows } = await rdAddMagnetTracked(connect.key, magnet);
+      return pick(rows).play(() => {});
+    }
+    const { rows } = await tbAddMagnetTracked(connect.key, magnet, () => {});
+    return pick(rows).play(() => {});
+  }
+
+  async function resolveCandidate(
+    c: StreamCandidate,
+  ): Promise<{ url: string; name: string; rdFileId?: string; rdStreamable?: boolean }> {
+    if (c.url) return { url: c.url, name: c.filename };
+    if (c.resolve) return resolveWithTimeout(c.resolve());
+    if (c.infoHash) return resolveWithTimeout(resolveHashCandidate(c));
+    throw new Error('That source cannot be played here.');
+  }
+
+  /* ---------------- the ladder ---------------- */
+  function clearPlayTimers() {
+    if (metadataTimerRef.current) clearTimeout(metadataTimerRef.current);
+    if (firstFrameTimerRef.current) clearTimeout(firstFrameTimerRef.current);
+    metadataTimerRef.current = null;
+    firstFrameTimerRef.current = null;
+  }
+
+  async function startCandidate(
+    target: PlayTarget,
+    entry: RankedCandidate,
+    ranked: RankedCandidate[],
+    seekTo?: number,
+  ): Promise<void> {
+    const v = videoRef.current;
+    if (!v) {
+      setTimeout(() => void startCandidate(target, entry, ranked, seekTo), 250);
+      return;
+    }
+    const seq = ++playSeqRef.current;
+    const c = entry.candidate;
+    currentCandidateRef.current = c;
+    currentRankedRef.current = ranked;
+    setWatchStatus({ msg: 'Loading ' + c.filename + ' ...' });
+    let resolved: { url: string; name: string; rdFileId?: string; rdStreamable?: boolean };
+    try {
+      resolved = await resolveCandidate(c);
+    } catch (e) {
+      if (seq !== playSeqRef.current) return;
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg === 'connect-needed') {
+        pendingCandidateRef.current = { target, ranked };
+        setConnectOpen(true);
+        setWatchStatus({ msg: 'Connect a debrid account to resolve that stream.' });
+        return;
+      }
+      await failAndAdvance(msg === 'resolve-timeout' ? 'resolve-timeout' : 'unknown');
+      return;
+    }
+    if (seq !== playSeqRef.current) return;
+    lastResolveRef.current = { rdFileId: resolved.rdFileId, rdStreamable: resolved.rdStreamable };
+
+    // Probe before playing: header bytes plus a detached element.
+    const [bytes, el] = await Promise.all([probeUrl(resolved.url), probeWithElement(resolved.url, 10000)]);
+    if (seq !== playSeqRef.current) return;
+    if (el.error && !bytes.ok) {
+      await failAndAdvance(bytes.container ? 'no-video' : 'container');
+      return;
+    }
+    const duration = el.durationSec ?? bytes.durationSec;
+    const show = await episodesFor(target.imdbId);
+    const ep = show
+      ? show.episodes.find((e) => e.season === target.season && e.episode === target.episode)
+      : undefined;
+    const expected = ep && ep.runtime ? ep.runtime : null;
+    if (duration && expected && !durationInBand(duration, expected)) {
+      await failAndAdvance('duration-band');
+      return;
+    }
+    probeChaptersRef.current = bytes.chapters;
+    if (bytes.container && !c.meta.container) c.meta = { ...c.meta, container: bytes.container };
+    if (bytes.videoCodec && !c.meta.videoCodec) c.meta = { ...c.meta, videoCodec: bytes.videoCodec };
+    if (bytes.audioCodec && !c.meta.audioCodec) c.meta = { ...c.meta, audioCodec: bytes.audioCodec };
+
+    pendingSeekRef.current = seekTo ?? null;
+    segmentsLoadedForRef.current = '';
+    v.src = resolved.url;
+    setNowPlaying('Now playing: ' + (resolved.name || c.filename));
+    setWatchStatus(EMPTY_STATUS);
+    const pr = v.play();
+    if (pr && pr.catch) pr.catch(() => {});
+    clearPlayTimers();
+    metadataTimerRef.current = setTimeout(() => {
+      if (seq === playSeqRef.current && videoRef.current && videoRef.current.readyState < 1) {
+        void failAndAdvance('metadata-timeout');
+      }
+    }, 10000);
+    firstFrameTimerRef.current = setTimeout(() => {
+      const vv = videoRef.current;
+      if (seq === playSeqRef.current && vv && (vv.readyState < 3 || vv.videoWidth === 0)) {
+        void failAndAdvance(vv.videoWidth === 0 && vv.readyState >= 2 ? 'no-video' : 'first-frame');
+      }
+    }, 15000);
+  }
+
+  async function failAndAdvance(kind: FailureKind): Promise<void> {
+    if (advancingRef.current) return;
+    advancingRef.current = true;
+    try {
+      const target = currentTargetRef.current;
+      const cand = currentCandidateRef.current;
+      if (!target || !cand) return;
+      clearPlayTimers();
+      const key = candidateKey(cand);
+      await recordFailure(kv, key, kind);
+      failuresRef.current.set(key, kind);
+      setPickerFailures(new Map(failuresRef.current));
+
+      // Real-Debrid transcode rung: a format failure on a streamable
+      // RD file tries the provider's converted renditions before
+      // the ladder moves on. Presented honestly, never promised.
+      const formatKinds: FailureKind[] = ['container', 'no-video', 'no-audio', 'media-error'];
+      if (
+        !transcodeTriedRef.current &&
+        connect.provider === 'realdebrid' &&
+        connect.key &&
+        lastResolveRef.current.rdStreamable &&
+        lastResolveRef.current.rdFileId &&
+        formatKinds.includes(kind)
+      ) {
+        transcodeTriedRef.current = true;
+        try {
+          const rends = await rdTranscode(connect.key, lastResolveRef.current.rdFileId);
+          const v = videoRef.current;
+          const canHls = v ? v.canPlayType('application/vnd.apple.mpegurl') !== '' : false;
+          const order = canHls
+            ? ['apple', 'liveMP4', 'h264WebM', 'dash']
+            : ['liveMP4', 'h264WebM', 'apple', 'dash'];
+          const pick = order
+            .map((k) => rends.find((r) => r.kind === k))
+            .find((r) => r && r.kind !== 'dash');
+          if (pick && v) {
+            setWatchStatus({
+              msg: 'That file would not play directly, so this is the Real-Debrid converted stream for it.',
+            });
+            segmentsLoadedForRef.current = '';
+            v.src = pick.url;
+            const pr = v.play();
+            if (pr && pr.catch) pr.catch(() => {});
+            return;
+          }
+        } catch {
+          /* fall through to the ladder */
+        }
+      }
+
+      const next = ladderStep(ladderRef.current, currentRankedRef.current, cand, kind);
+      if (next) {
+        await startCandidate(target, next, currentRankedRef.current);
+        return;
+      }
+      const ranked = currentRankedRef.current;
+      if (ranked.length && ladderRef.current.failures.length) {
+        setPanelC({ count: ranked.length, ranked });
+      } else {
+        await showNoStreams(target);
+      }
+    } finally {
+      advancingRef.current = false;
+    }
+  }
+
+  async function showNoStreams(target: PlayTarget): Promise<void> {
+    const set = await seasonSegmentsFor(target);
+    const epSegs = set.byEpisode.get(target.episode);
+    const intro = epSegs ? epSegs.segments.find((s) => s.label === 'Intro') : undefined;
+    const credits = epSegs ? epSegs.segments.find((s) => s.label === 'Credits') : undefined;
+    if (intro || credits) {
+      setPanelB({
+        text: copyBNoStreams(
+          intro ? fmtTime(intro.end - intro.start) : null,
+          credits ? fmtTime(credits.end - credits.start) : null,
+        ),
+      });
+    } else {
+      setWatchStatus({ msg: 'No streams found for this episode, and we have no skip data for it either.' });
+    }
+  }
+
+  /* ---------------- segments and confidence ---------------- */
+  async function setupSegments(duration: number): Promise<void> {
+    const target = currentTargetRef.current;
+    const v = videoRef.current;
+    if (!target || !v) return;
+    const vid = videoIdOf(target);
+    if (segmentsLoadedForRef.current === vid) return;
+    segmentsLoadedForRef.current = vid;
+    const set = await seasonSegmentsFor(target);
+    let epSegs = set.byEpisode.get(target.episode);
+    if (!epSegs) {
+      const single = await fetchEpisodesIndividually(target.imdbId, target.season, [target.episode]);
+      epSegs = single.byEpisode.get(target.episode);
+    }
+    const segs = epSegs ? epSegs.segments : [];
+    // Duration observation for reference medians (Phase 0 write path).
+    void fetchSegments(vid, undefined, duration).catch(() => undefined);
+
+    const cand = currentCandidateRef.current;
+    const fpKey = cand ? releaseFingerprintKey(fingerprintOf(cand)) : '';
+    const fpsSet = await loadFpsConfirmed(kv);
+    const chapters = probeChaptersRef.current;
+    const engine = engineRef.current!;
+    const classified = segs.map((s) =>
+      classifySegment(s, duration, {
+        chapters,
+        fpsConfirmed: fpsSet.has(fpKey),
+        seekOffset: seekEvidenceRef.current.confirmed(s),
+      }),
+    );
+    engine.setSegments(classified);
+    setUiSegments(engine.getSegments());
+
+    // Copy E: a band-driven holdback is announced once per episode.
+    const held = classified.find(
+      (s) => s.reason === 'band' && s.mode !== 'full' && s.delta !== null && s.referenceDuration,
+    );
+    if (held && !eShownRef.current.has(vid)) {
+      eShownRef.current.add(vid);
+      const pub = engine.getSegments().find((g) => g.label === held.label && g.start === held.start);
+      setEToast({ seg: pub || (held as EngineSegment), fileSec: duration, refSec: held.referenceDuration! });
+    }
+
+    // Sticky release memory: a clean play records its fingerprint
+    // after 30 seconds without a ladder failure.
+    if (releaseTimerRef.current) clearTimeout(releaseTimerRef.current);
+    const failuresAtStart = ladderRef.current.failures.length;
+    releaseTimerRef.current = setTimeout(() => {
+      if (
+        currentTargetRef.current &&
+        videoIdOf(currentTargetRef.current) === vid &&
+        ladderRef.current.failures.length === failuresAtStart &&
+        cand
+      ) {
+        void recordReleaseMemory(kv, target.imdbId, target.season, fingerprintOf(cand));
+      }
+    }, 30000);
+  }
+
+  /* ---------------- play orchestration ---------------- */
+  function resetWatchState() {
+    setPanelB(null);
+    setPanelC(null);
+    setPanelD(null);
+    setUndoToast(null);
+    setPromptSeg(null);
+    setEToast(null);
+    setUiSegments([]);
+    setBingeNote('');
+    setNextReady(false);
+    ladderRef.current = { failedKeys: new Set(), failures: [] };
+    transcodeTriedRef.current = false;
+    probeChaptersRef.current = null;
+    segmentsLoadedForRef.current = '';
+    seekEvidenceRef.current = new SeekEvidence();
+    engineRef.current!.setSegments([]);
+    if (releaseTimerRef.current) clearTimeout(releaseTimerRef.current);
+  }
+
+  async function playEpisode(target: PlayTarget, opts?: { seekTo?: number }): Promise<void> {
+    playSeqRef.current++;
+    currentTargetRef.current = target;
+    setWatchTarget(target);
+    setView({ kind: 'watch' });
+    resetWatchState();
+    setNowPlaying('');
+    bingeRef.current?.episodeChanged();
+    void seasonSegmentsFor(target);
+    const candidates = await gatherCandidates(target);
+    if (!candidates.length) {
+      const hasAddons = addonStore.list().length > 0;
+      if (!connect.key && !hasAddons) {
+        pendingPlayRef.current = { target, opts };
+        setConnectOpen(true);
+        setWatchStatus({ msg: 'Connect a debrid account to play. Browsing stays free.' });
+        return;
+      }
+      if (connect.key && !hasAddons) {
+        pendingPlayRef.current = { target, opts };
+        setAddonOpen(true);
+        return;
+      }
+      await showNoStreams(target);
+      return;
+    }
+    const ranked = await rankFor(target, candidates);
+    currentRankedRef.current = ranked;
+    const first = firstAutoPick(ranked);
+    if (!first) {
+      setPicker({ target, loading: false, ranked });
+      return;
+    }
+    await startCandidate(target, first, ranked, opts?.seekTo);
+  }
+
+  async function openPicker(target: PlayTarget): Promise<void> {
+    setPicker({ target, loading: true, ranked: [] });
+    const candidates = await gatherCandidates(target);
+    const ranked = await rankFor(target, candidates);
+    setPicker({ target, loading: false, ranked });
+  }
+
+  async function onPickerPick(entry: RankedCandidate): Promise<void> {
+    const target = picker ? picker.target : currentTargetRef.current;
+    const ranked = picker ? picker.ranked : currentRankedRef.current;
+    setPicker(null);
+    if (!target) return;
+    if (entry.candidate.cached === false && entry.candidate.infoHash) {
+      await startCachingFlow(target, entry.candidate);
+      return;
+    }
+    currentTargetRef.current = target;
+    setWatchTarget(target);
+    setView({ kind: 'watch' });
+    ladderRef.current = { failedKeys: new Set(), failures: [] };
+    transcodeTriedRef.current = false;
+    setPanelB(null);
+    setPanelC(null);
+    await startCandidate(target, entry, ranked.length ? ranked : [entry]);
+  }
+
+  /* ---------------- copy D: uncached pick, caching panel ---------------- */
+  async function startCachingFlow(target: PlayTarget, candidate: StreamCandidate): Promise<void> {
+    if (!connect.key || !candidate.infoHash) return;
+    currentTargetRef.current = target;
+    setWatchTarget(target);
+    setView({ kind: 'watch' });
+    resetWatchState();
+    setPanelD({
+      service: providerName(connect.provider),
+      torrentId: '',
+      pct: null,
+      speedBps: null,
+      etaSec: null,
+      startedAt: Date.now(),
+      notify: false,
+      fileRow: null,
+      target,
+    });
+    const magnet = 'magnet:?xt=urn:btih:' + candidate.infoHash;
+    try {
+      const pickRow = (rows: FileRow[]): FileRow | null => {
+        if (candidate.fileIdx != null && rows[candidate.fileIdx]) return rows[candidate.fileIdx];
+        const byName = rows.find((r) => baseName(r.title) === baseName(candidate.filename));
+        if (byName) return byName;
+        return rows.filter((r) => isVideo(r.title))[0] || null;
+      };
+      if (connect.provider === 'realdebrid') {
+        const { torrentId, rows } = await rdAddMagnetTracked(connect.key, magnet);
+        setPanelD((d) => (d ? { ...d, torrentId, fileRow: pickRow(rows) } : d));
+      } else {
+        const { torrentId, rows } = await tbAddMagnetTracked(connect.key, magnet, () => {});
+        setPanelD((d) => (d ? { ...d, torrentId, fileRow: pickRow(rows) } : d));
+      }
+    } catch (e) {
+      setPanelD(null);
+      setWatchStatus({ kind: 'err', msg: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  // Poll caching progress every 3 seconds while the panel is open.
+  useEffect(() => {
+    if (!panelD || panelD.torrentId === '' || !connect.key) return;
+    let live = true;
+    const tick = async () => {
+      const d = panelDRef.current;
+      if (!d || d.torrentId === '') return;
+      try {
+        const p =
+          connect.provider === 'realdebrid'
+            ? await rdTorrentProgress(connect.key, d.torrentId as string)
+            : await tbTorrentProgress(connect.key, d.torrentId as number);
+        if (!live) return;
+        setPanelD((cur) => (cur ? { ...cur, pct: p.pct, speedBps: p.speedBps, etaSec: p.etaSec } : cur));
+        if (p.ready && d.fileRow) {
+          const row = d.fileRow;
+          setPanelD(null);
+          void playRowIntoPlayer(row, d.target);
+        }
+      } catch {
+        /* keep polling; the panel shows the no-data state */
+      }
+    };
+    const iv = setInterval(() => void tick(), 3000);
+    void tick();
+    return () => {
+      live = false;
+      clearInterval(iv);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelD?.torrentId, connect.key, connect.provider]);
+
+  /* ---------------- direct plays: cloud rows, local files ---------------- */
+  async function playRowIntoPlayer(row: FileRow, knownTarget?: PlayTarget | null): Promise<void> {
+    setView({ kind: 'watch' });
+    resetWatchState();
+    setWatchStatus({ msg: 'Getting your stream link ...' });
+    try {
+      const res = await row.play((m) => setWatchStatus({ msg: m }));
+      const v = videoRef.current;
+      if (!v) return;
+      currentTargetRef.current = knownTarget ?? null;
+      segmentsLoadedForRef.current = '';
+      v.src = res.url;
+      lastResolveRef.current = { rdFileId: res.rdFileId, rdStreamable: res.rdStreamable };
+      setNowPlaying('Now playing: ' + res.name);
+      setWatchStatus(EMPTY_STATUS);
+      const pr = v.play();
+      if (pr && pr.catch) pr.catch(() => {});
+      if (!knownTarget) void identifyAndAttach(res.name);
+    } catch (e) {
+      setWatchStatus({ kind: 'err', msg: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  async function identifyAndAttach(filename: string): Promise<void> {
+    const folderImdb = await loadFolderMemory(kv, folderKeyOf(filename));
+    const ident = await identifyFile({ filename, search: cachedSearch, folderMemoryImdbId: folderImdb });
+    const season = ident.season;
+    const episode = ident.episode;
+    if (ident.status === 'matched' && ident.imdbId && season !== null && episode !== null) {
+      const parsed = parseFilename(filename);
+      const t: PlayTarget = {
+        imdbId: ident.imdbId,
+        season,
+        episode,
+        showTitle: parsed.title || ident.imdbId,
+        poster: null,
+      };
+      currentTargetRef.current = t;
+      setWatchTarget(t);
+      const v = videoRef.current;
+      if (v && v.duration) void setupSegments(v.duration);
+      return;
+    }
+    if (ident.status === 'ambiguous' && season !== null && episode !== null) {
+      setChooser({
+        filename,
+        choices: ident.choices,
+        runtimeDemoted: ident.runtimeDemoted,
+        onPick: (s) => {
+          void recordFolderMemory(kv, folderKeyOf(filename), s.imdbId);
+          const t: PlayTarget = { imdbId: s.imdbId, season, episode, showTitle: s.title, poster: s.poster };
+          currentTargetRef.current = t;
+          setWatchTarget(t);
+          segmentsLoadedForRef.current = '';
+          const v = videoRef.current;
+          if (v && v.duration) void setupSegments(v.duration);
+          setChooser(null);
+        },
+      });
+      return;
+    }
+    setWatchStatus({ msg: 'No catalog match for that file name, so it plays without skips.' });
+  }
+
+  function playLocalFile(file: File): void {
+    const url = URL.createObjectURL(file);
+    setView({ kind: 'watch' });
+    resetWatchState();
+    const v = videoRef.current;
+    if (!v) return;
+    segmentsLoadedForRef.current = '';
+    currentTargetRef.current = null;
+    v.src = url;
+    setNowPlaying('Now playing: ' + file.name);
+    const pr = v.play();
+    if (pr && pr.catch) pr.catch(() => {});
+    void identifyAndAttach(file.name);
+  }
+
+  async function onPasteAdd(value: string): Promise<string> {
+    if (!connect.key) return 'Connect your account first. Settings has the connect panel.';
+    const magnet = value.startsWith('magnet:');
+    try {
+      if (connect.provider === 'realdebrid') {
+        if (magnet) {
+          const { rows } = await rdAddMagnetTracked(connect.key, value);
+          setUnsortedRows((prev) => [...rows, ...prev]);
+          return 'Magnet added. Pick the file below.';
+        }
+        const res = await rdAddLink(connect.key, value);
+        void playRowIntoPlayer({ title: res.name, sub: '', play: async () => res });
+        return 'Playing your link.';
+      }
+      if (magnet) {
+        const { rows } = await tbAddMagnetTracked(connect.key, value, () => {});
+        setUnsortedRows((prev) => [...rows, ...prev]);
+        return 'Magnet added. Pick the file below.';
+      }
+      const res = await tbAddLink(connect.key, value);
+      if (res.playNow) {
+        const pn = res.playNow;
+        void playRowIntoPlayer({ title: pn.name, sub: '', play: async () => pn });
+        return 'Playing your link.';
+      }
+      if (res.rows) setUnsortedRows((prev) => [...(res.rows || []), ...prev]);
+      return 'Link added. Pick the file below.';
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  /* ---------------- binge machine ---------------- */
+  useEffect(() => {
+    if (!bingeRef.current) {
+      bingeRef.current = new BingeMachine({
+        resolveNext: async () => {
+          const cur = currentTargetRef.current;
+          if (!cur) return null;
+          const next = await nextEpisodeOf(cur);
+          if (!next) return null;
+          nextTargetRef.current = next;
+          const candidates = await gatherCandidates(next);
+          if (!candidates.length) return null;
+          const ranked = await rankFor(next, candidates);
+          const first = firstAutoPick(ranked);
+          if (!first) return null;
+          try {
+            const resolved = await resolveCandidate(first.candidate);
+            const probe = await probeUrl(resolved.url);
+            if (!probe.ok) return null;
+            return {
+              url: resolved.url,
+              name: resolved.name,
+              resolvedAt: Date.now(),
+              linkLifetimeMs: connect.provider === 'torbox' ? 3 * 3600 * 1000 * 0.85 : 2 * 3600 * 1000,
+            };
+          } catch {
+            return null;
+          }
+        },
+        onState: (s) => {
+          if (s === 'READY') {
+            setNextReady(true);
+            setBingeNote('Next episode is ready.');
+          } else if (s === 'RESOLVING' || s === 'PROBING') {
+            setBingeNote('Finding the next episode ...');
+          } else if (s === 'FAILED') {
+            setBingeNote('No stream found for the next episode yet.');
+          } else if (s === 'IDLE') {
+            setBingeNote('');
+            setNextReady(false);
+          } else if (s === 'PLAYING') {
+            setBingeNote('');
+          }
+        },
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connect.provider]);
+
+  async function switchToNext(): Promise<void> {
+    const binge = bingeRef.current;
+    const next = nextTargetRef.current;
+    if (!binge || !next) return;
+    const taken = binge.takeForSwitch();
+    const v = videoRef.current;
+    if (taken && v) {
+      playSeqRef.current++;
+      resetWatchState();
+      currentTargetRef.current = next;
+      setWatchTarget(next);
+      segmentsLoadedForRef.current = '';
+      v.src = taken.url;
+      setNowPlaying('Now playing: ' + taken.name);
+      const pr = v.play();
+      if (pr && pr.catch) pr.catch(() => {});
+      binge.markPlaying();
+      void seasonSegmentsFor(next);
+      return;
+    }
+    await playEpisode(next);
+  }
+
+  /* ---------------- video element wiring (once) ---------------- */
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const engine = engineRef.current!;
+    engine.onUndo = (seg) => {
+      if (seg.reason === 'fps-scale') {
+        // The undo is counter-evidence: un-confirm the fps ratio
+        // for this release fingerprint.
+        const cand = currentCandidateRef.current;
+        if (cand) {
+          const key = releaseFingerprintKey(fingerprintOf(cand));
+          void (async () => {
+            const set = await loadFpsConfirmed(kv);
+            set.delete(key);
+            await kv.set('ihPlayer.fpsConfirmed', [...set]);
+          })();
+        }
+      }
+    };
+
+    const onTime = () => {
+      const t = v.currentTime;
+      const d = v.duration || 0;
+      const actions = engine.tick(t, d || null);
+      for (const a of actions) {
+        if (a.kind === 'skip') {
+          v.currentTime = a.target;
+          setUndoToast({ seg: a.segment });
+          if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+          undoTimerRef.current = setTimeout(() => setUndoToast(null), 6500);
+        } else {
+          promptSegRef.current = a.segment;
+          setPromptSeg({ seg: a.segment, target: a.target });
+        }
+      }
+      if (promptSegRef.current && t > promptSegRef.current.promptEnd + 1) {
+        promptSegRef.current = null;
+        setPromptSeg(null);
+      }
+      const target = currentTargetRef.current;
+      if (target && d > 0) {
+        const credits = engine.getSegments().find((s) => s.label === 'Credits');
+        const bufferedEnd = v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0;
+        bingeRef.current?.tick({
+          remainingSec: d - t,
+          secBeforeCredits: credits ? credits.start - t : null,
+          bufferedSec: Math.max(0, bufferedEnd - t),
+          bufferedToEnd: bufferedEnd >= d - 1,
+          hasNext: true,
+        });
+        if (t - cwLastRef.current > 5 || t < cwLastRef.current) {
+          cwLastRef.current = t;
+          void recordContinueWatching(kv, {
+            videoId: videoIdOf(target),
+            imdbId: target.imdbId,
+            season: target.season,
+            episode: target.episode,
+            showTitle: target.showTitle,
+            poster: target.poster ?? null,
+            positionSec: t,
+            durationSec: d,
+            updatedAt: Date.now(),
+          }).then(() => {
+            void loadContinueWatching(kv).then(setCwEntries);
+          });
+        }
+      }
+    };
+    const onLoaded = () => {
+      clearPlayTimers();
+      const seek = pendingSeekRef.current;
+      pendingSeekRef.current = null;
+      if (seek !== null && Number.isFinite(v.duration)) {
+        v.currentTime = Math.min(seek, Math.max(0, v.duration - 1));
+      }
+      const target = currentTargetRef.current;
+      if (target && v.duration) {
+        void setupSegments(v.duration);
+        void nextEpisodeOf(target).then((n) => {
+          nextTargetRef.current = n;
+        });
+      }
+    };
+    const onSeeked = () => {
+      const t = v.currentTime;
+      const prev = lastTimeRef.current;
+      engine.notifySeeked(t);
+      const target = currentTargetRef.current;
+      if (target) {
+        for (const seg of engine.getSegments()) {
+          const confirmed = seekEvidenceRef.current.observe(seg, t);
+          if (confirmed !== null && !reclassifiedRef.current.has(seg.label + ':' + seg.start)) {
+            reclassifiedRef.current.add(seg.label + ':' + seg.start);
+            const set = seasonSegsRef.current;
+            if (set && set.key === target.imdbId + ':' + target.season) {
+              const epSegs = set.set.byEpisode.get(target.episode);
+              if (epSegs) {
+                void (async () => {
+                  const fps = await loadFpsConfirmed(kv);
+                  const cand = currentCandidateRef.current;
+                  const fpKey = cand ? releaseFingerprintKey(fingerprintOf(cand)) : '';
+                  const classified = epSegs.segments.map((s) =>
+                    classifySegment(s, v.duration, {
+                      chapters: probeChaptersRef.current,
+                      fpsConfirmed: fps.has(fpKey),
+                      seekOffset: seekEvidenceRef.current.confirmed(s),
+                    }),
+                  );
+                  engine.setSegments(classified);
+                  setUiSegments(engine.getSegments());
+                })();
+              }
+            }
+          }
+        }
+      }
+      if (prev !== null && t < prev - 2) bingeRef.current?.seekBack();
+      const credits = engine.getSegments().find((s) => s.label === 'Credits');
+      if (credits && t >= credits.start && t < credits.end) bingeRef.current?.seekIntoCredits();
+      lastTimeRef.current = t;
+    };
+    const onEnded = () => {
+      const binge = bingeRef.current;
+      if (binge && binge.state === 'READY') {
+        void switchToNext();
+      } else if (nextTargetRef.current) {
+        void playEpisode(nextTargetRef.current);
+      }
+    };
+    const onError = () => {
+      if (currentTargetRef.current && currentCandidateRef.current && v.src) {
+        void failAndAdvance('media-error');
+      }
+    };
+    const onPlaying = () => clearPlayTimers();
+
+    v.addEventListener('timeupdate', onTime);
+    v.addEventListener('loadedmetadata', onLoaded);
+    v.addEventListener('seeked', onSeeked);
+    v.addEventListener('ended', onEnded);
+    v.addEventListener('error', onError);
+    v.addEventListener('playing', onPlaying);
+    return () => {
+      v.removeEventListener('timeupdate', onTime);
+      v.removeEventListener('loadedmetadata', onLoaded);
+      v.removeEventListener('seeked', onSeeked);
+      v.removeEventListener('ended', onEnded);
+      v.removeEventListener('error', onError);
+      v.removeEventListener('playing', onPlaying);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* ---------------- player actions ---------------- */
+  function undoSkip() {
+    const v = videoRef.current;
+    if (!v || !undoToast) return;
+    v.currentTime = engineRef.current!.undo(undoToast.seg);
+    setUndoToast(null);
+  }
+
+  function confirmPrompt() {
+    const v = videoRef.current;
+    if (!v || !promptSeg) return;
+    const { seg } = promptSeg;
+    if (seg.reason === 'fps-scale') {
+      const cand = currentCandidateRef.current;
+      if (cand) void recordFpsConfirmed(kv, releaseFingerprintKey(fingerprintOf(cand)));
+    }
+    v.currentTime = engineRef.current!.confirmSkip(seg, v.duration || null);
+    promptSegRef.current = null;
+    setPromptSeg(null);
+  }
+
+  function dismissPrompt() {
+    // The engine marks a segment prompted once; hiding the button
+    // locally is enough, it will not re-fire for this pass.
+    promptSegRef.current = null;
+    setPromptSeg(null);
+  }
+
+  /* ---------------- addon management ---------------- */
+  async function onAddAddon(url: string): Promise<string | null> {
+    const rec = await addonStore.add(url);
+    setAddonsVersion((v) => v + 1);
+    if (rec.incompatibleReason) return rec.incompatibleReason;
+    if (!rec.manifest) return 'The manifest could not be read.';
+    return null;
+  }
+
+  /* ---------------- views ---------------- */
+  const api: PlayerApi = {
+    openShow: (imdbId: string) => setView({ kind: 'show', imdbId }),
+    playEpisode: (t: PlayTarget, o?: { seekTo?: number }) => void playEpisode(t, o),
+    openPicker: (t: PlayTarget) => void openPicker(t),
+    playContinue: (e: ContinueEntry) =>
+      void playEpisode(
+        { imdbId: e.imdbId, season: e.season, episode: e.episode, showTitle: e.showTitle, poster: e.poster },
+        { seekTo: e.positionSec },
+      ),
+    playCloudRow: (row: FileRow) => void playRowIntoPlayer(row),
+    playLocalFile,
+    refreshCloud: () => void scanCloud(),
+  };
+
+  const addonRecords = addonStore.list();
+  const pillWarn = addonRecords.some((r) => r.incompatibleReason || addonStore.isPaused(r));
+  const continueFor = (imdbId: string) => {
+    const e = cwEntries.find((x) => x.imdbId === imdbId);
+    return e ? { season: e.season, episode: e.episode, positionSec: e.positionSec } : null;
+  };
+  const watchedInSeason = (imdbId: string, season: number): Set<number> => {
+    const s = new Set<number>();
+    for (const e of cwEntries) {
+      if (e.imdbId === imdbId && e.season === season && e.durationSec > 0 && e.positionSec / e.durationSec >= 0.9) {
+        s.add(e.episode);
+      }
+    }
+    return s;
+  };
+
+  return (
+    <div className="wrap">
+      <div className="topbar">
+        <button className="logo" onClick={() => setView({ kind: 'home' })} title="IntroHater player home">
+          <span className="logoMark">iH</span>
+        </button>
+        <div className="searchBox">
+          <input
+            type="text"
+            placeholder="Search the catalog"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onFocus={() => results.length && setSearchOpen(true)}
+            onBlur={() => setTimeout(() => setSearchOpen(false), 200)}
+          />
+          {searchOpen && results.length > 0 && (
+            <div className="searchResults">
+              {results.map((r) => (
+                <button
+                  key={r.imdbId}
+                  className="searchRow"
+                  onClick={() => {
+                    setSearchOpen(false);
+                    setQuery('');
+                    setView({ kind: 'show', imdbId: r.imdbId });
+                  }}
+                >
+                  {r.poster ? <img src={r.poster} alt="" /> : <span className="ph" />}
+                  <span className="searchRowMain">
+                    <span>{r.title}</span>
+                    <small>
+                      {r.year || ''} {r.type === 'movie' ? '· Movie' : '· Series'}
+                    </small>
+                  </span>
+                  {r.coverage && (
+                    <span className="badge">
+                      {r.coverage.episodesWithSkips}/{r.coverage.episodesTracked} eps
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <button className="pill" onClick={() => setView({ kind: 'settings' })} title="Connection and settings">
+          <span className={'dot ' + (connect.connected && !pillWarn ? 'ok' : 'warn')} />
+          {connect.connected ? providerName(connect.provider) : 'Not connected'}
+          {' · '}
+          {addonRecords.length
+            ? addonRecords.length + (addonRecords.length === 1 ? ' addon' : ' addons')
+            : 'No addon'}
+        </button>
+      </div>
+
+      {view.kind === 'home' && (
+        <Home
+          api={api}
+          continueWatching={cwEntries}
+          cloudMatches={cloudMatches}
+          unsortedRows={unsortedRows}
+          cloudKnown={cloudKnown}
+          connected={connect.connected}
+          busyKey={busyKey}
+          onPaste={onPasteAdd}
+          onPlayRow={(row, rowKey) => {
+            setBusyKey(rowKey);
+            void playRowIntoPlayer(row).finally(() => setBusyKey(null));
+          }}
+        />
+      )}
+      {view.kind === 'show' && (
+        <ShowPage
+          key={view.imdbId + ':' + addonsVersion}
+          api={api}
+          imdbId={view.imdbId}
+          cloudMatches={cloudMatches}
+          probeBadges={probeBadges}
+          continueFor={continueFor}
+          watchedInSeason={watchedInSeason}
+        />
+      )}
+      {view.kind === 'settings' && (
+        <div>
+          <button className="backLink" onClick={() => setView({ kind: 'home' })}>
+            ← Home
+          </button>
+          <SettingsPanel
+            connectPanel={connect.panel}
+            addons={addonRecords}
+            addonPaused={(rec) => addonStore.isPaused(rec)}
+            onAddAddon={onAddAddon}
+            onRemoveAddon={(id) => {
+              void addonStore.remove(id).then(() => setAddonsVersion((v) => v + 1));
+            }}
+            onMoveAddon={(id, dir) => {
+              void addonStore.move(id, dir).then(() => setAddonsVersion((v) => v + 1));
+            }}
+            autoSkip={autoSkip}
+            onAutoSkip={(on) => {
+              setAutoSkip(on);
+              engineRef.current!.autoSkip = on;
+              void saveAutoskipPref(on);
+            }}
+            allow4k={allow4k}
+            onAllow4k={(on) => {
+              setAllow4k(on);
+              void (async () => {
+                const s = await loadPlayerSettings(kv);
+                await savePlayerSettings(kv, { ...s, allow4k: on });
+              })();
+            }}
+          />
+        </div>
+      )}
+
+      <div style={{ display: view.kind === 'watch' ? 'block' : 'none' }}>
+        <button
+          className="backLink"
+          onClick={() => {
+            videoRef.current?.pause();
+            setView({ kind: 'home' });
+          }}
+        >
+          ← Library
+        </button>
+        {watchTarget && (
+          <h2 className="watchTitle">
+            {watchTarget.showTitle} · S{watchTarget.season} E{watchTarget.episode}
+          </h2>
+        )}
+        <div className="playerWrap">
+          <video ref={videoRef} controls playsInline />
+          {undoToast && (
+            <div className="undoToast">
+              <span>{skipToastText(undoToast.seg.label)}</span>
+              <button onClick={undoSkip}>Undo</button>
+            </div>
+          )}
+          {promptSeg && (
+            <>
+              <button className="promptBtn" onClick={confirmPrompt}>
+                {skipPromptText(promptSeg.seg.label, promptSeg.seg.start)}
+              </button>
+              <button className="promptDismiss" onClick={dismissPrompt} title="Dismiss">
+                ×
+              </button>
+            </>
+          )}
+        </div>
+        {nowPlaying && <p className="nowPlaying">{nowPlaying}</p>}
+        <StatusLine status={watchStatus} />
+
+        {eToast && (
+          <div className="panelNote warn">
+            <strong>{COPY_E_TITLE}</strong>
+            <p>{copyEExpanded({ fileDurationSec: eToast.fileSec, referenceDurationSec: eToast.refSec })}</p>
+            <div className="row">
+              <button
+                className="btn"
+                onClick={() => {
+                  const v = videoRef.current;
+                  if (v) {
+                    v.currentTime = engineRef.current!.confirmSkip(eToast.seg, v.duration || null);
+                  }
+                  setEToast(null);
+                }}
+              >
+                {COPY_E_ACTIONS(eToast.seg.start)[0]}
+              </button>
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  for (const s of engineRef.current!.getSegments()) {
+                    if (s.reason === 'band') engineRef.current!.hide(s);
+                  }
+                  setUiSegments(engineRef.current!.getSegments());
+                  setEToast(null);
+                }}
+              >
+                {COPY_E_ACTIONS(eToast.seg.start)[1]}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {panelB && (
+          <div className="panelNote">
+            <p>{panelB.text}</p>
+            <div className="row">
+              <button className="btn" onClick={() => setAddonOpen(true)}>
+                {COPY_B_ACTIONS[0]}
+              </button>
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  setPanelB(null);
+                  if (watchTarget) void playEpisode(watchTarget);
+                }}
+              >
+                {COPY_B_ACTIONS[1]}
+              </button>
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  const el = document.getElementById('skipListCard');
+                  if (el) el.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                {COPY_B_ACTIONS[2]}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {panelC && (
+          <div className="panelNote warn">
+            <p>{copyCUnplayable(panelC.count)}</p>
+            <div className="row">
+              <button
+                className="btn"
+                onClick={() => {
+                  const withUrl = panelC.ranked.find((r) => r.candidate.url);
+                  if (withUrl && withUrl.candidate.url) {
+                    void navigator.clipboard?.writeText(withUrl.candidate.url).catch(() => {});
+                  }
+                }}
+              >
+                {COPY_C_ACTIONS(panelC.count)[0]}
+              </button>
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  if (watchTarget) setPicker({ target: watchTarget, loading: false, ranked: panelC.ranked });
+                }}
+              >
+                {COPY_C_ACTIONS(panelC.count)[1]}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {panelD && (
+          <div className="panelNote">
+            <p>
+              {copyDCaching({
+                service: panelD.service,
+                pct: panelD.pct,
+                speed: panelD.speedBps !== null ? fmtSize(panelD.speedBps) + '/s' : null,
+                eta: panelD.etaSec !== null ? fmtTime(panelD.etaSec) : null,
+              })}
+            </p>
+            <div className="row">
+              <button
+                className="btn"
+                onClick={() => setPanelD((d) => (d ? { ...d, notify: true } : d))}
+              >
+                {COPY_D_ACTIONS[0]}
+                {panelD.notify ? ' (on)' : ''}
+              </button>
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  const t = panelD.target;
+                  setPanelD(null);
+                  void playEpisode(t);
+                }}
+              >
+                {COPY_D_ACTIONS[1]}
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="row watchActions">
+          <button className="btn ghost" onClick={() => watchTarget && void openPicker(watchTarget)}>
+            Wrong file? Switch source
+          </button>
+          {nextTargetRef.current && (
+            <button className="btn ghost" onClick={() => void switchToNext()}>
+              Next episode{nextReady ? ' (ready)' : ''}
+            </button>
+          )}
+          {bingeNote && <span className="bingeNote">{bingeNote}</span>}
+        </div>
+
+        {uiSegments.length > 0 && (
+          <div className="card" id="skipListCard">
+            <h3>Skips for this file</h3>
+            {uiSegments.map((s, i) => (
+              <div key={i} className="srcRow">
+                <span>
+                  {s.label} {fmtTime(s.start)} to {fmtTime(s.end)}
+                </span>
+                <span className="tag">
+                  {s.mode === 'suppressed'
+                    ? 'Held back'
+                    : s.mode === 'full'
+                      ? s.label === 'Credits' || s.label === 'Outro'
+                        ? 'Asks first'
+                        : autoSkip
+                          ? 'Auto'
+                          : 'Asks first'
+                      : 'Button only'}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {connectOpen && (
+        <ConnectModal
+          connectPanel={connect.panel}
+          onClose={() => {
+            setConnectOpen(false);
+            pendingPlayRef.current = null;
+            pendingCandidateRef.current = null;
+          }}
+        />
+      )}
+      {addonOpen && (
+        <AddonModal
+          onAdd={async (url) => {
+            const err = await onAddAddon(url);
+            if (!err) {
+              setAddonOpen(false);
+              if (pendingPlayRef.current) {
+                const p = pendingPlayRef.current;
+                pendingPlayRef.current = null;
+                void playEpisode(p.target, p.opts);
+              }
+            }
+            return err;
+          }}
+          onCheckCloud={() => {
+            setAddonOpen(false);
+            void scanCloud().then(() => {
+              if (pendingPlayRef.current) {
+                const p = pendingPlayRef.current;
+                pendingPlayRef.current = null;
+                void playEpisode(p.target, p.opts);
+              }
+            });
+          }}
+          onClose={() => {
+            setAddonOpen(false);
+            pendingPlayRef.current = null;
+          }}
+        />
+      )}
+      {chooser && (
+        <ChooserModal
+          filename={chooser.filename}
+          choices={chooser.choices}
+          runtimeDemoted={chooser.runtimeDemoted}
+          onPick={chooser.onPick}
+          onClose={() => setChooser(null)}
+        />
+      )}
+      {picker && (
+        <SourcePickerModal
+          target={picker.target}
+          loading={picker.loading}
+          ranked={picker.ranked}
+          failures={pickerFailures}
+          onPick={(entry) => void onPickerPick(entry)}
+          onLocalFile={(f) => {
+            setPicker(null);
+            playLocalFile(f);
+          }}
+          onOverride={(t) => {
+            setPicker(null);
+            void playEpisode(t);
+          }}
+          onClose={() => setPicker(null)}
+        />
+      )}
+    </div>
+  );
+}
