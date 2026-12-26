@@ -71,4 +71,26 @@ describe('read rate limit budgets', () => {
         expect(res.statusCode).toBe(200);
         expect(res.headers['ratelimit-limit']).toBe('300');
     });
+
+    // Dec 26, 2026: keyless Jellyfin reads dispatch to their own
+    // 2000/15min budget. The response headers cannot show this (the
+    // daily anon cap runs later in the chain and overwrites them), so
+    // prove it behaviorally: burn the shared 127.0.0.1 public budget
+    // down to a 429, then a Jellyfin UA request must still succeed.
+    it('Jellyfin reads keep working after the public budget is exhausted', async () => {
+        let okCount = 0;
+        let blocked = null;
+        for (let i = 0; i < 400 && !blocked; i++) {
+            const res = await request(app).get('/api/v1/segments/tt0000001');
+            if (res.statusCode === 429) blocked = res;
+            else okCount++;
+        }
+        expect(blocked).not.toBeNull();
+        expect(okCount).toBeLessThanOrEqual(300);
+
+        const jelly = await request(app)
+            .get('/api/v1/segments/tt0000001')
+            .set('user-agent', 'Jellyfin/10.10.0');
+        expect(jelly.statusCode).toBe(200);
+    }, 60000);
 });
