@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { ASSET_V } from '../lib/asset-version';
 import body from '../legacy/leaderboard.html?raw';
 ---
 <BaseLayout
@@ -10,6 +11,6 @@ import body from '../legacy/leaderboard.html?raw';
     <div class="legacy-page" set:html={body} />
     
     <Fragment slot="scripts">
-        <script is:inline defer src="/js/pages/leaderboard.js"></script>
+        <script is:inline defer src={`/js/pages/leaderboard.js?v=${ASSET_V}`}></script>
     </Fragment>
 </BaseLayout>

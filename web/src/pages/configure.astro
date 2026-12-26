@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { ASSET_V } from '../lib/asset-version';
 import body from '../legacy/configure.html?raw';
 ---
 <BaseLayout
@@ -8,6 +9,6 @@ import body from '../legacy/configure.html?raw';
 >
     <div class="legacy-page" set:html={body} />
     <Fragment slot="scripts">
-        <script is:inline defer src="/js/pages/configure.js"></script>
+        <script is:inline defer src={`/js/pages/configure.js?v=${ASSET_V}`}></script>
     </Fragment>
 </BaseLayout>

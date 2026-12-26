@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { ASSET_V } from '../lib/asset-version';
 import body from '../legacy/admin-analytics.html?raw';
 import PageIsland from '../islands/PageIsland.tsx';
 ---
@@ -17,6 +18,6 @@ import PageIsland from '../islands/PageIsland.tsx';
         <div class="legacy-page" set:html={body} />
     </PageIsland>
     <Fragment slot="scripts">
-        <script is:inline defer src="/js/pages/admin-analytics.js"></script>
+        <script is:inline defer src={`/js/pages/admin-analytics.js?v=${ASSET_V}`}></script>
     </Fragment>
 </BaseLayout>
