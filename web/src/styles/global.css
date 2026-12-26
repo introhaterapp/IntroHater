@@ -432,3 +432,11 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Copy-link rows on the install page: the URL is the product, the button copies it. */
+.copy-link { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.copy-link code { background: #121110; color: #f3eee6; border: 1px solid #2e2b26; border-radius: 8px; padding: 8px 12px; font-size: 13px; word-break: break-all; }
+
+/* Hero without a demo panel: single column, copy runs wider. */
+.home-hero.solo { grid-template-columns: 1fr; max-width: 860px; }
+.home-hero.solo .lede { max-width: 62ch; }
