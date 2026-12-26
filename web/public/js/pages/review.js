@@ -48,7 +48,7 @@
                         '<div class="tl-track"><div class="tl-bar" style="left:' + left.toFixed(1) + '%;width:' + width.toFixed(1) + '%"></div></div>' +
                         '<div class="tl-btns">' +
                         '<button class="rq-btn confirm" data-i="' + i + '" data-vote="1">This one</button>' +
-                        '<button class="rq-btn" data-i="' + i + '" data-vote="-1">Off</button>' +
+                        '<button class="rq-btn" data-i="' + i + '" data-vote="-1">Wrong timing</button>' +
                         '</div></div>';
                 });
                 html += '<div class="tl-axis"><span>00:00</span><span>' + fmt(g.scaleEnd) + '</span></div>';

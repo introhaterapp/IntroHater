@@ -1,14 +1,12 @@
 /* extracted from docs/contribute.html script 1 */
 document.addEventListener('DOMContentLoaded', () => {
-            const { provider, debridKey } = getDebridConfig();
             let currentItem = null;
             let signedIn = false;
             // --- Event Listeners (Fix for CSP) ---
             document.getElementById('closeSubmitX')?.addEventListener('click', closeSubmit);
             document.getElementById('closeSubmitBtn')?.addEventListener('click', closeSubmit);
-            // A signed-in session is a contributor identity on its own
-            // (Proposal 1): no debrid key needed. Otherwise the banner
-            // offers both routes when no key is saved either.
+            // A signed-in session is the contributor identity: without
+            // one, the login banner offers the sign-in route.
             (async () => {
                 try {
                     const res = await fetch('/api/auth/session');
@@ -22,10 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         document.getElementById('signedin-banner')?.classList.remove('d-none');
                         return;
                     }
-                } catch { /* session probe failed; fall back to the key check */ }
-                if (!debridKey) {
-                    document.getElementById('login-banner')?.classList.remove('d-none');
-                }
+                } catch { /* session probe failed; show the login banner */ }
+                document.getElementById('login-banner')?.classList.remove('d-none');
             })();
             // --- Search/Submit Logic ---
             let searchTimeout = null;
@@ -104,11 +100,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 finally { btn.textContent = 'Search'; }
             }
             function openSubmit(item) {
-                if (!debridKey && !signedIn) {
+                if (!signedIn) {
                     if (typeof Toast !== 'undefined') {
-                        Toast.warning("Sign in, or add your debrid key on the Install page (the same key you use to watch). Search still works without either.");
+                        Toast.warning("Sign in to add skips. Search still works without signing in.");
                     } else {
-                        alert("Sign in, or add your debrid key on the Install page (the same key you use to watch). Search still works without either.");
+                        alert("Sign in to add skips. Search still works without signing in.");
                     }
                     return;
                 }
@@ -248,9 +244,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            provider,
-                            debridKey,
-                            rdKey: debridKey, // Compat
                             imdbID: currentItem.imdbID,
                             season,
                             episode,
@@ -278,11 +271,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             const parsed = JSON.parse(errText);
                             if (parsed && parsed.error) serverMsg = parsed.error;
                         } catch { /* server sent plain text; use it as-is */ }
-                        if (/key/i.test(serverMsg)) {
-                            showMessage("That key didn't work — check the Install page has the right provider and key.");
-                        } else {
-                            showMessage(serverMsg || "Submission failed.");
-                        }
+                        showMessage(serverMsg || "Submission failed.");
                     }
                 } catch (e) {
                     console.error('Submission error:', e);
