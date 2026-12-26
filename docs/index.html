@@ -1140,7 +1140,7 @@
     .pg-cell { border-top: 2px solid #d6e5ec; padding-top: 9px; }
     .pg-cell strong { display: block; font-family: var(--mono); font-weight: 700; font-size: clamp(22px, 2.2vw, 30px); line-height: 1.1; color: var(--navy); font-variant-numeric: tabular-nums; }
     .pg-cell span { font-size: 13px; color: var(--muted); }
-    .pg-cell:first-child strong { display: inline-block; border-bottom: 3px solid var(--coral); }
+    .pg-cell:first-child strong { border-bottom: 3px solid var(--coral); }
 </style>
 </head>
 
@@ -1194,7 +1194,7 @@
       <a href="/faq.html">FAQ</a>
       <a href="/configure.html">Install</a>
       <span class="menu-label">Developers</span>
-      <a href="/api.html">API</a>
+      <a href="/api.html">For developers</a>
       <a href="/api-docs">API Documentation</a>
       <a href="/api-keys.html">API Console</a>
       <a href="https://github.com/introhaterapp/IntroHater" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -1912,7 +1912,7 @@
       } else { seen=true; }
       fetch('/api/stats').then(function(r){return r.ok?r.json():null}).then(function(s){
         if(!s) return;
-        var sg=Number(s.submissions || s.segments), ep=Number(s.episodesTracked || s.episodeCount), sh=Number(s.mediaTracked || s.showCount);
+        var sg=Number(s.submissions || s.segments), ep=Number(s.episodesTracked), sh=Number(s.mediaTracked);
         var sk=Number(s.skips);
         var sgEl=document.getElementById('proofSegments'), epEl=document.getElementById('proofEpisodes'), shEl=document.getElementById('proofShows'), skEl=document.getElementById('proofSkips');
         if(Number.isFinite(sg) && sg>0 && sgEl) jobs.push({el:sgEl, value:sg, suffix:''});
