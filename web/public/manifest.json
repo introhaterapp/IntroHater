@@ -4,8 +4,8 @@
     "description": "Skip intros, recaps, and credits",
     "start_url": "/",
     "display": "standalone",
-    "background_color": "#121110",
-    "theme_color": "#121110",
+    "background_color": "#f7f4ee",
+    "theme_color": "#f7f4ee",
     "icons": [
         {
             "src": "/icon.svg",

@@ -205,12 +205,12 @@
                     <div style="flex: 1;">
                         <div style="margin-bottom: 10px;">
                             <strong style="color:var(--primary); font-size: 1.1rem;">${esc(item.displayTitle || item.fullId)}</strong>
-                             <div style="font-size: 0.75rem; color: #888; margin-top: 4px;">ID: ${esc(item.fullId)}</div>
+                             <div style="font-size: 0.75rem; color: #6f6a61; margin-top: 4px;">ID: ${esc(item.fullId)}</div>
                             ${item.seriesSkip ? '<span style="background:#f59e0b; color:black; font-size:0.65rem; padding:2px 6px; border-radius:4px; font-weight:700; margin-left:8px; vertical-align:middle;">GLOBAL SERIES SKIP</span>' : ''}
                             ${item.heldSeries ? '<span style="background:#dc2626; color:white; font-size:0.65rem; padding:2px 6px; border-radius:4px; font-weight:700; margin-left:8px; vertical-align:middle;">HELD — NOT SERVED UNTIL APPROVED</span>' : ''}
                             <div style="font-size: 0.9rem; margin-top: 8px;">${esc(item.start)}s - ${esc(item.end)}s <span style="opacity:0.7">(${esc(item.label)})</span></div>
                              <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
-                                 Source: <span style="color: #ccc;">${esc(item.source || 'User')}</span> 
+                                 Source: <span style="color: #6f6a61;">${esc(item.source || 'User')}</span> 
                                  ${item.contributors ? `| Contributors: ${esc(item.contributors.join(', '))}` : ''}
                             </div>
                             ${!isPending ? `<div style="color:#ef4444; font-size:0.75rem;">Reports: ${esc(item.reportCount)}</div>` : ''}
@@ -289,7 +289,7 @@
                         <span style="background:#f59e0b; color:black; font-size:0.65rem; padding:2px 6px; border-radius:4px; font-weight:700; margin-left:8px; vertical-align:middle;">HELD — ${esc(item.heldReason || 'manual')}</span>
                         <div style="font-size: 0.9rem; margin-top: 8px;">${esc(item.start)}s - ${esc(item.end)}s <span style="opacity:0.7">(${esc(item.label)})</span></div>
                         <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
-                            Source: <span style="color: #ccc;">${esc(item.source || 'User')}</span> |
+                            Source: <span style="color: #6f6a61;">${esc(item.source || 'User')}</span> |
                             Votes: ${esc(item.votes ?? 0)} | Held by: ${esc(item.heldBy || '')} ${item.heldAt ? `(${esc(item.heldAt)})` : ''}
                         </div>
                     </div>
@@ -316,13 +316,13 @@
                 card.className = 'glass-panel';
                 card.style.padding = '15px';
                 const clustersHtml = (item.clusters || []).map((c, ci) => `
-                    <div style="flex: 1; min-width: 220px; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 12px;">
+                    <div style="flex: 1; min-width: 220px; border: 1px solid var(--border); border-radius: 8px; padding: 12px;">
                         <div style="font-weight: 700; color: var(--primary);">${esc(Math.round(c.medianStart))}s - ${esc(Math.round(c.medianEnd))}s</div>
                         <div style="font-size: 0.75rem; color: var(--text-muted); margin: 6px 0;">
                             Sources: ${esc((c.sources || []).join(', '))} | Votes: ${esc(c.votes)} | Support: ${esc(c.support)}
                             ${c.verified ? ' | <span style="color:#22c55e; font-weight:700;">VERIFIED</span>' : ''}
                         </div>
-                        <div style="font-size: 0.75rem; color: #ccc; margin-bottom: 10px;">
+                        <div style="font-size: 0.75rem; color: #6f6a61; margin-bottom: 10px;">
                             ${(c.segments || []).map(s => `<div>${esc(Math.round(s.start))}s - ${esc(Math.round(s.end))}s · ${esc(s.source)} · ${esc(s.votes)} votes</div>`).join('')}
                         </div>
                         <button class="btn btn-primary exc-keep" data-cluster="${ci}" style="width: 100%; font-size: 0.75rem;">Keep this cluster</button>
@@ -440,7 +440,7 @@
                     if (data.recentlyChecked && data.recentlyChecked.length > 0) {
                         data.recentlyChecked.forEach(id => {
                             const chip = document.createElement('span');
-                            chip.style.cssText = 'background: rgba(255,255,255,0.1); padding: 4px 8px; border-radius: 4px; color: #ccc;';
+                            chip.style.cssText = 'background: #efe9dd; padding: 4px 8px; border-radius: 4px; color: #6f6a61;';
                             chip.textContent = id;
                             recentContainer.appendChild(chip);
                         });
