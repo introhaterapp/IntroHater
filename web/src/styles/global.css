@@ -317,6 +317,7 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 }
 .home-hero h1 { font-size: clamp(2.4rem, 5vw, 4rem); letter-spacing: -0.04em; margin-bottom: 16px; }
 .home-hero .lede { color: var(--muted); font-size: 1.15rem; max-width: 38ch; }
+.hero-demo video { width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid #2e2b26; background: #1c1a17; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 16px; }
 .stats-line { color: var(--muted); font-size: 0.95rem; }
 .stats-line strong { color: var(--text); font-variant-numeric: tabular-nums; }
