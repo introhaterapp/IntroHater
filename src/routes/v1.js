@@ -556,7 +556,14 @@ router.get('/review/groups', publicReadAuth, readRateLimiter, requirePermission(
             } catch { /* decoration only */ }
             const candidates = [...(g.candidates || [])].sort((a, b) => (b.votes || 0) - (a.votes || 0));
             const maxEnd = candidates.reduce((m, c) => Math.max(m, c.end || 0), 0);
-            return { ...g, title, candidates, scaleEnd: Math.max(60, Math.ceil(maxEnd * 1.1)) };
+            // The timing currently serving for this slot (verified), so a
+            // reviewer compares the submission against reality, not air.
+            let current = null;
+            try {
+                current = await skipService.getCurrentSegment(g.videoId, g.label);
+            } catch { /* current is context; never fail the group on it */ }
+            const scaleBase = Math.max(maxEnd, current ? current.end : 0);
+            return { ...g, title, candidates, current, scaleEnd: Math.max(60, Math.ceil(scaleBase * 1.1)) };
         }));
         res.json({ groups: enriched });
     } catch (error) {

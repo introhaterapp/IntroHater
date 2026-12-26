@@ -1325,6 +1325,22 @@ async function getReviewGroups(limit = 30) {
     }
 }
 
+// The verified segment currently serving for one slot, if any. Used by
+// the review UI as the reference lane on the timeline.
+async function getCurrentSegment(fullId, label) {
+    await ensureInit();
+    try {
+        const doc = await skipRepository.findByFullId(fullId);
+        const verified = ((doc && doc.segments) || [])
+            .filter(s => (s.label || 'Intro') === label && s.verified === true && !s.deletedAt)
+            .sort((a, b) => (b.votes || 0) - (a.votes || 0));
+        return verified.length ? { start: verified[0].start, end: verified[0].end } : null;
+    } catch (e) {
+        log.error({ err: e.message }, 'getCurrentSegment error');
+        return null;
+    }
+}
+
 // One voter's ballot on one segment. Votes are stored per voter
 // (seg.voters) so a voter can change their mind but never stack;
 // seg.votes is the recomputed total: any pre-ballot legacy count
@@ -1413,6 +1429,7 @@ module.exports = {
     getReviewQueue,
     getSegmentsForShow,
     getReviewGroups,
+    getCurrentSegment,
     voteSegment,
     applyVote,
     getSegmentCount,

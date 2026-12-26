@@ -29,13 +29,17 @@
         .rq-btn.confirm { background: #ff7a5c; border-color: #ff7a5c; color: #fff; }
         .rq-btn:disabled { opacity: .45; cursor: default; }
         .rq-votes { font-family: "JetBrains Mono", monospace; font-size: 13px; color: #5b748c; }
-        .tl-wrap { margin-top: 12px; }
-        .tl-lane { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-        .tl-track { position: relative; flex: 1; height: 18px; background: #eef6f9; border: 1px solid #d6e5ec; border-radius: 6px; }
-        .tl-bar { position: absolute; top: 2px; bottom: 2px; background: #ff7a5c; border-radius: 4px; }
-        .tl-side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .tl-times { font-family: "JetBrains Mono", monospace; font-size: 12px; color: #2f4a67; min-width: 108px; }
-        .tl-axis { display: flex; justify-content: space-between; font-family: "JetBrains Mono", monospace; font-size: 11px; color: #5b748c; margin-top: 2px; }
+        .tl-lane { margin-top: 12px; text-align: left; }
+        .tl-head { display: flex; justify-content: space-between; font-size: 12px; color: #5b748c; }
+        .tl-head .tl-name { font-weight: 700; color: #2f4a67; }
+        .tl-head .tl-name.sub { color: #b3543f; }
+        .tl-head .tl-times { font-family: "JetBrains Mono", monospace; }
+        .tl-track { position: relative; height: 18px; background: #eef6f9; border: 1px solid #d6e5ec; border-radius: 6px; margin-top: 4px; }
+        .tl-track.empty { border-style: dashed; border-color: #c8dae4; }
+        .tl-bar { position: absolute; top: 2px; bottom: 2px; background: #ff7a5c; border-radius: 4px; min-width: 5px; }
+        .tl-bar.current { background: #2f4a67; }
+        .tl-btns { display: flex; gap: 10px; margin-top: 10px; }
+        .tl-axis { display: flex; justify-content: space-between; font-family: "JetBrains Mono", monospace; font-size: 11px; color: #5b748c; margin-top: 8px; }
         .rq-note { font-size: 13px; color: #5b748c; margin-top: 6px; }
     </style>
 </head>
@@ -180,21 +184,28 @@
                 var card = document.createElement('div');
                 card.className = 'rq-card';
                 var title = g.title || g.videoId.split(':')[0];
-                var head = '<div class="rq-title">' + esc(title) + ' &middot; ' + esc(epLabel(g.videoId)) + ' &middot; ' + esc(g.label) + '</div>';
-                var lanes = '<div class="tl-wrap">';
+                var html = '<div class="rq-title">' + esc(title) + ' &middot; ' + esc(epLabel(g.videoId)) + ' &middot; ' + esc(g.label) + '</div>';
+
+                // Reference lane: what is serving now
+                html += '<div class="tl-lane"><div class="tl-head"><span class="tl-name">Now serving</span><span class="tl-times">' +
+                    (g.current ? fmt(g.current.start) + ' to ' + fmt(g.current.end) : 'Nothing yet') + '</span></div>' +
+                    '<div class="tl-track' + (g.current ? '' : ' empty') + '">' +
+                    (g.current ? '<div class="tl-bar current" style="left:' + (g.current.start / g.scaleEnd * 100).toFixed(1) + '%;width:' + Math.max(1.2, ((g.current.end - g.current.start) / g.scaleEnd * 100)).toFixed(1) + '%"></div>' : '') +
+                    '</div></div>';
+
                 g.candidates.forEach(function (c, i) {
                     var left = Math.min(100, (c.start / g.scaleEnd) * 100);
-                    var width = Math.max(1.5, ((c.end - c.start) / g.scaleEnd) * 100);
-                    lanes += '<div class="tl-lane">' +
+                    var width = Math.max(1.2, ((c.end - c.start) / g.scaleEnd) * 100);
+                    html += '<div class="tl-lane"><div class="tl-head"><span class="tl-name sub">Submission</span>' +
+                        '<span class="tl-times">' + fmt(c.start) + ' to ' + fmt(c.end) + ' &middot; ' + (c.votes || 0) + ((c.votes || 0) === 1 ? ' vote' : ' votes') + '</span></div>' +
                         '<div class="tl-track"><div class="tl-bar" style="left:' + left.toFixed(1) + '%;width:' + width.toFixed(1) + '%"></div></div>' +
-                        '<div class="tl-side"><span class="tl-times">' + fmt(c.start) + ' to ' + fmt(c.end) + '</span>' +
-                        '<span class="rq-votes">' + (c.votes || 0) + ' votes</span>' +
+                        '<div class="tl-btns">' +
                         '<button class="rq-btn confirm" data-i="' + i + '" data-vote="1">This one</button>' +
-                        '<button class="rq-btn" data-i="' + i + '" data-vote="-1">Off</button></div>' +
-                        '</div>';
+                        '<button class="rq-btn" data-i="' + i + '" data-vote="-1">Off</button>' +
+                        '</div></div>';
                 });
-                lanes += '</div><div class="tl-axis"><span>00:00</span><span>' + fmt(g.scaleEnd) + '</span></div>';
-                card.innerHTML = head + lanes;
+                html += '<div class="tl-axis"><span>00:00</span><span>' + fmt(g.scaleEnd) + '</span></div>';
+                card.innerHTML = html;
                 card.querySelectorAll('button[data-vote]').forEach(function (btn) {
                     btn.addEventListener('click', function () {
                         var c = g.candidates[parseInt(btn.getAttribute('data-i'), 10)];
@@ -208,7 +219,7 @@
                             card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
                             if (res && typeof res.votes === 'number') {
                                 var lane = btn.closest('.tl-lane');
-                                if (lane) lane.querySelector('.rq-votes').textContent = res.votes + ' votes';
+                                if (lane) lane.querySelector('.tl-times').innerHTML = fmt(c.start) + ' to ' + fmt(c.end) + ' &middot; ' + res.votes + (res.votes === 1 ? ' vote' : ' votes');
                                 voted[keyOf(g.videoId, g.label, c)] = value;
                                 try { localStorage.setItem('ih-review-votes', JSON.stringify(voted)); } catch (e) {}
                             }
