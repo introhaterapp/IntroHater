@@ -171,6 +171,35 @@ async function getShowByTitle(title) {
     return await catalogRepository.findByTitle(title);
 }
 
+// Player v2 catalog search (SPEC section 6 addition 1): OUR catalog
+// only, no external provider merge. A bare IMDb ID matches exactly;
+// anything else is a title search ranked prefix-first, then
+// alphabetical, so "Breaking" surfaces "Breaking Bad" ahead of titles
+// that merely contain the word. Returns raw catalog docs (the caller
+// shapes them and adds segment coverage).
+async function searchCatalogTitles(query, limit = 20) {
+    await ensureInit();
+    const q = String(query || '').trim();
+    if (!q) return [];
+    if (/^tt\d+$/i.test(q)) {
+        const doc = await catalogRepository.findByImdbId(q.toLowerCase());
+        return doc ? [doc] : [];
+    }
+    const cap = Math.min(100, Math.max(1, parseInt(limit) || 20));
+    // Over-fetch candidates so the prefix-first ranking has something
+    // to rank; the repository returns them title-sorted.
+    const candidates = await catalogRepository.searchTitles(q, 100);
+    const needle = q.toLowerCase();
+    const prefix = [];
+    const rest = [];
+    for (const doc of candidates) {
+        const title = String(doc.title || '').toLowerCase();
+        if (title.startsWith(needle)) prefix.push(doc);
+        else rest.push(doc);
+    }
+    return [...prefix, ...rest].slice(0, cap);
+}
+
 
 async function getCatalogData(page = 1, limit = 1000, search = '', sort = { title: 1 }) {
     await ensureInit();
@@ -285,5 +314,6 @@ module.exports = {
     bakeShowSegments,
     getShowByImdbId,
     getShowByTitle,
+    searchCatalogTitles,
     fetchMetadata
 };

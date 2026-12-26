@@ -96,6 +96,18 @@ class CatalogRepository extends BaseRepository {
         return exactMatch || results[0];
     }
 
+    // Title substring search over the catalog (player v2 search).
+    // Returns full docs (episodes included: callers compute coverage
+    // from them), title-sorted, capped. The query is escaped before it
+    // becomes a regex, same as findByTitle.
+    async searchTitles(query, limit = 100) {
+        await this.ensureInit();
+        const escaped = String(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return await this.collection.find({
+            title: { $regex: escaped, $options: 'i' }
+        }).sort({ title: 1 }).limit(limit).toArray();
+    }
+
     async upsertCatalogEntry(imdbId, entry) {
         this.cache.delete(imdbId);
         return await this.replaceOne({ imdbId }, { imdbId, ...entry }, { upsert: true });

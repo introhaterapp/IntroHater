@@ -205,6 +205,39 @@ class SkipRepository extends BaseRepository {
         return docs;
     }
 
+    // Same visible set as getSegmentsForShow, with the timings the
+    // player v2 skipTimes summary needs (the worklist projection above
+    // predates it and stays untouched). Verified flag and votes ride
+    // along so the caller can pick the serving segment per label with
+    // the same rule getCurrentSegment uses (verified, most votes).
+    async getSegmentsForShowWithTimes(imdbId) {
+        const docs = await this.aggregate([
+            { $match: { fullId: { $regex: `^${imdbId}(:|$)` } } },
+            { $unwind: "$segments" },
+            {
+                $match: {
+                    "segments.deletedAt": { $exists: false },
+                    "segments.held": { $ne: true },
+                    "segments.heldSeries": { $ne: true },
+                    "segments.quarantined": { $ne: true }
+                }
+            },
+            {
+                $project: {
+                    _id: 0,
+                    videoId: "$fullId",
+                    label: { $ifNull: ["$segments.label", "Intro"] },
+                    start: "$segments.start",
+                    end: "$segments.end",
+                    votes: { $ifNull: ["$segments.votes", 0] },
+                    verified: { $ifNull: ["$segments.verified", false] },
+                    source: { $ifNull: ["$segments.source", null] }
+                }
+            }
+        ]);
+        return docs;
+    }
+
     // Review queue grouped by episode + label, candidates side by side
     // (the external-source-b-style review: compare timings on one timeline, pick
     // the right one). Only community submissions are reviewable here.

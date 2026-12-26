@@ -1315,6 +1315,56 @@ async function getSegmentsForShow(imdbId) {
     }
 }
 
+async function getSegmentsForShowWithTimes(imdbId) {
+    await ensureInit();
+    try {
+        return await skipRepository.getSegmentsForShowWithTimes(imdbId);
+    } catch (e) {
+        log.error({ err: e.message }, 'getSegmentsForShowWithTimes error');
+        return [];
+    }
+}
+
+// Catalog coverage for one show (player v2 search, SPEC section 6
+// addition 1): how much of the show we track and how much of that
+// carries skip data. Tracked episodes are the union of the catalog
+// doc's episode keys (passed in as "s:e" strings) and the episodes
+// the visible segment store knows; an episode counts as covered when
+// at least one visible segment exists for it. A bare-id item (a
+// movie) counts as its own single tracked episode.
+async function getShowCoverage(imdbId, trackedEpisodeKeys = []) {
+    const segments = await getSegmentsForShow(imdbId);
+    const tracked = new Set();
+    const seasons = new Set();
+    for (const key of trackedEpisodeKeys || []) {
+        const s = parseInt(String(key).split(':')[0], 10);
+        if (!Number.isFinite(s)) continue;
+        tracked.add(String(key));
+        seasons.add(s);
+    }
+    const withSkips = new Set();
+    let bareHasSkips = false;
+    for (const seg of segments || []) {
+        if (!seg || !seg.videoId) continue;
+        if (seg.videoId === imdbId) { bareHasSkips = true; continue; }
+        const parts = String(seg.videoId).split(':');
+        if (parts.length < 3) continue;
+        const key = `${parts[1]}:${parts[2]}`;
+        const s = parseInt(parts[1], 10);
+        if (!Number.isFinite(s)) continue;
+        withSkips.add(key);
+        tracked.add(key);
+        seasons.add(s);
+    }
+    let episodesTracked = tracked.size;
+    let episodesWithSkips = withSkips.size;
+    if (episodesTracked === 0 && bareHasSkips) {
+        episodesTracked = 1;
+        episodesWithSkips = 1;
+    }
+    return { episodesWithSkips, episodesTracked, seasonsCovered: seasons.size };
+}
+
 async function getReviewGroups(limit = 30) {
     await ensureInit();
     try {
@@ -1428,6 +1478,8 @@ module.exports = {
     getRecentSegments,
     getReviewQueue,
     getSegmentsForShow,
+    getSegmentsForShowWithTimes,
+    getShowCoverage,
     getReviewGroups,
     getCurrentSegment,
     voteSegment,

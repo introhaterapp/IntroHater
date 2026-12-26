@@ -128,12 +128,61 @@ async function recordObservation(fullId, duration, source) {
     }
 }
 
+// Read path (player v2, SPEC section 6 addition 4): the median of the
+// durations recorded for one episode, or null when nothing usable is
+// stored. Buckets hold a duration (rounded to 0.5s) and how many
+// observations landed in it, so the median of the raw observations is
+// the weighted median over buckets. Median, not mean, because the
+// observations include wrong-release outliers by construction. Pure
+// function; unit tested.
+function medianFromBuckets(buckets) {
+    if (!Array.isArray(buckets)) return null;
+    const entries = buckets
+        .filter(b => b && typeof b.duration === 'number' && Number.isFinite(b.duration) && Math.floor(b.count || 0) > 0)
+        .map(b => ({ duration: b.duration, count: Math.floor(b.count) }))
+        .sort((a, b) => a.duration - b.duration);
+    const total = entries.reduce((sum, b) => sum + b.count, 0);
+    if (!total) return null;
+    // 1-indexed positions of the middle value(s) in the expanded list.
+    const midLow = Math.floor((total + 1) / 2);
+    const midHigh = Math.floor((total + 2) / 2);
+    let seen = 0;
+    let low = null;
+    let high = null;
+    for (const e of entries) {
+        seen += e.count;
+        if (low === null && seen >= midLow) low = e.duration;
+        if (high === null && seen >= midHigh) high = e.duration;
+        if (low !== null && high !== null) break;
+    }
+    return (low + high) / 2;
+}
+
+// The stored median duration for one episode (fullId), or null when no
+// observations exist. Read-only and never throws: a lookup failure
+// answers null so a segment read can never fail on this decoration.
+async function getMedianDuration(fullId) {
+    try {
+        if (!fullId || typeof fullId !== 'string') return null;
+        const col = await mongoService.getCollection('durationObservations');
+        if (!col) return null;
+        const doc = await col.findOne({ fullId }, { projection: { buckets: 1 } });
+        if (!doc) return null;
+        return medianFromBuckets(doc.buckets);
+    } catch (err) {
+        log.warn({ err: err.message, fullId }, 'duration median read failed (ignored)');
+        return null;
+    }
+}
+
 module.exports = {
     captureEnabled,
     validDuration,
     bucketKey,
     applyObservation,
     recordObservation,
+    medianFromBuckets,
+    getMedianDuration,
     SOURCES,
     MAX_BUCKETS
 };

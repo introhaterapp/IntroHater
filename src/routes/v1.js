@@ -147,7 +147,19 @@ router.get('/segments/:videoId', publicReadAuth, readRateLimiter, dailyAnonReadC
                 durationObs.recordObservation(videoId, durationHeader, clientLabel);
             }
         }
-        const segments = rawSegments.map(({ source: _source, contributors: _contributors, ...rest }) => rest);
+        // Player v2 (SPEC section 6 addition 4): every segment also
+        // carries referenceDuration (the duration stored on the
+        // segment at submission time, or null) and the episode's
+        // median observed duration (or null when none recorded). The
+        // median read is decoration for the confidence model; it must
+        // never fail the lookup.
+        let durationMedian = null;
+        try { durationMedian = await durationObs.getMedianDuration(videoId); } catch { durationMedian = null; }
+        const segments = rawSegments.map(({ source: _source, contributors: _contributors, ...rest }) => ({
+            ...rest,
+            referenceDuration: (typeof rest.sourceDuration === 'number' && Number.isFinite(rest.sourceDuration)) ? rest.sourceDuration : null,
+            durationObservations: durationMedian
+        }));
         const lastModified = (segments || []).reduce((max, s) => {
             const t = s.createdAt ? new Date(s.createdAt) : null;
             return t && (!max || t > max) ? t : max;
@@ -480,6 +492,23 @@ router.get('/shows/:imdbId/episodes', publicReadAuth, readRateLimiter, dailyAnon
         // inReview (only community submissions, awaiting moderation),
         // unverified (segments exist from other sources), or missing.
         const segs = await skipService.getSegmentsForShow(imdbId);
+        // Player v2 (SPEC section 6 addition 2): skipTimes, the
+        // {start, end} of the segment currently serving for each live
+        // label of each episode. The serving pick mirrors
+        // getCurrentSegment: verified segments only, most votes wins.
+        // A label the response does not count as live gets no entry.
+        const timedSegs = await skipService.getSegmentsForShowWithTimes(imdbId);
+        const servingByEpisode = new Map();
+        for (const s of timedSegs) {
+            if (!s || !s.verified) continue;
+            if (typeof s.start !== 'number' || typeof s.end !== 'number') continue;
+            if (!servingByEpisode.has(s.videoId)) servingByEpisode.set(s.videoId, new Map());
+            const m = servingByEpisode.get(s.videoId);
+            const cur = m.get(s.label);
+            if (!cur || (s.votes || 0) > cur.votes) {
+                m.set(s.label, { start: s.start, end: s.end, votes: s.votes || 0 });
+            }
+        }
         const byEpisode = new Map();
         for (const s of segs) {
             if (!byEpisode.has(s.videoId)) byEpisode.set(s.videoId, new Map());
@@ -505,6 +534,12 @@ router.get('/shows/:imdbId/episodes', publicReadAuth, readRateLimiter, dailyAnon
                     else if ((st && st.any) || baked.has(label)) unverified.push(label);
                     else missing.push(label);
                 }
+                const serving = servingByEpisode.get(`${imdbId}:${e.season}:${e.episode}`) || new Map();
+                const skipTimes = {};
+                for (const label of live) {
+                    const best = serving.get(label);
+                    if (best) skipTimes[label] = { start: best.start, end: best.end };
+                }
                 return {
                     season: e.season,
                     episode: e.episode,
@@ -513,7 +548,8 @@ router.get('/shows/:imdbId/episodes', publicReadAuth, readRateLimiter, dailyAnon
                     live,
                     inReview,
                     unverified,
-                    missing
+                    missing,
+                    skipTimes
                 };
             })
             .sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
@@ -527,6 +563,161 @@ router.get('/shows/:imdbId/episodes', publicReadAuth, readRateLimiter, dailyAnon
     } catch (error) {
         log.error({ err: error }, "Error fetching show worklist in v1 API");
         res.status(500).json({ error: "Failed to retrieve episode worklist" });
+    }
+});
+
+/**
+ * @swagger
+ * /api/v1/search:
+ *   get:
+ *     summary: Search the IntroHater catalog
+ *     description: >
+ *       Player-shaped search over the IntroHater catalog only. Unlike
+ *       the unversioned /api/search, no external metadata provider is
+ *       merged in, so every hit is our own catalog data. A bare IMDb
+ *       ID matches exactly; anything else matches titles prefix-first,
+ *       then by substring. Each result carries a coverage object
+ *       computed from our segment data.
+ *     tags: [Catalog]
+ *     security: []
+ *     parameters:
+ *       - in: query
+ *         name: q
+ *         required: true
+ *         schema: { type: string }
+ *         description: Title text or an IMDb ID (e.g. tt0903747)
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, default: 20 }
+ *         description: Maximum results to return
+ *     responses:
+ *       200:
+ *         description: Matching catalog entries with coverage
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: API key lacks the read:segments permission
+ */
+router.get('/search', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const q = String(req.query.q || '').trim();
+        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 20));
+        if (!q) {
+            return res.json({ results: [] });
+        }
+        const docs = await catalogService.searchCatalogTitles(q, limit);
+        const results = await Promise.all(docs.map(async doc => {
+            let coverage = { episodesWithSkips: 0, episodesTracked: 0, seasonsCovered: 0 };
+            try {
+                coverage = await skipService.getShowCoverage(doc.imdbId, Object.keys(doc.episodes || {}));
+            } catch { /* coverage is decoration; never fail a search on it */ }
+            return {
+                imdbId: doc.imdbId,
+                title: doc.title || null,
+                year: doc.year || null,
+                type: doc.type || null,
+                poster: doc.poster || null,
+                coverage
+            };
+        }));
+        res.json({ results });
+    } catch (error) {
+        log.error({ err: error }, "Error searching catalog in v1 API");
+        res.status(500).json({ error: "Failed to search catalog" });
+    }
+});
+
+/**
+ * @swagger
+ * /api/v1/segments/{imdbId}/{season}:
+ *   get:
+ *     summary: Get every serving segment for one season
+ *     description: >
+ *       All serving segments for one season of a show in a single
+ *       response, grouped by episode number, then by label. Each
+ *       segment has the same shape as GET /api/v1/segments/{videoId},
+ *       including referenceDuration and durationObservations.
+ *       Episodes with no serving segments are omitted. This reads the
+ *       local served set only: unlike the per-episode route it never
+ *       fans out into the external fallback chain, so a season read
+ *       costs one pass over data already in the store.
+ *     tags: [Segments]
+ *     security: []
+ *     parameters:
+ *       - in: path
+ *         name: imdbId
+ *         required: true
+ *         schema: { type: string }
+ *         description: The show's IMDb ID (e.g. tt0903747)
+ *       - in: path
+ *         name: season
+ *         required: true
+ *         schema: { type: integer }
+ *         description: Season number (0 is specials)
+ *     responses:
+ *       200:
+ *         description: The season's segments grouped by episode and label
+ *       400:
+ *         description: Invalid IMDb ID or season
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: API key lacks the read:segments permission
+ */
+router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const imdbId = String(req.params.imdbId || '').toLowerCase();
+        if (!/^tt\d+$/.test(imdbId)) {
+            return res.status(400).json({ error: 'Invalid IMDb ID' });
+        }
+        if (!/^\d{1,3}$/.test(String(req.params.season || ''))) {
+            return res.status(400).json({ error: 'Invalid season' });
+        }
+        const season = parseInt(req.params.season, 10);
+        // Candidate episodes: the union of the catalog's tracked
+        // episodes for this season and the episodes present in the
+        // segment store (either side can know an episode the other
+        // has not caught up with yet).
+        const episodeNumbers = new Set();
+        try {
+            const show = await catalogService.getShowByImdbId(imdbId);
+            for (const key of Object.keys((show && show.episodes) || {})) {
+                const [s, e] = key.split(':').map(Number);
+                if (s === season && Number.isInteger(e)) episodeNumbers.add(e);
+            }
+        } catch { /* the segment store below is the second source */ }
+        const timedSegs = await skipService.getSegmentsForShowWithTimes(imdbId);
+        for (const s of timedSegs) {
+            const parts = String((s && s.videoId) || '').split(':');
+            if (parts.length < 3) continue;
+            const e = parseInt(parts[2], 10);
+            if (parseInt(parts[1], 10) === season && Number.isInteger(e)) episodeNumbers.add(e);
+        }
+        const episodes = {};
+        for (const ep of [...episodeNumbers].sort((a, b) => a - b)) {
+            const videoId = `${imdbId}:${season}:${ep}`;
+            const raw = await skipService.getSegments(videoId) || [];
+            if (!raw.length) continue;
+            let durationMedian = null;
+            try { durationMedian = await durationObs.getMedianDuration(videoId); } catch { durationMedian = null; }
+            const byLabel = {};
+            for (const seg of raw) {
+                const { source: _source, contributors: _contributors, ...rest } = seg;
+                const shaped = {
+                    ...rest,
+                    referenceDuration: (typeof rest.sourceDuration === 'number' && Number.isFinite(rest.sourceDuration)) ? rest.sourceDuration : null,
+                    durationObservations: durationMedian
+                };
+                const label = shaped.label || 'Intro';
+                if (!byLabel[label]) byLabel[label] = [];
+                byLabel[label].push(shaped);
+            }
+            if (Object.keys(byLabel).length) episodes[String(ep)] = byLabel;
+        }
+        res.json({ imdbId, season, episodes });
+    } catch (error) {
+        log.error({ err: error }, "Error fetching season segments in v1 API");
+        res.status(500).json({ error: "Failed to retrieve season segments" });
     }
 });
 
