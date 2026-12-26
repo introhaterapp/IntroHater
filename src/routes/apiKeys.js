@@ -204,7 +204,7 @@ router.post('/', async (req, res) => {
 
         // P-2: permissions must come from the known allowlist — arbitrary
         // strings used to be stored verbatim on the key.
-        const ALLOWED_PERMISSIONS = ['read:segments', 'write:segments', 'read:stats'];
+        const ALLOWED_PERMISSIONS = ['read:segments', 'read:stats'];
         let grantedPermissions = ['read:segments'];
         if (permissions !== undefined) {
             if (!Array.isArray(permissions) || permissions.length === 0) {
