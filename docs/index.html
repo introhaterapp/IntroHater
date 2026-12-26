@@ -1098,6 +1098,7 @@
       .navigation { gap: 18px; font-size: 14px; }
     }
 
+    .cta-stack { display: inline-flex; flex-direction: column; align-items: center; }
     .dev-link { display: none; }
     @media (max-width: 1080px) {
       .navigation .nav-link,
@@ -1218,11 +1219,13 @@
           Skip intros, recaps, and credits automatically or with one tap in the player you already use.
         </p>
 
+        <div class="cta-stack">
         <button class="primary" data-open="players">
           Choose your player
           <svg aria-hidden="true"><use href="#arrow"/></svg>
         </button>
         <a class="dev-link" href="/api.html">For developers</a>
+        </div>
 
         <div class="proofgrid" aria-label="IntroHater in numbers">
           <div class="pg-cell"><strong id="proofSkips">705,602</strong><span>skips served</span></div>
