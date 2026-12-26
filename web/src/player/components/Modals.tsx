@@ -3,7 +3,7 @@
  * copy A, verbatim), the manual source picker, and the
  * identification chooser for ambiguous files.
  */
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { fmtSize, fmtTime } from '../lib/debrid/parse';
 import { COPY_A_NO_ADDON } from '../lib/player/copy';
@@ -15,6 +15,13 @@ import { AddonForm } from './SettingsPanel';
 import type { PlayTarget } from './shared';
 
 function Back({ children, onClose }: { children: ComponentChildren; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
     <div className="modalBack" onClick={onClose}>
       <div className="modal" onClick={(ev) => ev.stopPropagation()}>

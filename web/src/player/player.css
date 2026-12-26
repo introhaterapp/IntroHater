@@ -321,6 +321,12 @@
   z-index: 40;
   box-shadow: 0 14px 34px rgba(29, 26, 22, 0.18);
 }
+.ihp .searchNote {
+  margin: 0;
+  padding: 10px 14px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
 .ihp .searchRow {
   display: flex;
   gap: 10px;
@@ -578,6 +584,14 @@
   overflow-y: auto;
 }
 .ihp .modal {
+  /* The site's global stylesheet defines .modal as its own hidden
+     fullscreen overlay (display: none; position: fixed; inset: 0).
+     Those declarations are not ones this rule would otherwise set,
+     so they leak into the player's dialogs and the dialog never
+     appears. Reset them explicitly. */
+  display: block;
+  position: relative;
+  inset: auto;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 16px;

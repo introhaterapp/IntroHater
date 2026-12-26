@@ -33,14 +33,28 @@ function getFetch(fetchFn?: FetchFn): FetchFn {
   return f;
 }
 
-async function getJson(fetchFn: FetchFn | undefined, url: string): Promise<unknown | null> {
+/**
+ * Fetch JSON and report whether the request itself succeeded.
+ * Callers that only need the payload use getJson; the search path
+ * needs the distinction between "the catalog answered, no matches"
+ * and "the request failed (rate limited, server error, offline)",
+ * because the two must look different on screen.
+ */
+async function getJsonDetailed(
+  fetchFn: FetchFn | undefined,
+  url: string,
+): Promise<{ data: unknown | null; ok: boolean }> {
   try {
     const res = await getFetch(fetchFn)(url);
-    if (!res || !res.ok) return null;
-    return (await res.json()) as unknown;
+    if (!res || !res.ok) return { data: null, ok: false };
+    return { data: (await res.json()) as unknown, ok: true };
   } catch {
-    return null;
+    return { data: null, ok: false };
   }
+}
+
+async function getJson(fetchFn: FetchFn | undefined, url: string): Promise<unknown | null> {
+  return (await getJsonDetailed(fetchFn, url)).data;
 }
 
 function str(v: unknown): string | null {
@@ -90,40 +104,67 @@ export async function searchCatalog(
   q: string,
   fetchFn?: FetchFn,
 ): Promise<ShowResult[]> {
-  const query = q.trim();
-  if (!query) return [];
-  if (/^tt\d+$/.test(query)) {
-    const one = await searchCatalogV1(query, fetchFn);
-    if (one.length) return one;
-  }
-  const v1 = await searchCatalogV1(query, fetchFn);
-  if (v1.length) return v1;
-  return searchCatalogLegacy(query, fetchFn);
+  return (await searchCatalogDetailed(q, fetchFn)).results;
 }
 
-async function searchCatalogV1(q: string, fetchFn?: FetchFn): Promise<ShowResult[]> {
-  const data = await getJson(
+export interface CatalogSearchOutcome {
+  results: ShowResult[];
+  /**
+   * True only when every request failed (rate limited, server
+   * error, or network down), so the caller can say search is
+   * unavailable instead of silently showing an empty list. An
+   * answered search with no matches is not a failure.
+   */
+  failed: boolean;
+}
+
+export async function searchCatalogDetailed(
+  q: string,
+  fetchFn?: FetchFn,
+): Promise<CatalogSearchOutcome> {
+  const query = q.trim();
+  if (!query) return { results: [], failed: false };
+  const v1 = await searchCatalogV1(query, fetchFn);
+  if (v1.results.length) return { results: v1.results, failed: false };
+  const legacy = await searchCatalogLegacy(query, fetchFn);
+  if (legacy.results.length) return { results: legacy.results, failed: false };
+  return { results: [], failed: v1.failed && legacy.failed };
+}
+
+async function searchCatalogV1(
+  q: string,
+  fetchFn?: FetchFn,
+): Promise<{ results: ShowResult[]; failed: boolean }> {
+  const { data, ok } = await getJsonDetailed(
     fetchFn,
     `${BASE}/api/v1/search?q=${encodeURIComponent(q)}`,
   );
-  if (!data) return [];
+  if (!data) return { results: [], failed: !ok };
   const list = Array.isArray(data)
     ? data
     : Array.isArray((data as Record<string, unknown>).results)
       ? ((data as Record<string, unknown>).results as unknown[])
       : [];
-  return list
-    .map(mapV1Result)
-    .filter((r): r is ShowResult => r !== null)
-    .slice(0, 20);
+  return {
+    results: list
+      .map(mapV1Result)
+      .filter((r): r is ShowResult => r !== null)
+      .slice(0, 20),
+    failed: false,
+  };
 }
 
-async function searchCatalogLegacy(q: string, fetchFn?: FetchFn): Promise<ShowResult[]> {
-  const data = (await getJson(
+async function searchCatalogLegacy(
+  q: string,
+  fetchFn?: FetchFn,
+): Promise<{ results: ShowResult[]; failed: boolean }> {
+  const { data: raw, ok } = await getJsonDetailed(
     fetchFn,
     `${BASE}/api/search?q=${encodeURIComponent(q)}`,
-  )) as Record<string, unknown> | null;
-  const list = data && Array.isArray(data.Search) ? (data.Search as unknown[]) : [];
+  );
+  const data = raw as Record<string, unknown> | null;
+  if (!data) return { results: [], failed: !ok };
+  const list = Array.isArray(data.Search) ? (data.Search as unknown[]) : [];
   const mapped = list
     .map((raw) => {
       const r = mapV1Result(raw);
@@ -133,7 +174,7 @@ async function searchCatalogLegacy(q: string, fetchFn?: FetchFn): Promise<ShowRe
     })
     .filter((x): x is { r: ShowResult; inCatalog: boolean } => x !== null);
   mapped.sort((a, b) => Number(b.inCatalog) - Number(a.inCatalog));
-  return mapped.map((x) => x.r);
+  return { results: mapped.map((x) => x.r), failed: false };
 }
 
 /* ------------------------------------------------------------------ */

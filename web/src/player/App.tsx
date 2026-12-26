@@ -35,6 +35,7 @@ import {
   fetchSeasonSegments,
   fetchShowEpisodes,
   searchCatalog,
+  searchCatalogDetailed,
 } from './lib/player/catalog';
 import {
   COPY_B_ACTIONS,
@@ -138,6 +139,7 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<ShowResult[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
 
   const [watchTarget, setWatchTarget] = useState<PlayTarget | null>(null);
   const [nowPlaying, setNowPlaying] = useState('');
@@ -250,13 +252,15 @@ export default function App() {
     const q = query.trim();
     if (q.length < 2) {
       setResults([]);
+      setSearchFailed(false);
       return;
     }
     let live = true;
     const t = setTimeout(() => {
-      void searchCatalog(q).then((r) => {
+      void searchCatalogDetailed(q).then((outcome) => {
         if (live) {
-          setResults(r);
+          setResults(outcome.results);
+          setSearchFailed(outcome.failed);
           setSearchOpen(true);
         }
       });
@@ -1269,12 +1273,18 @@ export default function App() {
             type="text"
             placeholder="Search the catalog"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            // Preact has no React-style change synthesis: onChange is
+            // the native change event, which fires on blur, not per
+            // keystroke. onInput keeps the search live while typing.
+            onInput={(e) => setQuery(e.currentTarget.value)}
             onFocus={() => results.length && setSearchOpen(true)}
             onBlur={() => setTimeout(() => setSearchOpen(false), 200)}
           />
-          {searchOpen && results.length > 0 && (
+          {searchOpen && (results.length > 0 || searchFailed) && (
             <div className="searchResults">
+              {searchFailed && !results.length && (
+                <p className="searchNote">Search is unavailable right now. Try again in a moment.</p>
+              )}
               {results.map((r) => (
                 <button
                   key={r.imdbId}
