@@ -3,34 +3,10 @@
             <button id="closeOverlayBtn" class="modal-close-btn" aria-label="Close login dialog">&times;</button>
             <div class="text-center mb-16">
                 <p class="text-3xl" style="font-weight: 700; margin: 0 0 8px;">My Profile</p>
-                <p class="page-hero-note">Two ways in. Sign in and your profile is your account — the same one your signed-in skips are credited to. Or use a debrid key, and your profile is tied to that key instead. The two profiles are separate for now.</p>
+                <p class="page-hero-note">Sign in and your profile is your account, the same one your signed-in skips are credited to.</p>
                 <a href="/login" class="btn btn-primary w-full justify-center mt-10">Sign in with Google or GitHub</a>
-                <p class="page-hero-note mt-10">Already signed in? Your account profile opens on its own — no key needed.</p>
-                <p class="page-hero-note" style="font-weight: 700;">Or use a debrid key:</p>
-                <p class="page-hero-note">• Your key is stored only in this browser.</p>
-                <p class="page-hero-note">• Use the same key on another device and you'll see this same profile.</p>
-                <p class="page-hero-note">• If you change your key or switch services, you'll start a new, empty profile.</p>
+                <p class="page-hero-note mt-10">Already signed in? Your account profile opens on its own.</p>
             </div>
-            <div class="form-group mb-16">
-                <label class="form-label" for="authProvider">Debrid Provider</label>
-                <select id="authProvider" class="form-input">
-                    <option value="realdebrid">Real-Debrid</option>
-                    <option value="torbox">TorBox</option>
-                    <option value="premiumize">Premiumize</option>
-                    <option value="alldebrid">AllDebrid</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label" for="authKey" id="authKeyLabel">API Key</label>
-                <input type="text" id="authKey" class="form-input" placeholder="Paste your key here">
-                <p id="authKeyError" class="field-error d-none"></p>
-            </div>
-            <button id="enterBtn" class="btn btn-primary w-full justify-center mt-10">View Profile</button>
-            <p class="text-center mt-20 text-sm">
-                <a id="getAuthKeyLink" href="https://real-debrid.com/apitoken" target="_blank"
-                    class="text-link">Get your key
-                    here ↗</a>
-            </p>
         </div>
     </div>
 
@@ -43,7 +19,7 @@
 
                 <div id="show-login-panel" class="glass-panel d-none">
                     <p>Want to see your profile?</p>
-                    <button id="showLoginBtn" class="btn btn-primary">Add your debrid key</button>
+                    <button id="showLoginBtn" class="btn btn-primary">Sign in</button>
                 </div>
 
                 <div id="profile-content" class="d-none">
@@ -59,9 +35,7 @@
                             <p class="hint-line">Your contributor ID — this is how you appear on the leaderboard.</p>
                             <p>Rank: <span id="userRank">#-</span><span id="joinDateWrap"> · Member since <span id="joinDate">-</span></span></p>
                         </div>
-                        <button id="logoutBtn" class="btn btn-danger-ghost ml-auto" title="This also signs you out of Contribute and clears the saved key on the Install page.">
-                            Forget my key on this browser
-                        </button>
+                        <a href="/logout" class="btn btn-danger-ghost ml-auto">Sign out</a>
                     </div>
 
 

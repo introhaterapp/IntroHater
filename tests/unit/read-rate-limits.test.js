@@ -72,12 +72,12 @@ describe('read rate limit budgets', () => {
         expect(res.headers['ratelimit-limit']).toBe('300');
     });
 
-    // Dec 26, 2026: keyless Jellyfin reads dispatch to their own
-    // 2000/15min budget. The response headers cannot show this (the
-    // daily anon cap runs later in the chain and overwrites them), so
-    // prove it behaviorally: burn the shared 127.0.0.1 public budget
-    // down to a 429, then a Jellyfin UA request must still succeed.
-    it('Jellyfin reads keep working after the public budget is exhausted', async () => {
+    // Media-server clients dispatch to their own read budget. The
+    // response headers cannot show this (the daily anon cap runs
+    // later in the chain and overwrites them), so prove it
+    // behaviorally: burn the shared 127.0.0.1 public budget down to
+    // a 429, then a media-server client request must still succeed.
+    it('media-server client reads keep working after the public budget is exhausted', async () => {
         let okCount = 0;
         let blocked = null;
         for (let i = 0; i < 400 && !blocked; i++) {

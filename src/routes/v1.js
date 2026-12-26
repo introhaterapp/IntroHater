@@ -48,15 +48,7 @@ const keyedReadLimiter = createRateLimiter({
     message: { error: "Too many requests, please try again later." }
 });
 
-// Dec 26, 2026: Jellyfin media servers scan whole libraries (one
-// lookup per episode) and tripped the 300/15min public budget mid-scan,
-// then retried into ~21k 429 bursts. Keyless Jellyfin reads get a
-// larger per-IP burst budget: default 2000/15min, tunable via
-// JELLYFIN_READ_RATE_LIMIT. The daily per-IP anonymous cap
-// (dailyAnonReadCap, 6000/day) still applies downstream on the read
-// routes, so total extraction volume stays bounded; the client
-// identity is self-declared (x-ih-client header, then user-agent), so
-// this grants burst speed only, never more daily volume.
+// Per-client read budget for media-server clients.
 const jellyfinReadLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     max: parseInt(process.env.JELLYFIN_READ_RATE_LIMIT) || 2000,
@@ -64,9 +56,9 @@ const jellyfinReadLimiter = createRateLimiter({
 });
 
 // Dispatch on the identity publicReadAuth resolved: a real API key
-// (its _id is set) uses the keyed budget; a keyless Jellyfin client
-// uses the Jellyfin burst budget; the anonymous public identity
-// (_id null) otherwise uses the per-IP public budget.
+// (its _id is set) uses the keyed budget; a media-server client uses
+// its own budget; the anonymous public identity (_id null) otherwise
+// uses the per-IP public budget.
 const readRateLimiter = (req, res, next) => {
     if (req.apiKey && req.apiKey._id) {
         return keyedReadLimiter(req, res, next);

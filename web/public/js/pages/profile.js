@@ -1,7 +1,5 @@
 /* extracted from docs/profile.html script 1 */
 document.addEventListener('DOMContentLoaded', () => {
-            let { provider, debridKey } = getDebridConfig();
-
             // Badge definitions - Expanded with 15 badges
             const BADGES = [
                 // Contribution Tiers
@@ -63,9 +61,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
-            // Auth Flow — a signed-in session wins: the account profile
-            // opens on its own, no key involved. The debrid key stays as
-            // the second route, exactly as before.
+            // Auth Flow: the profile is account based. A signed-in
+            // session opens the profile on its own; without one, the
+            // sign-in overlay stays up.
             let sessionMode = false;
             let sessionUser = null;
             (async () => {
@@ -77,80 +75,14 @@ document.addEventListener('DOMContentLoaded', () => {
                         sessionUser = data.user || null;
                         document.getElementById('login-overlay').style.display = 'none';
                         loadProfile();
-                        return;
                     }
-                } catch { /* probe failed; fall through to the key route */ }
-                if (debridKey) {
-                    document.getElementById('login-overlay').style.display = 'none';
-                    loadProfile();
-                }
+                } catch { /* probe failed; the sign-in overlay stays up */ }
             })();
-
-            // Provider Change Helper
-            document.getElementById('authProvider').onchange = function () {
-                const p = this.value;
-                document.getElementById('getAuthKeyLink').href = DEBRID_PROVIDERS[p]?.keyUrl || '#';
-            };
-
-            document.getElementById('enterBtn').onclick = async () => {
-                const key = document.getElementById('authKey').value.trim();
-                const prov = document.getElementById('authProvider').value;
-                const keyError = document.getElementById('authKeyError');
-                const showKeyError = (msg) => { keyError.textContent = msg; keyError.classList.remove('d-none'); };
-                keyError.textContent = '';
-                keyError.classList.add('d-none');
-                if (!key) {
-                    showKeyError("Paste your key first — use the 'Get your key here' link below if you don't know where it is.");
-                    return;
-                }
-
-                const btn = document.getElementById('enterBtn');
-                btn.textContent = 'Verifying...';
-
-                try {
-                    const res = await fetch('/api/stats/personal', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            provider: prov,
-                            debridKey: key,
-                            rdKey: key // Compat
-                        })
-                    });
-
-                    if (res.ok) {
-                        debridKey = key;
-                        provider = prov;
-                        setDebridConfig(prov, key);
-                        document.getElementById('login-overlay').style.display = 'none';
-                        document.getElementById('show-login-panel')?.classList.add('d-none');
-                        loadProfile();
-                    } else {
-                        const err = await res.json();
-                        const errMsg = err.error || "Verification failed. Please check your API Key.";
-                        if (/key/i.test(errMsg)) {
-                            showKeyError("That key didn't work — check you picked the right provider, then copy the key again.");
-                        } else {
-                            Toast.error(errMsg);
-                        }
-                    }
-                } catch (e) {
-                    Toast.error("Server error. Please try again.");
-                } finally {
-                    btn.textContent = 'View Profile';
-                }
-            };
-
-            document.getElementById('logoutBtn').addEventListener('click', () => {
-                if (!confirm("Forget your debrid key on this browser? You'll need to paste it again to see your profile or contribute.")) return;
-                clearDebridConfig();
-                location.reload();
-            });
 
             // Close Overlay Logic
             function closeOverlay() {
                 document.getElementById('login-overlay').style.display = 'none';
-                if (!debridKey) {
+                if (!sessionMode) {
                     document.getElementById('show-login-panel')?.classList.remove('d-none');
                 }
             }
@@ -173,11 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const res = await fetch('/api/stats/personal', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(sessionMode ? {} : {
-                            provider,
-                            debridKey,
-                            rdKey: debridKey // Compat
-                        })
+                        body: JSON.stringify({})
                     });
                     const data = await res.json();
 
@@ -337,9 +265,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            provider,
-                            debridKey,
-                            rdKey: debridKey, // Compat
                             videoId,
                             reason: "Manual report from profile"
                         })
@@ -467,9 +392,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            provider,
-                            debridKey,
-                            rdKey: debridKey, // Compat
                             imdbID,
                             season,
                             episode,
