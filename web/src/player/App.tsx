@@ -38,6 +38,7 @@ import {
   saveContributeDraft,
   searchCatalog,
   searchCatalogDetailed,
+  cachedPoster,
 } from './lib/player/catalog';
 import {
   COPY_B_ACTIONS,
@@ -1164,7 +1165,7 @@ export default function App() {
             season: target.season,
             episode: target.episode,
             showTitle: target.showTitle,
-            poster: target.poster ?? null,
+            poster: target.poster ?? cachedPoster(target.imdbId),
             positionSec: t,
             durationSec: d,
             updatedAt: Date.now(),

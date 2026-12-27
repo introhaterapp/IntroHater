@@ -8,7 +8,9 @@
                     var el = document.getElementById('api-totals');
                     if (el && s && s.segments) {
                         el.textContent = 'Right now it holds ' + fmt(s.segments) + ' segments across '
-                            + fmt(s.episodeCount) + ' episodes of ' + fmt(s.showCount) + ' shows.';
+                            + fmt(s.episodeCount) + ' episodes of ' + fmt(s.showCount) + ' catalogued shows. '
+                            + 'Counting titles served on demand, ' + fmt(s.mediaTracked) + ' shows and '
+                            + fmt(s.episodesTracked) + ' episodes have been tracked in all.';
                     }
                 })
                 .catch(function () { /* totals are a bonus; the page reads fine without them */ });
@@ -40,7 +42,10 @@
                 }, 0);
                 var note = document.getElementById('api-status-note');
                 if (note && latest) {
-                    note.textContent = 'Last checked ' + new Date(latest).toLocaleTimeString() + '. Refreshes every minute.';
+                    var mins = Math.max(0, Math.round((Date.now() - latest) / 60000));
+                    note.textContent = mins < 1
+                        ? 'Checked just now. Refreshes every minute.'
+                        : 'Checked ' + mins + (mins === 1 ? ' minute' : ' minutes') + ' ago. Refreshes every minute.';
                 }
             }
 

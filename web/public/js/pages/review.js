@@ -83,8 +83,11 @@
                         '<button class="rq-btn ' + (isLead ? 'confirm' : 'outline') + '" data-i="' + i + '" data-vote="1">Looks right</button>' +
                         '</span></div>';
                 });
-                html += '<div class="rq-own">Neither is right? <a href="/contribute.html">Submit your own</a></div>';
+                html += '<div class="rq-own">Neither is right? <a href="/contribute.html">Submit your own</a>' +
+                    ' &middot; <button type="button" class="rq-skip">Skip for now</button></div>';
                 card.innerHTML = html;
+                var skipBtn = card.querySelector('.rq-skip');
+                if (skipBtn) skipBtn.addEventListener('click', function () { card.style.display = 'none'; });
                 card.querySelectorAll('button[data-vote]').forEach(function (btn) {
                     btn.addEventListener('click', function () {
                         var c = g.candidates[parseInt(btn.getAttribute('data-i'), 10)];

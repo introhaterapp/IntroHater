@@ -89,7 +89,7 @@ describe('User Service', () => {
             userRepository.getLeaderboard.mockResolvedValue(mockUsers);
 
             const board = await userService.getLeaderboard(10);
-            expect(userRepository.getLeaderboard).toHaveBeenCalledWith(10);
+            expect(userRepository.getLeaderboard).toHaveBeenCalledWith(10, 'votes');
             expect(board).toEqual(mockUsers);
         });
     });

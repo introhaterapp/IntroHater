@@ -74,6 +74,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         sessionMode = true;
                         sessionUser = data.user || null;
                         document.getElementById('login-overlay').style.display = 'none';
+                        document.getElementById('show-login-panel')?.classList.add('d-none');
                         loadProfile();
                     }
                 } catch { /* probe failed; the sign-in overlay stays up */ }

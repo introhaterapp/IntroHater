@@ -12,6 +12,8 @@ function fmtTime(totalSeconds: number) {
 export default function CatalogApp() {
     const [query, setQuery] = useState('');
     const [debounced, setDebounced] = useState('');
+    const [sort, setSort] = useState('title');
+    const [jump, setJump] = useState('');
     const [page, setPage] = useState(0);
     const [rows, setRows] = useState<Row[]>([]);
     const [total, setTotal] = useState(0);
@@ -30,14 +32,24 @@ export default function CatalogApp() {
         return () => clearTimeout(t);
     }, [query]);
 
+    const SORT_PARAMS: Record<string, [string, string]> = {
+        title: ['0', 'asc'],
+        segments: ['2', 'desc'],
+        newest: ['1', 'desc'],
+        oldest: ['1', 'asc']
+    };
+
     const load = () => {
         setLoading(true);
         setError('');
+        const [col, dir] = SORT_PARAMS[sort] || SORT_PARAMS.title;
         const params = new URLSearchParams({
             draw: '1',
             start: String(page * pageSize),
             length: String(pageSize),
-            'search[value]': debounced
+            'search[value]': debounced,
+            'order[0][column]': col,
+            'order[0][dir]': dir
         });
         fetch(`/api/catalog?${params}`)
             .then((r) => {
@@ -52,7 +64,7 @@ export default function CatalogApp() {
             .finally(() => setLoading(false));
     };
 
-    useEffect(() => { load(); }, [page, debounced]);
+    useEffect(() => { load(); }, [page, debounced, sort]);
 
     const pages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -94,7 +106,25 @@ export default function CatalogApp() {
                     placeholder="e.g. The Office"
                     aria-label="Search the catalog"
                 />
+                <label class="catalog-sort">
+                    Sort
+                    <select
+                        value={sort}
+                        onChange={(e) => { setSort((e.target as HTMLSelectElement).value); setPage(0); }}
+                        aria-label="Sort the catalog"
+                    >
+                        <option value="title">Title A to Z</option>
+                        <option value="segments">Most segments</option>
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                    </select>
+                </label>
             </div>
+            {!loading && !error && total > 0 && (
+                <p class="catalog-count">
+                    Showing {page * pageSize + 1}–{Math.min(total, (page + 1) * pageSize)} of {total.toLocaleString('en-US')} shows
+                </p>
+            )}
             {loading && <div class="catalog-loading"><div class="spinner" /><p>Loading the catalog...</p></div>}
             {error && (
                 <div>
@@ -119,7 +149,13 @@ export default function CatalogApp() {
                                 )}
                                 {rows.map((row) => (
                                     <tr key={row[4]}>
-                                        <td>{row[0]}</td>
+                                        <td>
+                                            {row[3] > 0 ? (
+                                                <button class="catalog-title-link" type="button" onClick={() => openShow(row[0], row[4])}>
+                                                    {row[0]}
+                                                </button>
+                                            ) : row[0]}
+                                        </td>
                                         <td>{row[1] || '—'}</td>
                                         <td>
                                             {row[3] > 0 ? (
@@ -137,6 +173,30 @@ export default function CatalogApp() {
                         <button class="btn btn-secondary btn-sm" type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
                         <span>Page {page + 1} of {pages}</span>
                         <button class="btn btn-secondary btn-sm" type="button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</button>
+                        {pages > 5 && (
+                            <span class="catalog-jump">
+                                <input
+                                    type="number"
+                                    min={1}
+                                    max={pages}
+                                    value={jump}
+                                    onInput={(e) => setJump((e.target as HTMLInputElement).value)}
+                                    placeholder="Page #"
+                                    aria-label="Jump to page"
+                                />
+                                <button
+                                    class="btn btn-secondary btn-sm"
+                                    type="button"
+                                    onClick={() => {
+                                        const n = parseInt(jump, 10);
+                                        if (Number.isFinite(n)) setPage(Math.min(pages, Math.max(1, n)) - 1);
+                                        setJump('');
+                                    }}
+                                >
+                                    Go
+                                </button>
+                            </span>
+                        )}
                     </div>
                 </>
             )}

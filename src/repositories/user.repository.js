@@ -25,11 +25,18 @@ class UserRepository extends BaseRepository {
         return await this.findOne({ userId });
     }
 
-    async getLeaderboard(limit) {
+    async getLeaderboard(limit, sortBy = 'votes') {
         await this.ensureInit();
         if (this.collection) {
+            // The board's tabs re-sort the same payload client-side,
+            // so the fetch itself must rank by the requested metric:
+            // ranking by votes first and re-sorting the top 100 made
+            // the "Most Segments" board a ranking of voters, not of
+            // segment contributors.
+            const field = sortBy === 'segments' ? 'segments' : sortBy === 'saved' ? 'savedTime' : 'votes';
+            const sort = { [field]: -1, votes: -1, segments: -1 };
             return await this.collection.find()
-                .sort({ votes: -1, segments: -1 })
+                .sort(sort)
                 .limit(limit)
                 .toArray();
         }

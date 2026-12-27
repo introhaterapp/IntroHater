@@ -150,9 +150,9 @@ async function updateUserStats(userId, updates) {
 }
 
 
-async function getLeaderboard(limit = 10) {
+async function getLeaderboard(limit = 10, sortBy = 'votes') {
     await ensureInit();
-    return await userRepository.getLeaderboard(limit);
+    return await userRepository.getLeaderboard(limit, sortBy);
 }
 
 

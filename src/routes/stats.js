@@ -179,12 +179,13 @@ let leaderboardCache = null;
 const LEADERBOARD_CACHE_TTL_MS = 60 * 1000;
 
 router.get('/leaderboard', async (req, res) => {
-    if (leaderboardCache && Date.now() - leaderboardCache.at < LEADERBOARD_CACHE_TTL_MS) {
+    const sortBy = ['segments', 'votes', 'saved'].includes(req.query.sort) ? req.query.sort : 'votes';
+    if (leaderboardCache && leaderboardCache.sortBy === sortBy && Date.now() - leaderboardCache.at < LEADERBOARD_CACHE_TTL_MS) {
         return res.json(leaderboardCache.payload);
     }
     let board;
     try {
-        board = await userService.getLeaderboard(100);
+        board = await userService.getLeaderboard(100, sortBy);
     } catch (e) {
         // Never hang the request on a repository failure (an async
         // rejection here leaves the response unsent): serve an empty
@@ -202,7 +203,7 @@ router.get('/leaderboard', async (req, res) => {
         })),
         lastUpdated: new Date().toISOString()
     };
-    leaderboardCache = { at: Date.now(), payload };
+    leaderboardCache = { at: Date.now(), sortBy, payload };
     res.json(payload);
 });
 

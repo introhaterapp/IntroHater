@@ -22,10 +22,6 @@ const options = {
             {
                 url: 'https://introhater.com',
                 description: 'Production server'
-            },
-            {
-                url: 'http://localhost:7005',
-                description: 'Development server'
             }
         ],
         components: {

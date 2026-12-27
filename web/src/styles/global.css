@@ -172,7 +172,7 @@ p { margin: 0 0 1em; }
     background: #efe9dd;
 }
 .footer-grid {
-    display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 32px;
+    display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); gap: 32px;
 }
 .footer-grid h2 { font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .footer-grid ul { list-style: none; margin: 0; padding: 0; }
@@ -223,6 +223,8 @@ p { margin: 0 0 1em; }
 .section-head-left p { color: var(--muted); }
 .install-ways { display: grid; gap: 14px; }
 .install-way { padding: 20px; }
+.install-group { font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 26px 0 4px; }
+.install-group:first-child { margin-top: 0; }
 .install-way h3 { margin-bottom: 6px; }
 .install-way p { color: var(--muted); }
 .way-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -376,9 +378,32 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .demo-time { font-family: var(--mono); color: var(--muted); font-size: 0.85rem; }
 
 /* Catalog island */
-.catalog-toolbar { display: flex; gap: 8px; margin-bottom: 16px; }
+.catalog-toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+.catalog-toolbar input[type="search"] { flex: 1; min-width: 200px; }
+.catalog-sort { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+.catalog-sort select { min-height: 40px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); padding: 0 10px; font: inherit; }
+.catalog-count { color: var(--muted); font-size: 0.9rem; margin: 0 0 10px; }
 .catalog-table { width: 100%; }
-.catalog-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; color: var(--muted); }
+.catalog-title-link { background: none; border: none; padding: 0; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; text-align: left; }
+.catalog-title-link:hover { color: var(--accent-text); text-decoration: underline; }
+.catalog-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; color: var(--muted); flex-wrap: wrap; gap: 10px; }
+.catalog-jump { display: inline-flex; align-items: center; gap: 6px; }
+.catalog-jump input { width: 84px; min-height: 34px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); padding: 0 8px; font: inherit; }
+
+/* Contribute search results and the episode worklist: these rows
+   were rendered with no CSS at all, so posters showed at natural
+   size (~300px) and rows stretched full width. */
+.search-result-row, .search-result {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 16px; margin-bottom: 10px; text-align: left;
+}
+.search-result-poster {
+    width: 46px; height: 68px; object-fit: cover; border-radius: 6px;
+    flex: 0 0 auto; background: var(--panel2, #ece7db);
+}
+.search-result-info { flex: 1; min-width: 0; }
+.search-result-title { font-weight: 700; overflow-wrap: anywhere; }
+.search-result-meta { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
 
 /* Admin analytics, Cinema Dark */
 .an-wrap { max-width: 1060px; margin: 0 auto; padding: 32px 20px 60px; }
@@ -419,6 +444,8 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 .rq-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; }
 .rq-title { font-weight: 800; }
 .rq-note { color: var(--muted); font-size: 0.85rem; }
+.rq-legend { color: var(--muted); font-size: 0.85rem; max-width: 560px; margin: 10px auto 0; }
+.rq-skip { background: none; border: none; padding: 0; font: inherit; color: var(--accent-text); cursor: pointer; text-decoration: underline; }
 .rq-say { color: var(--muted); margin: 4px 0 0; font-size: 0.85rem; }
 .tl-panel { background: #ffffff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px 6px; margin-top: 12px; }
 .tl-row { display: flex; align-items: center; gap: 8px; margin-top: 5px; }

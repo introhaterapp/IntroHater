@@ -1,11 +1,11 @@
-<div id="login-overlay">
+<div id="login-overlay" style="display:none">
         <div class="glass-panel login-overlay-panel">
             <button id="closeOverlayBtn" class="modal-close-btn" aria-label="Close login dialog">&times;</button>
             <div class="text-center mb-16">
                 <p class="text-3xl" style="font-weight: 700; margin: 0 0 8px;">My Profile</p>
                 <p class="page-hero-note">Sign in and your profile is your account, the same one your signed-in skips are credited to.</p>
-                <a href="/login" class="btn btn-primary w-full justify-center mt-10">Sign in with Google or GitHub</a>
-                <p class="page-hero-note mt-10">Already signed in? Your account profile opens on its own.</p>
+                <a href="/login" class="btn btn-primary w-full justify-center mt-10">Continue to sign in</a>
+                <p class="page-hero-note mt-10">The next screen offers Google and GitHub. Signed in on another tab? Refresh this page.</p>
             </div>
         </div>
     </div>
@@ -17,8 +17,15 @@
         <section class="section profile-top-section">
             <div class="container container-profile">
 
-                <div id="show-login-panel" class="glass-panel d-none">
-                    <p>Want to see your profile?</p>
+                <div id="show-login-panel" class="glass-panel">
+                    <p class="text-3xl" style="font-weight: 700; margin: 0 0 8px;">My Profile</p>
+                    <p>Your profile is your contributor account: the skips you submit are credited to it, and it tracks</p>
+                    <ul style="text-align: left; max-width: 420px; margin: 10px auto; line-height: 1.7;">
+                        <li>Segments submitted and votes cast</li>
+                        <li>Time you have saved other viewers</li>
+                        <li>Your leaderboard rank and badges</li>
+                        <li>Shows you watched recently, with refine and report tools</li>
+                    </ul>
                     <button id="showLoginBtn" class="btn btn-primary">Sign in</button>
                 </div>
 

@@ -344,18 +344,29 @@ document.addEventListener('DOMContentLoaded', () => {
                             const names = { live: 'Live', review: 'In review', unverified: 'Has data', missing: 'Missing' };
                             return '<span style="display:inline-block;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;margin:0 4px 4px 0;' + colors[kind] + '">' + label + ' · ' + names[kind] + '</span>';
                         };
+                        // Fixed segment order on every row (Intro,
+                        // Recap, Credits, Outro, Preview): the server
+                        // arrays arrive in storage order, which made
+                        // identical episodes show different chip orders.
+                        const ORDER = ['Intro', 'Recap', 'Credits', 'Outro', 'Preview'];
+                        const byOrder = (a, b) => {
+                            const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b);
+                            return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+                        };
                         let chips = '';
-                        (ep.live || []).forEach(l => { chips += chip(l, 'live'); });
-                        (ep.inReview || []).forEach(l => { chips += chip(l, 'review'); });
-                        (ep.unverified || []).forEach(l => { chips += chip(l, 'unverified'); });
-                        (ep.missing || []).forEach(l => { chips += chip(l, 'missing'); });
+                        (ep.live || []).slice().sort(byOrder).forEach(l => { chips += chip(l, 'live'); });
+                        (ep.inReview || []).slice().sort(byOrder).forEach(l => { chips += chip(l, 'review'); });
+                        (ep.unverified || []).slice().sort(byOrder).forEach(l => { chips += chip(l, 'unverified'); });
+                        (ep.missing || []).slice().sort(byOrder).forEach(l => { chips += chip(l, 'missing'); });
                         row.innerHTML = '<div class="search-result-info"><div class="search-result-title"></div>' +
                             '<div class="search-result-meta">' + chips + '</div></div>';
                         row.querySelector('.search-result-title').textContent = 'S' + ep.season + ' E' + ep.episode;
                         if ((ep.missing || []).length || (ep.inReview || []).length) {
                             const btn = document.createElement('button');
                             btn.className = 'btn btn-primary';
-                            btn.textContent = 'Submit a skip';
+                            btn.textContent = (ep.missing || []).length
+                                ? 'Add the missing ' + ep.missing.slice().sort(byOrder)[0]
+                                : 'Submit a skip';
                             btn.addEventListener('click', () => openSubmit({
                                 imdbID: id + ':' + ep.season + ':' + ep.episode,
                                 Title: data.title || id,

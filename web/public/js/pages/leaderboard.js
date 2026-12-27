@@ -28,8 +28,10 @@ let currentTab = 'segments';
 
         async function fetchLeaderboardData() {
             try {
-                // Use relative URL to fetch from current instance
-                const response = await fetch(`${API_BASE_URL}/api/leaderboard`);
+                // The server ranks by the active tab's metric: the
+                // old flow fetched a votes-ranked list and re-sorted
+                // it here, so "Most Segments" ranked voters.
+                const response = await fetch(`${API_BASE_URL}/api/leaderboard?sort=${encodeURIComponent(currentTab)}`);
                 if (!response.ok) throw new Error('Failed to fetch');
                 const data = await response.json();
                 leaderboardData = data;
@@ -73,14 +75,10 @@ let currentTab = 'segments';
                 return;
             }
 
+            // Server order is authoritative (ranked by the tab's
+            // metric); re-sorting here would reintroduce the bias
+            // the sort parameter removed.
             const users = [...leaderboardData.users];
-
-            users.sort((a, b) => {
-                if (type === 'segments') return (b.segments || 0) - (a.segments || 0);
-                if (type === 'votes') return (b.votes || 0) - (a.votes || 0);
-                if (type === 'saved') return (b.savedTime || 0) - (a.savedTime || 0);
-                return 0;
-            });
 
             tbody.innerHTML = users.slice(0, 50).map((user, index) => {
                 let rankDisplay = '';
@@ -162,7 +160,7 @@ let currentTab = 'segments';
                 document.querySelectorAll('.tab-btn-premium').forEach(b => b.classList.remove('active'));
                 e.target.classList.add('active');
                 currentTab = e.target.dataset.tab;
-                displayLeaderboard(currentTab);
+                fetchLeaderboardData();
                 updateTabIndicator();
             });
         });
