@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { buildContributeUrl, fetchShowEpisodes, posterForImdb } from '../lib/player/catalog';
+import { contributePageUrl, fetchShowEpisodes, posterForImdb, saveContributeDraft } from '../lib/player/catalog';
 import type { EpisodeInfo, ShowEpisodes } from '../lib/player/types';
 import type { ProbeBadge } from '../lib/player/state';
 import { fmtTime } from '../lib/debrid/parse';
@@ -20,6 +20,8 @@ interface ShowPageProps {
   imdbId: string;
   cloudMatches: CloudMatch[];
   probeBadges: Record<string, ProbeBadge>;
+  cloudConnected: boolean;
+  onConnectRequest: () => void;
   continueFor: (imdbId: string) => { season: number; episode: number; positionSec: number } | null;
   watchedInSeason: (imdbId: string, season: number) => Set<number>;
 }
@@ -27,17 +29,31 @@ interface ShowPageProps {
 type Filter = 'all' | 'cloud' | 'skips';
 
 function skipChips(ep: EpisodeInfo): ComponentChildren {
-  const labels = ep.live.length ? ep.live : ep.labels;
-  if (!labels.length) return <span className="skipChip none">No skips</span>;
-  return labels.map((label) => {
+  // Three tiers, kept visually distinct: live timings (solid),
+  // timings still in review (dashed, labeled), and none. A pending
+  // timing must never render as if it were already serving.
+  if (!ep.labels.length && !ep.live.length && !ep.inReview.length)
+    return <span className="skipChip none">No skips</span>;
+  const chips: ComponentChildren[] = [];
+  for (const label of ep.live) {
     const t = ep.skipTimes ? ep.skipTimes[label] : undefined;
-    return (
-      <span className="skipChip" key={label}>
+    chips.push(
+      <span className="skipChip" key={label} title={t ? label + ', ' + fmtTime(t.end - t.start) + ' long' : label}>
         {label}
         {t ? ' ' + fmtTime(t.end - t.start) : ''}
-      </span>
+      </span>,
     );
-  });
+  }
+  for (const label of ep.inReview) {
+    if (ep.live.includes(label)) continue;
+    chips.push(
+      <span className="skipChip pending" key={'rev-' + label} title={label + ' timing is in review, not live yet'}>
+        {label} · in review
+      </span>,
+    );
+  }
+  if (!chips.length) return <span className="skipChip none">No skips</span>;
+  return chips;
 }
 
 export default function ShowPage(props: ShowPageProps) {
@@ -47,10 +63,12 @@ export default function ShowPage(props: ShowPageProps) {
   const [season, setSeason] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [failed, setFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let live = true;
     setShow(null);
+    setPoster(null);
     setFailed(false);
     void fetchShowEpisodes(imdbId).then((s) => {
       if (!live) return;
@@ -70,7 +88,7 @@ export default function ShowPage(props: ShowPageProps) {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imdbId]);
+  }, [imdbId, reloadKey]);
 
   const cloudSet = useMemo(
     () => new Set(props.cloudMatches.filter((m) => m.imdbId === imdbId).map((m) => m.videoId)),
@@ -81,10 +99,28 @@ export default function ShowPage(props: ShowPageProps) {
     return (
       <div>
         <p className="status err">That show could not be loaded right now.</p>
+        <div className="row">
+          <button className="btn" onClick={() => setReloadKey((k) => k + 1)}>
+            Retry
+          </button>
+        </div>
       </div>
     );
   }
   if (!show) return <p className="muted">Loading the show ...</p>;
+
+  if (!show.episodes.length) {
+    return (
+      <div>
+        <h2 style={{ fontSize: '1.3rem', margin: '2px 0 4px' }}>{show.title || imdbId}</h2>
+        <p className="muted">
+          {show.type === 'movie'
+            ? 'This title is a movie. The player is built around series episodes, so there is nothing to play here yet.'
+            : 'No episodes are listed for this title yet.'}
+        </p>
+      </div>
+    );
+  }
 
   const seasons = [...new Set(show.episodes.map((e) => e.season))].sort((a, b) => a - b);
   const activeSeason = season !== null && seasons.includes(season) ? season : seasons[0];
@@ -117,7 +153,27 @@ export default function ShowPage(props: ShowPageProps) {
   return (
     <div>
       <div className="showHead">
-        {poster ? <img src={poster} alt="" /> : <div style={{ width: 92, aspectRatio: '2/3', background: 'var(--panel2)', borderRadius: 10 }} />}
+        {poster ? (
+          <img src={poster} alt="" onError={() => setPoster(null)} />
+        ) : (
+          <div
+            style={{
+              width: 92,
+              aspectRatio: '2/3',
+              background: 'var(--panel2)',
+              borderRadius: 10,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 8,
+              textAlign: 'center',
+              fontSize: '0.8rem',
+              color: 'var(--muted)',
+            }}
+          >
+            {show.title || imdbId}
+          </div>
+        )}
         <div>
           <h2 style={{ fontSize: '1.3rem', margin: '2px 0 4px' }}>{show.title || imdbId}</h2>
           <div className="muted">
@@ -152,6 +208,7 @@ export default function ShowPage(props: ShowPageProps) {
             <button
               key={s}
               className={'pill' + (s === activeSeason ? ' active' : '') + (!anySkips ? ' mutedSeason' : '')}
+              aria-pressed={s === activeSeason}
               onClick={() => setSeason(s)}
             >
               Season {s}
@@ -162,13 +219,25 @@ export default function ShowPage(props: ShowPageProps) {
       </div>
 
       <div className="filterLine">
-        <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>
+        <button
+          className={filter === 'all' ? 'active' : ''}
+          aria-pressed={filter === 'all'}
+          onClick={() => setFilter('all')}
+        >
           All
         </button>
-        <button className={filter === 'cloud' ? 'active' : ''} onClick={() => setFilter('cloud')}>
+        <button
+          className={filter === 'cloud' ? 'active' : ''}
+          aria-pressed={filter === 'cloud'}
+          onClick={() => setFilter('cloud')}
+        >
           In Cloud
         </button>
-        <button className={filter === 'skips' ? 'active' : ''} onClick={() => setFilter('skips')}>
+        <button
+          className={filter === 'skips' ? 'active' : ''}
+          aria-pressed={filter === 'skips'}
+          onClick={() => setFilter('skips')}
+        >
           Has Skips
         </button>
         <span className="muted">
@@ -182,42 +251,85 @@ export default function ShowPage(props: ShowPageProps) {
           const vid = videoIdOf(t);
           const badge = props.probeBadges[vid];
           return (
-            <div className="epRow" key={vid} role="button" tabIndex={0} onClick={() => api.playEpisode(t)}>
-              <span className="epNum">{ep.episode}</span>
-              <span className="epMain">
-                <span>{ep.title || 'Episode ' + ep.episode}</span>
-                {ep.runtime ? <span className="muted">{fmtTime(ep.runtime)}</span> : null}
-                {skipChips(ep)}
-                {cloudSet.has(vid) && <span className="badge amber">In Cloud</span>}
-                {badge && badge.hasStream && <span className="badge">Stream</span>}
-                {watched.has(ep.episode) && <span className="badge">Watched</span>}
-              </span>
+            <div className="epRow" key={vid}>
+              <button
+                type="button"
+                className="epPlay"
+                aria-label={'Play S' + ep.season + ' E' + ep.episode + (ep.title ? ': ' + ep.title : '')}
+                onClick={() => api.playEpisode(t)}
+              >
+                <span className="epNum">{ep.episode}</span>
+                <span className="epMain">
+                  <span>{ep.title || 'Episode ' + ep.episode}</span>
+                  {ep.runtime ? <span className="muted">{fmtTime(ep.runtime)}</span> : null}
+                  {skipChips(ep)}
+                  {cloudSet.has(vid) && (
+                    <span className="badge amber" title="A file in your cloud matches this episode. Playback is not guaranteed until it starts.">
+                      In Cloud
+                    </span>
+                  )}
+                  {badge && badge.hasStream && (
+                    <span
+                      className="badge"
+                      title={
+                        'A stream was found for this episode on ' +
+                        new Date(badge.at).toLocaleDateString() +
+                        '. Availability can change.'
+                      }
+                    >
+                      Stream
+                    </span>
+                  )}
+                  {watched.has(ep.episode) && <span className="badge">Watched</span>}
+                </span>
+                <span className="playChip">Play</span>
+              </button>
               {!ep.live.includes('Intro') && (
                 <a
                   className="addTiming"
-                  href={buildContributeUrl({ imdbId, season: ep.season, episode: ep.episode, label: 'Intro' })}
+                  href={contributePageUrl()}
                   target="_blank"
                   rel="noreferrer"
                   title="Add the intro timing for this episode"
-                  onClick={(ev) => ev.stopPropagation()}
+                  onClick={() =>
+                    saveContributeDraft({ imdbId, season: ep.season, episode: ep.episode, label: 'Intro' })
+                  }
                 >
                   Add timing
                 </a>
               )}
               <button
+                type="button"
                 className="iconBtn"
                 title="Sources"
-                onClick={(ev) => {
-                  ev.stopPropagation();
-                  api.openPicker(t);
-                }}
+                aria-label={'Sources for S' + ep.season + ' E' + ep.episode}
+                onClick={() => api.openPicker(t)}
               >
                 ...
               </button>
             </div>
           );
         })}
-        {!visible.length && <p className="muted">No episodes match this filter.</p>}
+        {!visible.length && filter === 'cloud' && !props.cloudConnected && (
+          <div className="panelNote">
+            <p>No cloud is connected, so nothing can match this filter yet.</p>
+            <div className="row">
+              <button className="btn" onClick={props.onConnectRequest}>
+                Connect a cloud account
+              </button>
+              <button className="btn ghost" onClick={() => setFilter('all')}>
+                Show all episodes
+              </button>
+            </div>
+          </div>
+        )}
+        {!visible.length && filter === 'cloud' && props.cloudConnected && (
+          <p className="muted">No episodes from this season are in your cloud.</p>
+        )}
+        {!visible.length && filter === 'skips' && (
+          <p className="muted">No episodes in this season have skip timings yet.</p>
+        )}
+        {!visible.length && filter === 'all' && <p className="muted">No episodes match this filter.</p>}
       </div>
     </div>
   );

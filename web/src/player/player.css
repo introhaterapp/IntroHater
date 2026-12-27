@@ -4,17 +4,23 @@
    surface shell). Video overlays keep dark chips with light text,
    because they sit on the picture. */
 .ihp {
+  /* Direct values, on purpose: a custom property that references
+     itself (for example --text: var(--text, ...)) is cyclic and
+     computes to the guaranteed-invalid value, which silently
+     unsets every var(--text) use in the player. That bug made the
+     active filter state invisible (cream text on cream). The site
+     :root tokens carry these same values; keep them in sync. */
   --bg: #f7f4ee;
-  --panel: var(--surface, #ffffff);
+  --panel: #ffffff;
   --panel2: #f2ecdf;
-  --border: var(--border, #e3ded4);
-  --text: var(--text, #1d1a16);
-  --muted: var(--muted, #6f6a61);
-  --accent: var(--accent, #e3a93c);
-  --accent-ink: var(--accent-ink, #121110);
+  --border: #e3ded4;
+  --text: #1d1a16;
+  --muted: #6f6a61;
+  --accent: #e3a93c;
+  --accent-ink: #121110;
   --accent-text: #b97f14;
-  --danger: var(--danger, #c24b3a);
-  --ok: var(--success, #4c7a37);
+  --danger: #c24b3a;
+  --ok: #4c7a37;
   color: var(--text);
   font-family: inherit;
 }
@@ -528,12 +534,40 @@
   border-top: 1px solid var(--border);
   color: var(--text);
   padding: 9px 4px;
-  cursor: pointer;
   text-align: left;
   font-size: 0.92rem;
 }
 .ihp .epRow:hover {
   background: var(--panel2);
+}
+.ihp .epPlay {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+.ihp .epPlay:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.ihp .epPlay .playChip {
+  margin-left: auto;
+  flex: 0 0 auto;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 0.78rem;
+  font-weight: 700;
 }
 .ihp .epRow .epNum {
   font-family: ui-monospace, Menlo, Consolas, monospace;
@@ -562,6 +596,11 @@
   background: transparent;
   color: var(--muted);
   font-family: inherit;
+}
+.ihp .skipChip.pending {
+  background: transparent;
+  border-style: dashed;
+  color: var(--muted);
 }
 .ihp .iconBtn {
   background: transparent;

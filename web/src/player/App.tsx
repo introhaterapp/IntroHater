@@ -31,16 +31,18 @@ import {
 import { loadAutoskipPref, saveAutoskipPref } from './lib/debrid/store';
 import { AddonStore } from './lib/player/addons';
 import {
-  buildContributeUrl,
+  contributePageUrl,
   fetchEpisodesIndividually,
   fetchSeasonSegments,
   fetchShowEpisodes,
+  saveContributeDraft,
   searchCatalog,
   searchCatalogDetailed,
 } from './lib/player/catalog';
 import {
   COPY_B_ACTIONS,
   COPY_C_ACTIONS,
+  COPY_C_LINK_WARNING,
   COPY_D_ACTIONS,
   COPY_E_ACTIONS,
   COPY_E_TITLE,
@@ -141,6 +143,7 @@ export default function App() {
   const [results, setResults] = useState<ShowResult[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
+  const [searchPartial, setSearchPartial] = useState(false);
 
   const [watchTarget, setWatchTarget] = useState<PlayTarget | null>(null);
   const [nowPlaying, setNowPlaying] = useState('');
@@ -161,13 +164,18 @@ export default function App() {
   const [promptSeg, setPromptSeg] = useState<{ seg: EngineSegment; target: number } | null>(null);
   const [eToast, setEToast] = useState<{ seg: EngineSegment; fileSec: number; refSec: number } | null>(null);
   const [panelB, setPanelB] = useState<{ text: string } | null>(null);
-  const [panelC, setPanelC] = useState<{ count: number; ranked: RankedCandidate[] } | null>(null);
+  const [panelC, setPanelC] = useState<{ count: number; ranked: RankedCandidate[]; kinds: string[] } | null>(null);
   const [panelD, setPanelD] = useState<PanelDState | null>(null);
   const [bingeNote, setBingeNote] = useState('');
   const [nextReady, setNextReady] = useState(false);
 
   const [connectOpen, setConnectOpen] = useState(false);
   const [addonOpen, setAddonOpen] = useState(false);
+  // Set when a Play click could not start because no source is
+  // available yet. The watch view renders the source-picker panel
+  // from it, so cancelling the connect dialog never strands the
+  // episode: the same three options stay on screen.
+  const [blockedPlay, setBlockedPlay] = useState<PlayTarget | null>(null);
   const [chooser, setChooser] = useState<{
     filename: string;
     choices: ShowResult[];
@@ -265,6 +273,7 @@ export default function App() {
     if (q.length < 2) {
       setResults([]);
       setSearchFailed(false);
+      setSearchPartial(false);
       return;
     }
     let live = true;
@@ -273,6 +282,7 @@ export default function App() {
         if (live) {
           setResults(outcome.results);
           setSearchFailed(outcome.failed);
+          setSearchPartial(outcome.partial);
           setSearchOpen(true);
         }
       });
@@ -520,8 +530,9 @@ export default function App() {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg === 'connect-needed') {
         pendingCandidateRef.current = { target, ranked };
+        setBlockedPlay(target);
         setConnectOpen(true);
-        setWatchStatus({ msg: 'Connect a debrid account to resolve that stream.' });
+        setWatchStatus({ msg: 'That stream needs a connected account to resolve. Pick a source below.' });
         return;
       }
       await failAndAdvance(msg === 'resolve-timeout' ? 'resolve-timeout' : 'unknown');
@@ -555,6 +566,7 @@ export default function App() {
     pendingSeekRef.current = seekTo ?? null;
     segmentsLoadedForRef.current = '';
     v.src = resolved.url;
+    setBlockedPlay(null);
     setNowPlaying('Now playing: ' + (resolved.name || c.filename));
     setWatchStatus(EMPTY_STATUS);
     const pr = v.play();
@@ -631,13 +643,25 @@ export default function App() {
       }
       const ranked = currentRankedRef.current;
       if (ranked.length && ladderRef.current.failures.length) {
-        setPanelC({ count: ranked.length, ranked });
+        setPanelC({
+          count: ranked.length,
+          ranked,
+          kinds: [...new Set(ladderRef.current.failures.map((f) => f.kind as string))],
+        });
       } else {
         await showNoStreams(target);
       }
     } finally {
       advancingRef.current = false;
     }
+  }
+
+  function checkedSourcesText(): string {
+    const parts: string[] = [];
+    if (connect.connected) parts.push('your ' + providerName(connect.provider) + ' cloud');
+    const n = addonStore.list().length;
+    if (n) parts.push(n + (n === 1 ? ' addon' : ' addons'));
+    return parts.length ? parts.join(' and ') : 'your connected sources';
   }
 
   async function showNoStreams(target: PlayTarget): Promise<void> {
@@ -647,13 +671,17 @@ export default function App() {
     const credits = epSegs ? epSegs.segments.find((s) => s.label === 'Credits') : undefined;
     if (intro || credits) {
       setPanelB({
-        text: copyBNoStreams(
-          intro ? fmtTime(intro.end - intro.start) : null,
-          credits ? fmtTime(credits.end - credits.start) : null,
-        ),
+        text: copyBNoStreams({
+          introLen: intro ? fmtTime(intro.end - intro.start) : null,
+          creditsLen: credits ? fmtTime(credits.end - credits.start) : null,
+          live: true,
+          checked: checkedSourcesText(),
+        }),
       });
     } else {
-      setWatchStatus({ msg: 'No streams found for this episode, and we have no skip data for it either.' });
+      setWatchStatus({
+        msg: 'No streams found for this episode, and we have no skip data for it either. Checked: ' + checkedSourcesText() + '.',
+      });
     }
   }
 
@@ -750,12 +778,14 @@ export default function App() {
       const hasAddons = addonStore.list().length > 0;
       if (!connect.key && !hasAddons) {
         pendingPlayRef.current = { target, opts };
+        setBlockedPlay(target);
         setConnectOpen(true);
-        setWatchStatus({ msg: 'Connect a debrid account to play. Browsing stays free.' });
+        setWatchStatus({ msg: 'Pick a source to play this episode. Browsing stays free.' });
         return;
       }
       if (connect.key && !hasAddons) {
         pendingPlayRef.current = { target, opts };
+        setBlockedPlay(target);
         setAddonOpen(true);
         return;
       }
@@ -788,6 +818,18 @@ export default function App() {
       await startCachingFlow(target, entry.candidate);
       return;
     }
+    // Switching source for the episode already on screen keeps the
+    // viewer's place: carry the position into the new source. The
+    // probe in startCandidate still rejects a file whose duration
+    // is out of band for this episode, so a wrong cut never
+    // inherits a position it cannot honor. A different episode
+    // (override) never carries.
+    const v = videoRef.current;
+    const cur = currentTargetRef.current;
+    const carry =
+      v && cur && videoIdOf(cur) === videoIdOf(target) && v.currentTime > 5 && !v.ended
+        ? v.currentTime
+        : undefined;
     currentTargetRef.current = target;
     setWatchTarget(target);
     setView({ kind: 'watch' });
@@ -795,7 +837,7 @@ export default function App() {
     transcodeTriedRef.current = false;
     setPanelB(null);
     setPanelC(null);
-    await startCandidate(target, entry, ranked.length ? ranked : [entry]);
+    await startCandidate(target, entry, ranked.length ? ranked : [entry], carry);
   }
 
   /* ---------------- copy D: uncached pick, caching panel ---------------- */
@@ -935,6 +977,7 @@ export default function App() {
 
   function playLocalFile(file: File): void {
     const url = URL.createObjectURL(file);
+    setBlockedPlay(null);
     setView({ kind: 'watch' });
     resetWatchState();
     const v = videoRef.current;
@@ -1277,8 +1320,8 @@ export default function App() {
   return (
     <div className="wrap">
       <div className="topbar">
-        <button className="logo" onClick={() => setView({ kind: 'home' })} title="IntroHater player home">
-          <span className="logoMark">iH</span>
+        <button className="backLink" onClick={() => setView({ kind: 'home' })} title="Back to the player library">
+          ← Library
         </button>
         <div className="searchBox">
           <input
@@ -1297,6 +1340,9 @@ export default function App() {
               {searchFailed && !results.length && (
                 <p className="searchNote">Search is unavailable right now. Try again in a moment.</p>
               )}
+              {searchPartial && results.length > 0 && (
+                <p className="searchNote">One search source did not answer, so this list may be incomplete.</p>
+              )}
               {results.map((r) => (
                 <button
                   key={r.imdbId}
@@ -1307,7 +1353,17 @@ export default function App() {
                     setView({ kind: 'show', imdbId: r.imdbId });
                   }}
                 >
-                  {r.poster ? <img src={r.poster} alt="" /> : <span className="ph" />}
+                  {r.poster ? (
+                    <img
+                      src={r.poster}
+                      alt=""
+                      onError={(ev) => {
+                        (ev.target as HTMLImageElement).style.display = 'none';
+                      }}
+                    />
+                  ) : (
+                    <span className="ph" />
+                  )}
                   <span className="searchRowMain">
                     <span>{r.title}</span>
                     <small>
@@ -1325,6 +1381,19 @@ export default function App() {
             </div>
           )}
         </div>
+        <label className="btn" style={{ cursor: 'pointer' }}>
+          Open file
+          <input
+            type="file"
+            accept="video/*,.mkv,.ts,.m2ts"
+            style={{ display: 'none' }}
+            onChange={(ev) => {
+              const f = ev.target.files && ev.target.files[0];
+              if (f) playLocalFile(f);
+              ev.target.value = '';
+            }}
+          />
+        </label>
         <button className="pill" onClick={() => setView({ kind: 'settings' })} title="Connection and settings">
           <span className={'dot ' + (connect.connected && !pillWarn ? 'ok' : 'warn')} />
           {connect.connected ? providerName(connect.provider) : 'Not connected'}
@@ -1358,6 +1427,8 @@ export default function App() {
           imdbId={view.imdbId}
           cloudMatches={cloudMatches}
           probeBadges={probeBadges}
+          cloudConnected={connect.connected}
+          onConnectRequest={() => setConnectOpen(true)}
           continueFor={continueFor}
           watchedInSeason={watchedInSeason}
         />
@@ -1377,6 +1448,10 @@ export default function App() {
             }}
             onMoveAddon={(id, dir) => {
               void addonStore.move(id, dir).then(() => setAddonsVersion((v) => v + 1));
+            }}
+            onRetryAddon={(id) => {
+              const rec = addonStore.list().find((r) => r.id === id);
+              if (rec) void addonStore.refreshManifest(rec).then(() => setAddonsVersion((v) => v + 1));
             }}
             autoSkip={autoSkip}
             onAutoSkip={(on) => {
@@ -1497,7 +1572,8 @@ export default function App() {
 
         {panelC && (
           <div className="panelNote warn">
-            <p>{copyCUnplayable(panelC.count)}</p>
+            <p>{copyCUnplayable(panelC.count, panelC.kinds)}</p>
+            <p className="note">{COPY_C_LINK_WARNING}</p>
             <div className="row">
               <button
                 className="btn"
@@ -1554,6 +1630,48 @@ export default function App() {
           </div>
         )}
 
+        {blockedPlay && !nowPlaying && (
+          <div className="panelNote">
+            <p>
+              Nothing is playing yet. S{blockedPlay.season} E{blockedPlay.episode} of {blockedPlay.showTitle}{' '}
+              starts as soon as it has a source:
+            </p>
+            <div className="row">
+              <label className="btn primary" style={{ cursor: 'pointer' }}>
+                Open a local file
+                <input
+                  type="file"
+                  accept="video/*,.mkv,.ts,.m2ts"
+                  style={{ display: 'none' }}
+                  onChange={(ev) => {
+                    const f = ev.target.files && ev.target.files[0];
+                    if (f) playLocalFile(f);
+                    ev.target.value = '';
+                  }}
+                />
+              </label>
+              <button
+                className="btn"
+                onClick={() => {
+                  pendingPlayRef.current = { target: blockedPlay, opts: undefined };
+                  setAddonOpen(true);
+                }}
+              >
+                Use a stream addon
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  pendingPlayRef.current = { target: blockedPlay, opts: undefined };
+                  setConnectOpen(true);
+                }}
+              >
+                Connect a cloud account
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="row watchActions">
           <button className="btn ghost" onClick={() => watchTarget && void openPicker(watchTarget)}>
             Wrong file? Switch source
@@ -1574,8 +1692,9 @@ export default function App() {
             {markOpen && (
               <div className="panelNote">
                 <p>
-                  Play to the moment, mark the start and the end, then send it in. It opens the contribute form
-                  with everything filled in; timings go to review before they serve.
+                  Play to the moment, mark the start and the end, then review it on the contribute form.
+                  Sign-in is part of that step; your marked times are saved on this device and restored
+                  after you sign in. Timings go to review before they serve.
                 </p>
                 <div className="row">
                   <select
@@ -1612,20 +1731,18 @@ export default function App() {
                     disabled={markStart === null || markEnd === null || markEnd <= markStart}
                     onClick={() => {
                       if (markStart === null || markEnd === null) return;
-                      window.open(
-                        buildContributeUrl({
-                          imdbId: watchTarget.imdbId,
-                          season: watchTarget.season,
-                          episode: watchTarget.episode,
-                          label: markLabel,
-                          start: markStart,
-                          end: markEnd,
-                        }),
-                        '_blank',
-                      );
+                      saveContributeDraft({
+                        imdbId: watchTarget.imdbId,
+                        season: watchTarget.season,
+                        episode: watchTarget.episode,
+                        label: markLabel,
+                        start: markStart,
+                        end: markEnd,
+                      });
+                      window.open(contributePageUrl(), '_blank');
                     }}
                   >
-                    Send timing
+                    Review timing and sign in
                   </button>
                 </div>
               </div>
@@ -1661,11 +1778,17 @@ export default function App() {
       {connectOpen && (
         <ConnectModal
           connectPanel={connect.panel}
-          onClose={() => {
+          onLocalFile={(f) => {
             setConnectOpen(false);
             pendingPlayRef.current = null;
             pendingCandidateRef.current = null;
+            playLocalFile(f);
           }}
+          onUseAddon={() => {
+            setConnectOpen(false);
+            setAddonOpen(true);
+          }}
+          onClose={() => setConnectOpen(false)}
         />
       )}
       {addonOpen && (

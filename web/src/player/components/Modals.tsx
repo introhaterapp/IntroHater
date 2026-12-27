@@ -33,16 +33,42 @@ function Back({ children, onClose }: { children: ComponentChildren; onClose: () 
 
 export function ConnectModal({
   connectPanel,
+  onLocalFile,
+  onUseAddon,
   onClose,
 }: {
   connectPanel: ComponentChildren;
+  onLocalFile: (file: File) => void;
+  onUseAddon: () => void;
   onClose: () => void;
 }) {
   return (
     <Back onClose={onClose}>
-      <h3>Connect a debrid account to play</h3>
+      <h3>How do you want to play this?</h3>
       <p className="muted" style={{ marginTop: -4 }}>
-        Browsing the catalog needs nothing. Playing does: streams come from your own debrid account.
+        Three ways, all equal. Browsing the catalog and the skip data need none of them.
+      </p>
+      <div className="row" style={{ marginTop: 10 }}>
+        <label className="btn primary" style={{ cursor: 'pointer' }}>
+          Open a local file
+          <input
+            type="file"
+            accept="video/*,.mkv,.ts,.m2ts"
+            style={{ display: 'none' }}
+            onChange={(ev) => {
+              const f = ev.target.files && ev.target.files[0];
+              if (f) onLocalFile(f);
+              ev.target.value = '';
+            }}
+          />
+        </label>
+        <button className="btn" onClick={onUseAddon}>
+          Use a stream addon
+        </button>
+      </div>
+      <hr className="sep" />
+      <p className="muted" style={{ margin: '0 0 6px' }}>
+        Or play from your debrid cloud:
       </p>
       {connectPanel}
       <div className="row" style={{ marginTop: 14 }}>
@@ -165,7 +191,7 @@ export function SourcePickerModal(props: PickerProps) {
               {tag && <span className="tag">{tag}</span>}
               {r.manualOnly && <span className="tag">Manual only</span>}
               <button className="btn primary" onClick={() => props.onPick(r)}>
-                Play
+                {c.cached === false && c.infoHash ? 'Download to cloud' : 'Play'}
               </button>
             </div>
           );
@@ -223,7 +249,10 @@ export function SourcePickerModal(props: PickerProps) {
           Close
         </button>
       </div>
-      <p className="note">Times come from the IntroHater database; sources come only from your cloud and your addons.</p>
+      <p className="note">
+        Times come from the IntroHater database; sources come only from your cloud, your addons, and local files
+        you open.
+      </p>
     </Back>
   );
 }

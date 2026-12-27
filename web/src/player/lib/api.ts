@@ -71,6 +71,7 @@ interface RawSegment {
   label?: unknown;
   votes?: unknown;
   verified?: unknown;
+  referenceDuration?: unknown;
 }
 
 export function normaliseSegment(raw: RawSegment | null | undefined): Segment | null {
@@ -83,6 +84,10 @@ export function normaliseSegment(raw: RawSegment | null | undefined): Segment | 
     label: String(raw.label || 'Intro'),
     votes: typeof raw.votes === 'number' ? raw.votes : 0,
     verified: !!raw.verified,
+    referenceDuration:
+      typeof raw.referenceDuration === 'number' && Number.isFinite(raw.referenceDuration)
+        ? raw.referenceDuration
+        : null,
   };
 }
 

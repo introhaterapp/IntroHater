@@ -42,6 +42,19 @@ export default function Home(props: HomeProps) {
     };
   }, []);
 
+  // The drawer holds the user's own files; when the cloud scan
+  // actually found unsorted files, burying them behind a Show
+  // toggle hides the one thing on this page that is theirs. Open
+  // it for them (they can still close it).
+  const hasUnsorted = unsortedRows.length > 0;
+  useEffect(() => {
+    if (hasUnsorted) setDrawerOpen(true);
+  }, [hasUnsorted]);
+
+  const hideBroken = (ev: Event) => {
+    (ev.target as HTMLImageElement).style.display = 'none';
+  };
+
   return (
     <div>
       {continueWatching.length > 0 && (
@@ -50,7 +63,7 @@ export default function Home(props: HomeProps) {
           <div className="rail">
             {continueWatching.map((e) => (
               <button className="cwCard" key={e.videoId} onClick={() => api.playContinue(e)}>
-                {e.poster ? <img src={e.poster} alt="" /> : <div style={{ height: 110, background: 'var(--panel2)' }} />}
+                {e.poster ? <img src={e.poster} alt="" onError={hideBroken} /> : <div style={{ height: 110, background: 'var(--panel2)' }} />}
                 <div className="cwBody">
                   <div className="cwTitle">{e.showTitle}</div>
                   <div className="muted">
@@ -84,7 +97,7 @@ export default function Home(props: HomeProps) {
                   })
                 }
               >
-                {m.poster ? <img src={m.poster} alt="" /> : <div style={{ height: 110, background: 'var(--panel2)' }} />}
+                {m.poster ? <img src={m.poster} alt="" onError={hideBroken} /> : <div style={{ height: 110, background: 'var(--panel2)' }} />}
                 <div className="cwBody">
                   <div className="cwTitle">{m.showTitle}</div>
                   <div className="muted">
@@ -104,7 +117,7 @@ export default function Home(props: HomeProps) {
       <div className="gridPosters">
         {grid.map((s) => (
           <button className="posterTile" key={s.imdbId} onClick={() => api.openShow(s.imdbId)}>
-            {s.poster ? <img src={s.poster} alt="" loading="lazy" /> : null}
+            {s.poster ? <img src={s.poster} alt="" loading="lazy" onError={hideBroken} /> : null}
             <div className="ptBody">
               <div className="ptTitle">{s.title}</div>
               <div className="muted" style={{ marginTop: 3 }}>

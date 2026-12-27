@@ -22,6 +22,7 @@ import type { ComponentChildren } from 'preact';
 import type { ProviderId } from '../lib/debrid/providers';
 import { tbTestKey } from '../lib/debrid/providers';
 import {
+  DEBRID_PROVIDER_KEY,
   forgetDebridKey,
   loadDebridKey,
   loadProviderPref,
@@ -37,7 +38,11 @@ export const EMPTY_STATUS: Status = { msg: '' };
 
 export function StatusLine({ status }: { status: Status }) {
   if (!status.msg) return null;
-  return <p className={'status' + (status.kind ? ' ' + status.kind : '')}>{status.msg}</p>;
+  return (
+    <p className={'status' + (status.kind ? ' ' + status.kind : '')} role="status" aria-live="polite">
+      {status.msg}
+    </p>
+  );
 }
 
 export interface DebridConnect {
@@ -81,7 +86,12 @@ function errText(e: unknown): string {
 }
 
 export function useDebridConnect(onConnected?: () => void): DebridConnect {
-  const [provider, setProvider] = useState<ProviderId>('realdebrid');
+  // Web default is TorBox: it is the only provider a web page can
+  // connect at all. A stored preference (including an explicit
+  // Real-Debrid pick) is honored by init() below; the shared store
+  // default of Real-Debrid belongs to the extension, where both
+  // providers work.
+  const [provider, setProvider] = useState<ProviderId>('torbox');
   const [key, setKey] = useState('');
   const [connected, setConnected] = useState(false);
   const [accountLabel, setAccountLabel] = useState('');
@@ -112,7 +122,12 @@ export function useDebridConnect(onConnected?: () => void): DebridConnect {
   }
 
   async function init() {
-    const pref = await loadProviderPref();
+    let pref = await loadProviderPref();
+    try {
+      if (!window.localStorage.getItem(DEBRID_PROVIDER_KEY)) pref = 'torbox';
+    } catch {
+      pref = 'torbox';
+    }
     setProvider(pref);
     const params = new URLSearchParams(window.location.search);
     if (params.has('code') || params.has('error')) {

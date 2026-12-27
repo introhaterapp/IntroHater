@@ -92,13 +92,22 @@ async function registerShow(videoId, segmentCount = null, segments = null) {
             title: meta.Title,
             year: meta.Year,
             poster: meta.Poster,
-            type: season && episode ? 'show' : 'movie',
+            type: season && episode ? 'series' : 'movie',
             episodes: {},
             addedAt: new Date().toISOString(),
             lastUpdated: new Date().toISOString(),
             totalSegments: 0
         };
     }
+
+    // Type is evidence-based, not first-touch-based: a title first
+    // seen through a bare IMDb ID used to be stamped 'movie'
+    // forever, even after hundreds of episodes were registered
+    // under it (Breaking Bad, Dexter, One Piece all shipped that
+    // way). Episodes existing settles it: the title is a series.
+    // The legacy 'show' spelling normalizes to 'series' on write.
+    if (media.type === 'show') media.type = 'series';
+    if (season && episode && media.type !== 'series') media.type = 'series';
 
     if (season && episode) {
         const epKey = `${season}:${episode}`;

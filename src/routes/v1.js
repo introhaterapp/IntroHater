@@ -557,6 +557,9 @@ router.get('/shows/:imdbId/episodes', publicReadAuth, readRateLimiter, dailyAnon
             imdbId,
             title: show.title || null,
             year: show.year || null,
+            // Same derivation as the search serializer: episodes
+            // present means series, whatever the stored stamp says.
+            type: episodes.length > 0 ? 'series' : show.type === 'show' ? 'series' : show.type || null,
             totalSegments: show.totalSegments || 0,
             episodes
         });
@@ -611,11 +614,17 @@ router.get('/search', publicReadAuth, readRateLimiter, dailyAnonReadCap, require
             try {
                 coverage = await skipService.getShowCoverage(doc.imdbId, Object.keys(doc.episodes || {}));
             } catch { /* coverage is decoration; never fail a search on it */ }
+            // Stored type is unreliable history (first-touch
+            // stamping called series 'movie'); episodes tracked is
+            // the ground truth, and the legacy 'show' spelling
+            // normalizes to 'series'.
+            const hasEpisodes = Object.keys(doc.episodes || {}).length > 0 || coverage.episodesTracked > 0;
+            const type = hasEpisodes ? 'series' : doc.type === 'show' ? 'series' : doc.type || null;
             return {
                 imdbId: doc.imdbId,
                 title: doc.title || null,
                 year: doc.year || null,
-                type: doc.type || null,
+                type,
                 poster: doc.poster || null,
                 coverage
             };

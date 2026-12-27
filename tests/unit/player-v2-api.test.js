@@ -77,7 +77,10 @@ describe('GET /api/v1/search', () => {
             imdbId: 'tt0903747',
             title: 'Breaking Bad',
             year: '2008',
-            type: 'show',
+            // The stored stamp is the legacy 'show' spelling; the
+            // API normalizes it to 'series' (and would override a
+            // wrong 'movie' stamp for a doc with episodes).
+            type: 'series',
             poster: 'bb.jpg',
             coverage: { episodesWithSkips: 2, episodesTracked: 3, seasonsCovered: 2 }
         });

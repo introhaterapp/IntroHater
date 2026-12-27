@@ -49,6 +49,8 @@ export interface ShowEpisodes {
   imdbId: string;
   title: string | null;
   year: string | null;
+  /** 'series' or 'movie' when known; movies have no episode list. */
+  type?: string | null;
   totalSegments: number;
   episodes: EpisodeInfo[];
   /** False when the episode list came from external metadata (open catalog). */
@@ -67,6 +69,8 @@ export interface SeasonSegmentSet {
   >;
   /** True when the season endpoint (arm33) answered; false on per-episode fallback. */
   fromSeasonEndpoint: boolean;
+  /** True when any part of the set came from a failed request; such sets are never cached. */
+  degraded?: boolean;
 }
 
 export interface EpisodeSegment {

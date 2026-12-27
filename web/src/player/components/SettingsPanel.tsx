@@ -16,16 +16,35 @@ interface SettingsProps {
   onAddAddon: (url: string) => Promise<string | null>;
   onRemoveAddon: (id: string) => void;
   onMoveAddon: (id: string, dir: -1 | 1) => void;
+  onRetryAddon: (id: string) => void;
   autoSkip: boolean;
   onAutoSkip: (on: boolean) => void;
   allow4k: boolean;
   onAllow4k: (on: boolean) => void;
 }
 
+function relTime(at: number): string {
+  if (!at) return 'never';
+  const sec = Math.max(0, Math.round((Date.now() - at) / 1000));
+  if (sec < 90) return 'just now';
+  if (sec < 3600) return Math.round(sec / 60) + ' min ago';
+  if (sec < 86400) return Math.round(sec / 3600) + ' h ago';
+  return Math.round(sec / 86400) + ' d ago';
+}
+
+function addonStatus(rec: AddonRecord, paused: boolean): string {
+  if (rec.incompatibleReason) return rec.incompatibleReason;
+  if (paused) return 'Paused after failures, will retry on its own';
+  if (rec.consecutiveFailures > 0)
+    return 'Last check failed (' + rec.consecutiveFailures + ' in a row)';
+  return 'Ready';
+}
+
 export function AddonForm({ onAdd }: { onAdd: (url: string) => Promise<string | null> }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [revealed, setRevealed] = useState(false);
 
   async function submit() {
     const v = validateManifestUrl(url);
@@ -35,23 +54,37 @@ export function AddonForm({ onAdd }: { onAdd: (url: string) => Promise<string | 
     }
     setBusy(true);
     setError('');
-    const err = await onAdd(v.url);
-    setBusy(false);
-    if (err) setError(err);
-    else setUrl('');
+    try {
+      const err = await onAdd(v.url);
+      if (err) setError(err);
+      else {
+        setUrl('');
+        setRevealed(false);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <div>
       <div className="row">
         <div className="grow">
+          <label htmlFor="addonUrl">Addon manifest URL</label>
           <input
-            type="text"
+            type={revealed ? 'text' : 'password'}
+            id="addonUrl"
+            autoComplete="off"
             placeholder="https://.../manifest.json"
             value={url}
             onChange={(ev) => setUrl(ev.target.value)}
           />
         </div>
+        <button className="btn" type="button" onClick={() => setRevealed((r) => !r)}>
+          {revealed ? 'Hide' : 'Show'}
+        </button>
         <button className="btn primary" disabled={busy} onClick={() => void submit()}>
           {busy ? 'Checking ...' : 'Add addon'}
         </button>
@@ -83,14 +116,13 @@ export default function SettingsPanel(props: SettingsProps) {
             <div className="fileMain">
               <div className="fileTitle">{rec.name || 'Addon'}</div>
               <div className="fileSub">
-                {redactUrl(rec.manifestUrl)} ·{' '}
-                {rec.incompatibleReason
-                  ? rec.incompatibleReason
-                  : props.addonPaused(rec)
-                    ? 'Paused after failures, will retry on its own'
-                    : 'Ready'}
+                {redactUrl(rec.manifestUrl)} · {addonStatus(rec, props.addonPaused(rec))} · Checked{' '}
+                {relTime(rec.manifestAt)}
               </div>
             </div>
+            <button className="btn" onClick={() => props.onRetryAddon(rec.id)}>
+              Retry
+            </button>
             <button className="iconBtn" disabled={i === 0} onClick={() => props.onMoveAddon(rec.id, -1)} title="Move up">
               ↑
             </button>

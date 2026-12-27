@@ -3,7 +3,7 @@
             <div class="container">
                 <div class="section-header section-header-lg text-center">
                     <h1>Privacy Policy</h1>
-                    <p>Last updated: December 20, 2026</p>
+                    <p>Last updated: December 26, 2026</p>
                 </div>
 
                 <div class="card legal-content">
@@ -11,14 +11,20 @@
                     <p>IntroHater ("we," "our," or "us") is committed to protecting your privacy. This Privacy Policy
                         explains how we collect, use, and safeguard your information when you use IntroHater with
                         Stremio, Stremio Enhanced, Jellyfin, Emby, Kodi, or mpv, use the IntroHater browser
-                        extension for Chrome or Firefox, or visit our website.</p>
+                        extension for Chrome or Firefox, use the built-in player on our website or in the
+                        extension, or visit our website.</p>
 
                     <h2>2. Information We Collect</h2>
                     <h3>2.1 Information You Provide</h3>
                     <ul>
-                        <li><strong>Debrid API Key:</strong> If you use debrid integration, your API
-                            key is saved in your browser. When you set up, the key is sent to IntroHater's server,
-                            which checks it against your provider. If you create a protected install link, your
+                        <li><strong>Debrid API Key:</strong> How your key is handled depends on which
+                            IntroHater surface you use, and the two flows are different. <em>In the built-in
+                            player</em> (on this website and in the browser extension), your key or sign-in token
+                            is stored only in your browser's storage on your device. It is sent only to your
+                            debrid provider's own endpoints, to log in and fetch your streams. It is never sent
+                            to IntroHater's servers, and we could not read it if we wanted to. <em>In the Stremio
+                            add-on setup</em>, when you set up, the key is sent to IntroHater's server, which
+                            checks it against your provider. If you create a protected install link, your
                             setup (including the key) is stored on our server only in encrypted form; the install
                             link itself contains only a random token, never your key, and our database never holds
                             a usable, unencrypted key. The server decrypts the setup only to fetch your streams
@@ -40,10 +46,13 @@
                             to improve accuracy.</li>
                         <li><strong>Server Logs:</strong> Standard web server logs including IP addresses, which are
                             retained for security purposes and automatically deleted after 30 days.</li>
-                        <li><strong>Watch History:</strong> Watching through the add-on records the titles you
+                        <li><strong>Watch History:</strong> Watching through the Stremio add-on records the titles you
                             watch under your account identity, up to the 50 most recent, so Recently Watched and
                             your personal stats work. This history is stored on our servers. Clearing your browser
-                            or removing the add-on does not delete it; email us and we will delete it for you.</li>
+                            or removing the add-on does not delete it; email us and we will delete it for you. The
+                            built-in player is different: its Continue Watching list and playback positions are
+                            stored only in your browser on your device, are never sent to our servers, and are
+                            deleted when you clear your browser storage.</li>
                     </ul>
 
                     <h3>2.3 The Browser Extension</h3>
@@ -81,6 +90,21 @@
                             reporting is the first-party events described above.</li>
                     </ul>
 
+                    <h3>2.4 The Built-in Player</h3>
+                    <ul>
+                        <li><strong>Stored on your device only:</strong> Your addon list, player settings,
+                            Continue Watching list, and any skip timing draft you start in the player are stored
+                            in your browser on your device. They are not sent to our servers, and clearing your
+                            browser storage deletes them.</li>
+                        <li><strong>Addon operators:</strong> When the player asks one of your addons for
+                            streams, your browser contacts that addon's operator directly, the same as if you
+                            had installed the addon in Stremio. What that operator can see is governed by their
+                            own policies, not ours.</li>
+                        <li><strong>Searches:</strong> Titles and IMDb IDs you search for in the player are
+                            sent to introhater.com to search the catalog and segment data, like any website
+                            search.</li>
+                    </ul>
+
                     <h2>3. How We Use Your Information</h2>
                     <p>We use collected information to:</p>
                     <ul>
@@ -99,10 +123,12 @@
                     <h2>5. Third-Party Services</h2>
                     <p>IntroHater integrates with:</p>
                     <ul>
-                        <li><strong>Debrid services (Real-Debrid, TorBox, Premiumize, AllDebrid):</strong> During setup,
-                            your key is sent to IntroHater's server once so we can verify it with your chosen
-                            provider; it is not stored or logged. While you watch, your add-on presents the key
-                            from its configuration so your provider can serve your streams.</li>
+                        <li><strong>Debrid services (Real-Debrid, TorBox, Premiumize, AllDebrid):</strong> During the
+                            Stremio add-on setup, your key is sent to IntroHater's server once so we can verify it
+                            with your chosen provider; it is not stored or logged. While you watch through the
+                            add-on, it presents the key from its configuration so your provider can serve your
+                            streams. In the built-in player, none of this passes through us: your browser talks to
+                            your provider directly, and IntroHater never sees the key or the streams.</li>
                         <li><strong>OMDb API:</strong> Used to fetch show/movie metadata. No personal data is shared.
                         </li>
                         <li><strong>TMDB and the IMDb suggestion service:</strong> Used by the extension's

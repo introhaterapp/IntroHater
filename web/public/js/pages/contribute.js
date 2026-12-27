@@ -258,10 +258,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     });
                     if (res.ok) {
                         const data = await res.json().catch(() => ({}));
+                        // The player hand-off draft is consumed only
+                        // now: an accepted submission. Anything short
+                        // of this (closing the form, signing in first)
+                        // leaves the draft in place for the next visit.
+                        try { localStorage.removeItem('ihContributeDraft'); } catch { /* storage unavailable */ }
                         if (data && data.duplicate) {
                             showMessage("That skip is already in the database — thanks anyway!", 'success');
                         } else {
-                            showMessage("Thanks for your contribution! 🎉 An admin will review it shortly.", 'success');
+                            const where = isSeries && season && episode ? ` for S${season} E${episode}` : '';
+                            showMessage(`Thanks! Your ${segmentType} timing${where} is in the review queue. It goes live once a moderator checks it.`, 'success');
                         }
                         closeSubmit();
                         // Clear form inputs for next submission
@@ -368,21 +374,62 @@ document.addEventListener('DOMContentLoaded', () => {
             worklistBtn?.addEventListener('click', runWorklist);
             worklistInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') runWorklist(); });
             // --- Player prefill (open catalog) ---
-            // The web player links here with the episode and, when the
-            // viewer marked them mid-playback, the timing already in
-            // the URL: ?imdb=tt..&season=..&episode=..&label=..&start=..&end=..
-            // Resolve the title, open the submit form on it, and fill
-            // the fields. Signed out, the form stays shut and the
-            // sign-in banner does the talking.
+            // The web player hands the episode and, when the viewer
+            // marked them mid-playback, the timing over through
+            // localStorage (key ihContributeDraft), never the URL:
+            // nothing about the episode lands in history or logs, and
+            // the draft survives the sign-in round trip on this
+            // device. Older links (and the extension player, which
+            // lives on its own origin) still arrive as URL params;
+            // those are read once and stripped from the address bar.
+            // Resolve the title, open the submit form on it, and
+            // fill the fields. Signed out, the form stays shut, the
+            // draft stays saved, and the sign-in banner does the
+            // talking.
             (async () => {
-                const params = new URLSearchParams(window.location.search);
-                const imdb = (params.get('imdb') || '').trim();
-                if (!/^tt\d+$/.test(imdb)) return;
-                const season = params.get('season');
-                const episode = params.get('episode');
-                const label = params.get('label');
-                const start = params.get('start');
-                const end = params.get('end');
+                let handoff = null;
+                try {
+                    const raw = localStorage.getItem('ihContributeDraft');
+                    if (raw) {
+                        const d = JSON.parse(raw);
+                        if (d && /^tt\d+$/.test(d.imdb || '')) {
+                            if (d.savedAt && Date.now() - d.savedAt > 24 * 60 * 60 * 1000) {
+                                localStorage.removeItem('ihContributeDraft');
+                            } else {
+                                handoff = {
+                                    imdb: d.imdb,
+                                    season: d.season != null ? String(d.season) : null,
+                                    episode: d.episode != null ? String(d.episode) : null,
+                                    label: d.label || null,
+                                    start: d.start != null ? String(d.start) : null,
+                                    end: d.end != null ? String(d.end) : null
+                                };
+                            }
+                        }
+                    }
+                } catch { /* storage unavailable; fall through to URL params */ }
+                if (!handoff) {
+                    const params = new URLSearchParams(window.location.search);
+                    const imdb = (params.get('imdb') || '').trim();
+                    if (/^tt\d+$/.test(imdb)) {
+                        handoff = {
+                            imdb,
+                            season: params.get('season'),
+                            episode: params.get('episode'),
+                            label: params.get('label'),
+                            start: params.get('start'),
+                            end: params.get('end')
+                        };
+                        // The params have been read; take them out of
+                        // the address bar so a refresh or a shared
+                        // screenshot does not carry them further.
+                        try {
+                            window.history.replaceState(null, '', window.location.pathname);
+                        } catch { /* cosmetic only */ }
+                    }
+                }
+                if (!handoff) return;
+                const { imdb, season, episode, label, start, end } = handoff;
                 try {
                     const res = await fetch('/api/search?q=' + encodeURIComponent(imdb));
                     const data = await res.json().catch(() => ({}));
@@ -401,7 +448,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         const input = document.getElementById('searchInput');
                         if (input) input.value = item.Title || imdb;
                         if (typeof Toast !== 'undefined') {
-                            Toast.warning('Sign in to add skips. This link keeps your place, so come back to it after signing in.');
+                            Toast.warning('Sign in to add skips. Your episode and timing are saved on this device and will be restored right here after you sign in.');
                         }
                         return;
                     }

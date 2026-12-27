@@ -43,13 +43,13 @@ function getFetch(fetchFn?: FetchFn): FetchFn {
 async function getJsonDetailed(
   fetchFn: FetchFn | undefined,
   url: string,
-): Promise<{ data: unknown | null; ok: boolean }> {
+): Promise<{ data: unknown | null; ok: boolean; status: number }> {
   try {
     const res = await getFetch(fetchFn)(url);
-    if (!res || !res.ok) return { data: null, ok: false };
-    return { data: (await res.json()) as unknown, ok: true };
+    if (!res || !res.ok) return { data: null, ok: false, status: res ? res.status : 0 };
+    return { data: (await res.json()) as unknown, ok: true, status: res.status };
   } catch {
-    return { data: null, ok: false };
+    return { data: null, ok: false, status: 0 };
   }
 }
 
@@ -116,6 +116,12 @@ export interface CatalogSearchOutcome {
    * answered search with no matches is not a failure.
    */
   failed: boolean;
+  /**
+   * True when some (not all) sources failed, so the caller can
+   * warn that results may be incomplete instead of presenting a
+   * partial list as the whole answer.
+   */
+  partial: boolean;
 }
 
 /**
@@ -133,7 +139,7 @@ export async function searchCatalogDetailed(
   fetchFn?: FetchFn,
 ): Promise<CatalogSearchOutcome> {
   const query = q.trim();
-  if (!query) return { results: [], failed: false };
+  if (!query) return { results: [], failed: false, partial: false };
   const [v1, legacy] = await Promise.all([
     searchCatalogV1(query, fetchFn),
     searchCatalogLegacy(query, fetchFn),
@@ -145,9 +151,19 @@ export async function searchCatalogDetailed(
     seen.add(r.imdbId);
     merged.push(r);
   }
+  // An exact title match outranks everything, including catalog
+  // hits: twenty near matches must never bury the show the user
+  // typed. Stable sort keeps the catalog-first order otherwise.
+  const ql = query.toLowerCase();
+  merged.sort((a, b) => {
+    const ea = a.title.toLowerCase() === ql ? 0 : 1;
+    const eb = b.title.toLowerCase() === ql ? 0 : 1;
+    return ea - eb;
+  });
   return {
     results: merged.slice(0, 20),
     failed: !merged.length && v1.failed && legacy.failed,
+    partial: v1.failed !== legacy.failed,
   };
 }
 
@@ -185,16 +201,15 @@ async function searchCatalogLegacy(
   const data = raw as Record<string, unknown> | null;
   if (!data) return { results: [], failed: !ok };
   const list = Array.isArray(data.Search) ? (data.Search as unknown[]) : [];
-  const mapped = list
-    .map((raw) => {
-      const r = mapV1Result(raw);
-      if (!r) return null;
-      const inCatalog = (raw as Record<string, unknown>).inCatalog === true;
-      // The legacy shape carries no coverage object; catalog hits
-      // keep the flag, provider-only hits are the open catalog.
-      return { r: { ...r, inCatalog, coverage: inCatalog ? r.coverage : null }, inCatalog };
-    })
-    .filter((x): x is { r: ShowResult; inCatalog: boolean } => x !== null);
+  const mapped: { r: ShowResult; inCatalog: boolean }[] = [];
+  for (const item of list) {
+    const r = mapV1Result(item);
+    if (!r) continue;
+    const inCatalog = (item as Record<string, unknown>).inCatalog === true;
+    // The legacy shape carries no coverage object; catalog hits
+    // keep the flag, provider-only hits are the open catalog.
+    mapped.push({ r: { ...r, inCatalog, coverage: inCatalog ? r.coverage : null }, inCatalog });
+  }
   mapped.sort((a, b) => Number(b.inCatalog) - Number(a.inCatalog));
   return { results: mapped.map((x) => x.r), failed: false };
 }
@@ -213,10 +228,15 @@ let gridCache: ShowResult[] | null = null;
 
 export async function fetchCoverageGrid(fetchFn?: FetchFn): Promise<ShowResult[]> {
   if (gridCache) return gridCache;
-  const data = (await getJson(fetchFn, `${BASE}/api/catalog`)) as Record<
-    string,
-    unknown
-  > | null;
+  // Ask the server for its own biggest-first page: the endpoint is
+  // a DataTables feed whose default page is 25 title-sorted rows,
+  // so an unparameterized fetch sorted only that alphabetical
+  // sample and the "biggest first" grid topped out at whatever
+  // happened to start with A. Column 2 is totalSegments.
+  const data = (await getJson(
+    fetchFn,
+    `${BASE}/api/catalog?start=0&length=100&order%5B0%5D%5Bcolumn%5D=2&order%5B0%5D%5Bdir%5D=desc`,
+  )) as Record<string, unknown> | null;
   const media = data && typeof data.media === 'object' ? (data.media as Record<string, unknown>) : null;
   if (!media) return [];
   const out: ShowResult[] = [];
@@ -300,6 +320,7 @@ export function mapEpisodesPayload(data: unknown, imdbId: string): ShowEpisodes 
     imdbId: str(o.imdbId) || imdbId,
     title: str(o.title),
     year: str(o.year),
+    type: str(o.type),
     totalSegments: num(o.totalSegments) ?? episodes.reduce((n, e) => n + e.segmentCount, 0),
     episodes,
     inCatalog: true,
@@ -310,9 +331,22 @@ export async function fetchShowEpisodes(
   imdbId: string,
   fetchFn?: FetchFn,
 ): Promise<ShowEpisodes | null> {
-  const data = await getJson(fetchFn, `${BASE}/api/v1/shows/${encodeURIComponent(imdbId)}/episodes`);
-  const show = mapEpisodesPayload(data, imdbId);
-  if (show) return show;
+  const { data, ok, status } = await getJsonDetailed(
+    fetchFn,
+    `${BASE}/api/v1/shows/${encodeURIComponent(imdbId)}/episodes`,
+  );
+  if (ok) {
+    const show = mapEpisodesPayload(data, imdbId);
+    // A payload with no episodes and no title is an empty shell,
+    // not a catalog show: it must not block the metadata fallback.
+    if (show && (show.episodes.length || show.title)) return show;
+  } else if (status !== 404) {
+    // Rate limited, server error, or offline: that is a load
+    // failure, not proof the title is absent. Returning null puts
+    // the page in its Retry state instead of dressing the failure
+    // up as a zero-skip show from the metadata fallback.
+    return null;
+  }
   // Open catalog: the title is not in our database yet. Build the
   // episode list from public metadata (Cinemeta, Stremio's official
   // metadata addon) so the show still opens and plays; every label
@@ -379,6 +413,7 @@ export async function fetchMetaShow(
       imdbId,
       title: str(meta.name) || str(meta.title),
       year: str(meta.year) || (released ? released.slice(0, 4) : null),
+      type,
       totalSegments: 0,
       episodes,
       inCatalog: false,
@@ -391,11 +426,55 @@ export async function fetchMetaShow(
 /* Contribute hand-off (open catalog submissions)                      */
 /* ------------------------------------------------------------------ */
 
+export interface ContributeDraft {
+  imdbId: string;
+  season?: number;
+  episode?: number;
+  label?: string;
+  start?: number;
+  end?: number;
+}
+
+export const CONTRIBUTE_DRAFT_KEY = 'ihContributeDraft';
+
 /**
- * The contribute page, prefilled. The player never submits
- * directly: the contribute form owns identity (site sign-in) and
- * the moderation queue, and it reads these params on load. Times
- * are plain seconds, the form's own accepted format.
+ * The contribute hand-off, same-origin edition. The player never
+ * submits directly: the contribute form owns identity (site
+ * sign-in) and the moderation queue. The draft rides localStorage
+ * instead of the URL, so episode and timing details never land in
+ * browser history, server logs, or analytics, and the draft
+ * survives the sign-in round trip on this device: contribute.js
+ * restores it after login and clears it only once a submission is
+ * accepted. Times are plain seconds, the form's accepted format.
+ */
+export function saveContributeDraft(d: ContributeDraft): void {
+  try {
+    localStorage.setItem(
+      CONTRIBUTE_DRAFT_KEY,
+      JSON.stringify({
+        imdb: d.imdbId,
+        season: d.season ?? null,
+        episode: d.episode ?? null,
+        label: d.label ?? null,
+        start: d.start !== undefined ? Math.round(d.start * 10) / 10 : null,
+        end: d.end !== undefined ? Math.round(d.end * 10) / 10 : null,
+        savedAt: Date.now(),
+      }),
+    );
+  } catch {
+    /* storage unavailable (private mode, quota): the form still opens, unfilled */
+  }
+}
+
+export function contributePageUrl(): string {
+  return `${BASE}/contribute.html`;
+}
+
+/**
+ * The contribute page, prefilled by URL. Kept for surfaces that
+ * cannot share storage with the site (the extension player lives
+ * on its own origin) and for older links. The web player uses
+ * saveContributeDraft instead.
  */
 export function buildContributeUrl(args: {
   imdbId: string;
@@ -525,7 +604,10 @@ export async function fetchSeasonSegments(
   const show = await fetchShowEpisodes(imdbId, fetchFn);
   const eps = show ? show.episodes.filter((e) => e.season === season) : [];
   const set = await fetchEpisodesIndividually(imdbId, season, eps.map((e) => e.episode), fetchFn);
-  seasonCache.set(key, { at: now, set });
+  // A set built from failed requests is never cached: caching an
+  // empty result for 24 hours would keep a transient failure
+  // serving as "this season has no timings" all day.
+  if (!set.degraded) seasonCache.set(key, { at: now, set });
   return set;
 }
 
@@ -536,26 +618,35 @@ export async function fetchEpisodesIndividually(
   fetchFn?: FetchFn,
 ): Promise<SeasonSegmentSet> {
   const byEpisode: SeasonSegmentSet['byEpisode'] = new Map();
-  await Promise.all(
-    episodeNumbers.map(async (ep) => {
+  let degraded = false;
+  // Bounded fan-out: at most 4 episode reads in flight, so opening
+  // a long season does not fire dozens of concurrent requests.
+  const queue = [...episodeNumbers];
+  const workers = Array.from({ length: Math.min(4, queue.length) }, async () => {
+    for (;;) {
+      const ep = queue.shift();
+      if (ep === undefined) return;
       try {
         const segs = await fetchSegments(`${imdbId}:${season}:${ep}`, fetchFn);
+        const refDur = segs.find((s) => s.referenceDuration != null)?.referenceDuration ?? null;
         byEpisode.set(ep, {
           segments: segs.map((s) => ({
             start: s.start,
             end: s.end,
             label: s.type,
-            referenceDuration: null,
+            referenceDuration: s.referenceDuration ?? null,
           })),
-          referenceDuration: null,
+          referenceDuration: refDur,
           durationObservations: 0,
         });
       } catch {
+        degraded = true;
         byEpisode.set(ep, { segments: [], referenceDuration: null, durationObservations: 0 });
       }
-    }),
-  );
-  return { byEpisode, fromSeasonEndpoint: false };
+    }
+  });
+  await Promise.all(workers);
+  return { byEpisode, fromSeasonEndpoint: false, degraded };
 }
 
 /* ------------------------------------------------------------------ */

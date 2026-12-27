@@ -323,10 +323,15 @@ router.post('/validate-config', validateConfigLimiter, async (req, res) => {
 
 function catalogEntryToSearchItem(entry) {
     if (!entry || !entry.imdbId) return null;
+    // Same derivation as the v1 serializers: a catalog entry with
+    // episodes is a series even when its stored stamp says 'movie'
+    // (first-touch stamping), and 'show' normalizes to 'series'.
+    const hasEpisodes = entry.episodes && Object.keys(entry.episodes).length > 0;
+    const type = hasEpisodes || entry.type === 'show' ? 'series' : entry.type || 'series';
     return {
         Title: entry.title,
         Year: entry.year,
-        Type: entry.type || 'series',
+        Type: type,
         Poster: entry.poster || 'N/A',
         imdbID: entry.imdbId,
         inCatalog: true

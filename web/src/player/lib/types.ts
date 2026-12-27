@@ -12,4 +12,6 @@ export interface Segment {
   label: string;
   votes: number;
   verified: boolean;
+  /** Duration of the file the timing was taken from, when the API reports it. */
+  referenceDuration?: number | null;
 }
