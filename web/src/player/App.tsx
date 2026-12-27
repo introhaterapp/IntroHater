@@ -123,52 +123,191 @@ interface PanelDState {
   target: PlayTarget;
 }
 
+
 /**
- * The skip timeline under the video: one colored span per known
- * segment on the file's timeline, a progress fill and a playhead,
- * click to seek. The native controls keep their own scrubber;
- * this strip exists so viewers can SEE where the skips are,
- * which the native bar cannot show.
+ * Custom player controls: the native <video> element still does
+ * all playback, but its built-in scrubber cannot show where the
+ * skips are, so the control bar is ours. Seek bar with buffered
+ * and played fills, one colored span per segment, a hover tip
+ * naming the segment under the pointer, play/pause, ten-second
+ * jumps, volume, picture-in-picture and fullscreen. The bar
+ * fades out while playing and returns on any pointer activity.
  */
-function SegmentTimeline(props: {
+function PlayerControls(props: {
   videoRef: { current: HTMLVideoElement | null };
+  wrapRef: { current: HTMLDivElement | null };
   segments: { label: string; start: number; end: number }[];
 }) {
   const [t, setT] = useState(0);
   const [dur, setDur] = useState(0);
+  const [buf, setBuf] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [vol, setVol] = useState(1);
+  const [visible, setVisible] = useState(true);
+  const [hover, setHover] = useState<{ ratio: number; label: string | null } | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     const id = setInterval(() => {
       const v = props.videoRef.current;
-      if (v) {
-        setT(v.currentTime || 0);
-        if (isFinite(v.duration) && v.duration > 0) setDur(v.duration);
+      if (!v) return;
+      setT(v.currentTime || 0);
+      if (isFinite(v.duration) && v.duration > 0) setDur(v.duration);
+      setPlaying(!v.paused && !v.ended);
+      setMuted(v.muted);
+      setVol(v.volume);
+      try {
+        if (v.buffered && v.buffered.length) setBuf(v.buffered.end(v.buffered.length - 1));
+      } catch {
+        /* buffered ranges can throw mid-source-change */
       }
     }, 250);
     return () => clearInterval(id);
   }, [props.videoRef]);
-  if (!dur || !props.segments.length) return null;
-  const seek = (e: { currentTarget: EventTarget | null; clientX: number }) => {
-    const el = e.currentTarget as HTMLDivElement;
-    const rect = el.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    const v = props.videoRef.current;
-    if (v) v.currentTime = ratio * dur;
+
+  const poke = () => {
+    setVisible(true);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setVisible(false), 2600);
   };
+  useEffect(() => {
+    poke();
+  }, [playing]);
+
+  const ratioAt = (clientX: number): number => {
+    const el = barRef.current;
+    if (!el) return 0;
+    const rect = el.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  };
+  const segAt = (sec: number): string | null => {
+    const hit = props.segments.find((sg) => sec >= sg.start && sec <= sg.end);
+    return hit ? hit.label : null;
+  };
+  const toggle = () => {
+    const v = props.videoRef.current;
+    if (!v) return;
+    if (v.paused) void v.play();
+    else v.pause();
+    poke();
+  };
+  const jump = (delta: number) => {
+    const v = props.videoRef.current;
+    if (v) v.currentTime = Math.min(dur || 0, Math.max(0, v.currentTime + delta));
+    poke();
+  };
+  const fullscreen = () => {
+    const wrap = props.wrapRef.current as unknown as {
+      requestFullscreen?: () => void;
+    } | null;
+    const v = props.videoRef.current as unknown as {
+      webkitEnterFullscreen?: () => void;
+    } | null;
+    if (wrap && wrap.requestFullscreen) wrap.requestFullscreen();
+    else if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+  };
+  const pip = () => {
+    const v = props.videoRef.current as unknown as {
+      requestPictureInPicture?: () => void;
+    } | null;
+    if (v && v.requestPictureInPicture) void v.requestPictureInPicture();
+    poke();
+  };
+
   return (
-    <div className="segTimeline" onClick={seek} title="Skip segments on this file. Click to seek.">
-      <div className="segTlProgress" style={{ width: (t / dur) * 100 + '%' }} />
-      {props.segments.map((s, i) => (
-        <div
-          key={i}
-          className={'segTlSeg ' + s.label.toLowerCase()}
-          style={{
-            left: (s.start / dur) * 100 + '%',
-            width: Math.max(0.7, ((s.end - s.start) / dur) * 100) + '%',
+    <div
+      className={'playerControls' + (visible || !playing ? ' show' : '')}
+      onMouseMove={poke}
+      onTouchStart={poke}
+    >
+      <div
+        className="pcBar"
+        ref={barRef}
+        onClick={(e) => {
+          const v = props.videoRef.current;
+          if (v && dur) v.currentTime = ratioAt(e.clientX) * dur;
+          poke();
+        }}
+        onMouseMove={(e) => {
+          const ratio = ratioAt(e.clientX);
+          setHover({ ratio, label: dur ? segAt(ratio * dur) : null });
+        }}
+        onMouseLeave={() => setHover(null)}
+      >
+        <div className="pcBuffered" style={{ width: (dur ? (buf / dur) * 100 : 0) + '%' }} />
+        <div className="pcPlayed" style={{ width: (dur ? (t / dur) * 100 : 0) + '%' }} />
+        {dur > 0 &&
+          props.segments.map((sg, i) => (
+            <div
+              key={i}
+              className={'segTlSeg ' + sg.label.toLowerCase()}
+              style={{
+                left: (sg.start / dur) * 100 + '%',
+                width: Math.max(0.7, ((sg.end - sg.start) / dur) * 100) + '%',
+              }}
+            />
+          ))}
+        <div className="pcHead" style={{ left: (dur ? (t / dur) * 100 : 0) + '%' }} />
+        {hover && dur > 0 && (
+          <div className="pcTip" style={{ left: hover.ratio * 100 + '%' }}>
+            {fmtTime(hover.ratio * dur)}
+            {hover.label ? ' · ' + hover.label : ''}
+          </div>
+        )}
+      </div>
+      <div className="pcRow">
+        <button type="button" className="pcBtn" onClick={toggle} title={playing ? 'Pause' : 'Play'}>
+          {playing ? (
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2" width="4" height="12" rx="1" fill="currentColor" /><rect x="9.5" y="2" width="4" height="12" rx="1" fill="currentColor" /></svg>
+          ) : (
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.2v11.6c0 .8.9 1.3 1.6.9l8.4-5.8c.6-.4.6-1.3 0-1.7L5.6 1.3C4.9.9 4 1.4 4 2.2z" fill="currentColor" /></svg>
+          )}
+        </button>
+        <button type="button" className="pcBtn pcJump" onClick={() => jump(-10)} title="Back 10 seconds">-10s</button>
+        <button type="button" className="pcBtn pcJump" onClick={() => jump(10)} title="Forward 10 seconds">+10s</button>
+        <span className="pcTime">
+          {fmtTime(t)} / {dur ? fmtTime(dur) : '0:00'}
+        </span>
+        <span className="pcSpacer" />
+        <button
+          type="button"
+          className="pcBtn"
+          title={muted || vol === 0 ? 'Unmute' : 'Mute'}
+          onClick={() => {
+            const v = props.videoRef.current;
+            if (v) v.muted = !v.muted;
+            poke();
           }}
-          title={s.label + ' ' + fmtTime(s.start) + ' to ' + fmtTime(s.end)}
+        >
+          {muted || vol === 0 ? (
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6v4h2.5L9 13.5v-11L4.5 6H2z" fill="currentColor" /><path d="M10.8 6.2l4 3.6M14.8 6.2l-4 3.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+          ) : (
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6v4h2.5L9 13.5v-11L4.5 6H2z" fill="currentColor" /><path d="M11 5.5c1.2 1.4 1.2 3.6 0 5M12.8 4c2 2.3 2 5.7 0 8" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" /></svg>
+          )}
+        </button>
+        <input
+          className="pcVol"
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={muted ? 0 : vol}
+          onInput={(e) => {
+            const v = props.videoRef.current;
+            const val = parseFloat((e.target as HTMLInputElement).value);
+            if (v) {
+              v.volume = val;
+              v.muted = val === 0;
+            }
+          }}
         />
-      ))}
-      <div className="segTlHead" style={{ left: (t / dur) * 100 + '%' }} />
+        <button type="button" className="pcBtn pcJump" onClick={pip} title="Picture in picture">PiP</button>
+        <button type="button" className="pcBtn" onClick={fullscreen} title="Fullscreen">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
+      </div>
     </div>
   );
 }
@@ -254,6 +393,7 @@ export default function App() {
 
   /* ---------------- playback machinery refs ---------------- */
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const playerWrapRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<PlayerEngine | null>(null);
   if (!engineRef.current) engineRef.current = new PlayerEngine();
   const bingeRef = useRef<BingeMachine | null>(null);
@@ -1589,8 +1729,17 @@ export default function App() {
             {watchTarget.showTitle} · S{watchTarget.season} E{watchTarget.episode}
           </h2>
         )}
-        <div className="playerWrap">
-          <video ref={videoRef} controls playsInline />
+        <div className="playerWrap" ref={playerWrapRef}>
+          <video
+            ref={videoRef}
+            playsInline
+            onClick={() => {
+              const v = videoRef.current;
+              if (!v) return;
+              if (v.paused) void v.play();
+              else v.pause();
+            }}
+          />
           {undoToast && (
             <div className="undoToast">
               <span>{skipToastText(undoToast.seg.label)}</span>
@@ -1607,10 +1756,8 @@ export default function App() {
               </button>
             </>
           )}
+          <PlayerControls videoRef={videoRef} wrapRef={playerWrapRef} segments={uiSegments} />
         </div>
-        {uiSegments.length > 0 && (
-          <SegmentTimeline videoRef={videoRef} segments={uiSegments} />
-        )}
         {nowPlaying && <p className="nowPlaying">{nowPlaying}</p>}
         <StatusLine status={watchStatus} />
 

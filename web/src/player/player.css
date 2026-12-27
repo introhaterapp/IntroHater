@@ -178,7 +178,7 @@
   color: #f3eee6;
   position: absolute;
   left: 50%;
-  bottom: 52px;
+  bottom: 96px;
   transform: translateX(-50%) translateY(8px);
   background: rgba(18, 17, 16, 0.92);
   border: 1px solid var(--border);
@@ -688,7 +688,7 @@
 .ihp .promptBtn {
   position: absolute;
   right: 16px;
-  bottom: 52px;
+  bottom: 96px;
   background: var(--accent);
   color: var(--accent-ink);
   border: none;
@@ -702,7 +702,7 @@
   color: #f3eee6;
   position: absolute;
   left: 50%;
-  bottom: 52px;
+  bottom: 96px;
   transform: translateX(-50%);
   background: rgba(18, 17, 16, 0.94);
   border: 1px solid var(--border);
@@ -787,23 +787,6 @@
   font-size: 1rem;
   line-height: 1;
 }
-.ihp .segTimeline {
-  position: relative;
-  height: 12px;
-  margin-top: 8px;
-  background: var(--panel2);
-  border-radius: 999px;
-  cursor: pointer;
-}
-.ihp .segTlProgress {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  background: rgba(227, 169, 60, 0.28);
-  border-radius: 999px;
-  pointer-events: none;
-}
 .ihp .segTlSeg {
   position: absolute;
   top: 0;
@@ -816,15 +799,95 @@
 .ihp .segTlSeg.credits { background: #9b7ebd; }
 .ihp .segTlSeg.outro { background: #c96f2e; }
 .ihp .segTlSeg.preview { background: #b9ae97; }
-.ihp .segTlHead {
+.ihp .playerControls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 26px 12px 8px;
+  background: linear-gradient(transparent, rgba(16, 13, 8, 0.78));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+  color: #f5efe3;
+}
+.ihp .playerControls.show { opacity: 1; pointer-events: auto; }
+.ihp .playerWrap:hover .playerControls { opacity: 1; pointer-events: auto; }
+.ihp .pcBar {
+  position: relative;
+  height: 14px;
+  border-radius: 999px;
+  background: rgba(245, 239, 227, 0.22);
+  cursor: pointer;
+}
+.ihp .pcBuffered {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(245, 239, 227, 0.3);
+  border-radius: 999px;
+  pointer-events: none;
+}
+.ihp .pcPlayed {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(227, 169, 60, 0.45);
+  border-radius: 999px;
+  pointer-events: none;
+}
+.ihp .pcHead {
   position: absolute;
   top: -2px;
   bottom: -2px;
-  width: 2px;
+  width: 3px;
   margin-left: -1px;
-  background: var(--text);
+  background: #f5efe3;
   border-radius: 2px;
   pointer-events: none;
+}
+.ihp .pcTip {
+  position: absolute;
+  bottom: 20px;
+  transform: translateX(-50%);
+  background: rgba(16, 13, 8, 0.92);
+  color: #f5efe3;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ihp .pcRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.ihp .pcBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #f5efe3;
+  cursor: pointer;
+  font: inherit;
+}
+.ihp .pcBtn:hover { background: rgba(245, 239, 227, 0.16); }
+.ihp .pcJump { font-size: 0.8rem; font-weight: 700; }
+.ihp .pcTime { font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 4px; }
+.ihp .pcSpacer { flex: 1; }
+.ihp .pcVol { width: 74px; accent-color: var(--accent); }
+@media (pointer: coarse) {
+  .ihp .pcVol { display: none; }
 }
 .ihp .watchTitle { margin: 4px 0 10px; font-size: 1.15rem; }
 .ihp .nowPlaying { color: var(--muted); font-size: 0.88rem; margin: 8px 0 0; overflow-wrap: anywhere; }
