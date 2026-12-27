@@ -2,6 +2,7 @@
 document.addEventListener('DOMContentLoaded', () => {
             let currentItem = null;
             let signedIn = false;
+            let sessionKnown = false;
             // --- Event Listeners (Fix for CSP) ---
             document.getElementById('closeSubmitX')?.addEventListener('click', closeSubmit);
             document.getElementById('closeSubmitBtn')?.addEventListener('click', closeSubmit);
@@ -13,6 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const data = await res.json();
                     if (data && data.authenticated) {
                         signedIn = true;
+                        sessionKnown = true;
                         const nameEl = document.getElementById('signedin-name');
                         if (nameEl && data.user && (data.user.name || data.user.email)) {
                             nameEl.textContent = ` as ${data.user.name || data.user.email}`;
@@ -21,6 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         return;
                     }
                 } catch { /* session probe failed; show the login banner */ }
+                sessionKnown = true;
                 document.getElementById('login-banner')?.classList.remove('d-none');
             })();
             // --- Search/Submit Logic ---
@@ -364,4 +367,51 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             worklistBtn?.addEventListener('click', runWorklist);
             worklistInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') runWorklist(); });
+            // --- Player prefill (open catalog) ---
+            // The web player links here with the episode and, when the
+            // viewer marked them mid-playback, the timing already in
+            // the URL: ?imdb=tt..&season=..&episode=..&label=..&start=..&end=..
+            // Resolve the title, open the submit form on it, and fill
+            // the fields. Signed out, the form stays shut and the
+            // sign-in banner does the talking.
+            (async () => {
+                const params = new URLSearchParams(window.location.search);
+                const imdb = (params.get('imdb') || '').trim();
+                if (!/^tt\d+$/.test(imdb)) return;
+                const season = params.get('season');
+                const episode = params.get('episode');
+                const label = params.get('label');
+                const start = params.get('start');
+                const end = params.get('end');
+                try {
+                    const res = await fetch('/api/search?q=' + encodeURIComponent(imdb));
+                    const data = await res.json().catch(() => ({}));
+                    const item = (data.Search || []).find((x) => x && x.imdbID === imdb) || (data.Search || [])[0];
+                    if (!item) return;
+                    const full = {
+                        ...item,
+                        imdbID: season && episode ? `${imdb}:${season}:${episode}` : imdb
+                    };
+                    // Wait for the session probe so openSubmit's
+                    // signed-in gate reads the real state.
+                    for (let i = 0; i < 24 && !sessionKnown; i++) {
+                        await new Promise((r) => setTimeout(r, 250));
+                    }
+                    if (!signedIn) {
+                        const input = document.getElementById('searchInput');
+                        if (input) input.value = item.Title || imdb;
+                        if (typeof Toast !== 'undefined') {
+                            Toast.warning('Sign in to add skips. This link keeps your place, so come back to it after signing in.');
+                        }
+                        return;
+                    }
+                    openSubmit(full);
+                    if (label) {
+                        const sel = document.getElementById('segmentType');
+                        if (sel) sel.value = label;
+                    }
+                    if (start) document.getElementById('skipStart').value = start;
+                    if (end) document.getElementById('skipEnd').value = end;
+                } catch { /* prefill is a convenience; the page works without it */ }
+            })();
         });

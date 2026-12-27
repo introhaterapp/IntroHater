@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { fetchShowEpisodes, posterForImdb } from '../lib/player/catalog';
+import { buildContributeUrl, fetchShowEpisodes, posterForImdb } from '../lib/player/catalog';
 import type { EpisodeInfo, ShowEpisodes } from '../lib/player/types';
 import type { ProbeBadge } from '../lib/player/state';
 import { fmtTime } from '../lib/debrid/parse';
@@ -80,7 +80,7 @@ export default function ShowPage(props: ShowPageProps) {
   if (failed) {
     return (
       <div>
-        <p className="status err">That show is not in the IntroHater catalog.</p>
+        <p className="status err">That show could not be loaded right now.</p>
       </div>
     );
   }
@@ -121,10 +121,14 @@ export default function ShowPage(props: ShowPageProps) {
         <div>
           <h2 style={{ fontSize: '1.3rem', margin: '2px 0 4px' }}>{show.title || imdbId}</h2>
           <div className="muted">
-            {show.year || ''} · {show.totalSegments} skip segments in the database
+            {show.inCatalog === false
+              ? (show.year || '') + ' · Not in the IntroHater database yet'
+              : (show.year || '') + ' · ' + show.totalSegments + ' skip segments in the database'}
           </div>
           <div style={{ marginTop: 6 }}>
-            {withIntro} of {show.episodes.length} episodes have intro skips
+            {show.inCatalog === false
+              ? 'No skip data yet. Play an episode, then add its timing.'
+              : withIntro + ' of ' + show.episodes.length + ' episodes have intro skips'}
           </div>
           {ctaTarget && (
             <div className="row" style={{ marginTop: 12 }}>
@@ -188,6 +192,18 @@ export default function ShowPage(props: ShowPageProps) {
                 {badge && badge.hasStream && <span className="badge">Stream</span>}
                 {watched.has(ep.episode) && <span className="badge">Watched</span>}
               </span>
+              {!ep.live.includes('Intro') && (
+                <a
+                  className="addTiming"
+                  href={buildContributeUrl({ imdbId, season: ep.season, episode: ep.episode, label: 'Intro' })}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Add the intro timing for this episode"
+                  onClick={(ev) => ev.stopPropagation()}
+                >
+                  Add timing
+                </a>
+              )}
               <button
                 className="iconBtn"
                 title="Sources"

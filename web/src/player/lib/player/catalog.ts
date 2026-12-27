@@ -80,6 +80,7 @@ function mapV1Result(raw: unknown): ShowResult | null {
     year: str(o.year) || str(o.Year),
     type: str(o.type) || str(o.Type) || 'series',
     poster: str(o.poster) || str(o.Poster),
+    inCatalog: true,
     coverage: cov
       ? {
           episodesWithSkips: num(cov.episodesWithSkips) ?? 0,
@@ -95,10 +96,9 @@ function mapV1Result(raw: unknown): ShowResult | null {
 }
 
 /**
- * Search our skip catalog. Tries the versioned player search first;
- * on any failure falls back to the site's unversioned /api/search
- * (OMDb-shaped, merges an external provider) and prefers its
- * inCatalog hits, since only those are guaranteed catalog data.
+ * Search titles for the player. Kept as the plain-results wrapper
+ * over searchCatalogDetailed (open catalog: catalog hits carry
+ * coverage, provider-only hits are marked inCatalog: false).
  */
 export async function searchCatalog(
   q: string,
@@ -118,17 +118,37 @@ export interface CatalogSearchOutcome {
   failed: boolean;
 }
 
+/**
+ * Search, open catalog edition. The versioned player search (our
+ * catalog, with coverage) and the site's unversioned /api/search
+ * (catalog plus the external metadata provider, with inCatalog
+ * flags) run together and merge: catalog hits first with their
+ * coverage, then titles only the provider knows, marked
+ * inCatalog: false. A title we have no skips for is still a valid
+ * result: it opens, plays through the user's addons, and is where
+ * new skip timings come from.
+ */
 export async function searchCatalogDetailed(
   q: string,
   fetchFn?: FetchFn,
 ): Promise<CatalogSearchOutcome> {
   const query = q.trim();
   if (!query) return { results: [], failed: false };
-  const v1 = await searchCatalogV1(query, fetchFn);
-  if (v1.results.length) return { results: v1.results, failed: false };
-  const legacy = await searchCatalogLegacy(query, fetchFn);
-  if (legacy.results.length) return { results: legacy.results, failed: false };
-  return { results: [], failed: v1.failed && legacy.failed };
+  const [v1, legacy] = await Promise.all([
+    searchCatalogV1(query, fetchFn),
+    searchCatalogLegacy(query, fetchFn),
+  ]);
+  const seen = new Set<string>();
+  const merged: ShowResult[] = [];
+  for (const r of [...v1.results, ...legacy.results]) {
+    if (seen.has(r.imdbId)) continue;
+    seen.add(r.imdbId);
+    merged.push(r);
+  }
+  return {
+    results: merged.slice(0, 20),
+    failed: !merged.length && v1.failed && legacy.failed,
+  };
 }
 
 async function searchCatalogV1(
@@ -170,7 +190,9 @@ async function searchCatalogLegacy(
       const r = mapV1Result(raw);
       if (!r) return null;
       const inCatalog = (raw as Record<string, unknown>).inCatalog === true;
-      return { r, inCatalog };
+      // The legacy shape carries no coverage object; catalog hits
+      // keep the flag, provider-only hits are the open catalog.
+      return { r: { ...r, inCatalog, coverage: inCatalog ? r.coverage : null }, inCatalog };
     })
     .filter((x): x is { r: ShowResult; inCatalog: boolean } => x !== null);
   mapped.sort((a, b) => Number(b.inCatalog) - Number(a.inCatalog));
@@ -280,6 +302,7 @@ export function mapEpisodesPayload(data: unknown, imdbId: string): ShowEpisodes 
     year: str(o.year),
     totalSegments: num(o.totalSegments) ?? episodes.reduce((n, e) => n + e.segmentCount, 0),
     episodes,
+    inCatalog: true,
   };
 }
 
@@ -288,7 +311,108 @@ export async function fetchShowEpisodes(
   fetchFn?: FetchFn,
 ): Promise<ShowEpisodes | null> {
   const data = await getJson(fetchFn, `${BASE}/api/v1/shows/${encodeURIComponent(imdbId)}/episodes`);
-  return mapEpisodesPayload(data, imdbId);
+  const show = mapEpisodesPayload(data, imdbId);
+  if (show) return show;
+  // Open catalog: the title is not in our database yet. Build the
+  // episode list from public metadata (Cinemeta, Stremio's official
+  // metadata addon) so the show still opens and plays; every label
+  // is missing, which is exactly what the page should say.
+  return fetchMetaShow(imdbId, fetchFn);
+}
+
+/* ------------------------------------------------------------------ */
+/* External metadata fallback (open catalog)                           */
+/* ------------------------------------------------------------------ */
+
+export const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
+
+function parseRuntimeSec(v: unknown): number | null {
+  if (typeof v === 'number' && isFinite(v) && v > 0) return v;
+  if (typeof v === 'string') {
+    const m = v.match(/(\d+)\s*min/);
+    if (m) return parseInt(m[1], 10) * 60;
+  }
+  return null;
+}
+
+/**
+ * Episode list for a title our catalog does not carry, from
+ * Cinemeta's meta document (videos array for series). Movies have
+ * no episode list anywhere in this player (catalog movies behave
+ * the same), so a movie meta yields an empty episode list with the
+ * show header filled in.
+ */
+export async function fetchMetaShow(
+  imdbId: string,
+  fetchFn?: FetchFn,
+): Promise<ShowEpisodes | null> {
+  for (const type of ['series', 'movie']) {
+    const data = (await getJson(
+      fetchFn,
+      `${CINEMETA_BASE}/meta/${type}/${encodeURIComponent(imdbId)}.json`,
+    )) as Record<string, unknown> | null;
+    const meta = data && typeof data.meta === 'object' ? (data.meta as Record<string, unknown>) : null;
+    if (!meta) continue;
+    const videos = Array.isArray(meta.videos) ? (meta.videos as unknown[]) : [];
+    const episodes: EpisodeInfo[] = [];
+    for (const raw of videos) {
+      if (!raw || typeof raw !== 'object') continue;
+      const v = raw as Record<string, unknown>;
+      const season = num(v.season);
+      const episode = num(v.episode);
+      if (season === null || episode === null) continue;
+      episodes.push({
+        season,
+        episode,
+        segmentCount: 0,
+        labels: [],
+        live: [],
+        inReview: [],
+        skipTimes: null,
+        runtime: parseRuntimeSec(v.runtime),
+        title: str(v.name) || str(v.title),
+      });
+    }
+    episodes.sort((a, b) => a.season - b.season || a.episode - b.episode);
+    const released = str(meta.released);
+    return {
+      imdbId,
+      title: str(meta.name) || str(meta.title),
+      year: str(meta.year) || (released ? released.slice(0, 4) : null),
+      totalSegments: 0,
+      episodes,
+      inCatalog: false,
+    };
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Contribute hand-off (open catalog submissions)                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The contribute page, prefilled. The player never submits
+ * directly: the contribute form owns identity (site sign-in) and
+ * the moderation queue, and it reads these params on load. Times
+ * are plain seconds, the form's own accepted format.
+ */
+export function buildContributeUrl(args: {
+  imdbId: string;
+  season?: number;
+  episode?: number;
+  label?: string;
+  start?: number;
+  end?: number;
+}): string {
+  const p = new URLSearchParams();
+  p.set('imdb', args.imdbId);
+  if (args.season !== undefined) p.set('season', String(args.season));
+  if (args.episode !== undefined) p.set('episode', String(args.episode));
+  if (args.label) p.set('label', args.label);
+  if (args.start !== undefined) p.set('start', String(Math.round(args.start * 10) / 10));
+  if (args.end !== undefined) p.set('end', String(Math.round(args.end * 10) / 10));
+  return `${BASE}/contribute.html?${p.toString()}`;
 }
 
 /* ------------------------------------------------------------------ */

@@ -31,6 +31,7 @@ import {
 import { loadAutoskipPref, saveAutoskipPref } from './lib/debrid/store';
 import { AddonStore } from './lib/player/addons';
 import {
+  buildContributeUrl,
   fetchEpisodesIndividually,
   fetchSeasonSegments,
   fetchShowEpisodes,
@@ -145,6 +146,17 @@ export default function App() {
   const [nowPlaying, setNowPlaying] = useState('');
   const [watchStatus, setWatchStatus] = useState<Status>(EMPTY_STATUS);
   const [uiSegments, setUiSegments] = useState<EngineSegment[]>([]);
+  // Open catalog: mark-a-timing state for episodes with no skip data.
+  const [markOpen, setMarkOpen] = useState(false);
+  const [markLabel, setMarkLabel] = useState('Intro');
+  const [markStart, setMarkStart] = useState<number | null>(null);
+  const [markEnd, setMarkEnd] = useState<number | null>(null);
+
+  useEffect(() => {
+    setMarkOpen(false);
+    setMarkStart(null);
+    setMarkEnd(null);
+  }, [watchTarget]);
   const [undoToast, setUndoToast] = useState<{ seg: EngineSegment } | null>(null);
   const [promptSeg, setPromptSeg] = useState<{ seg: EngineSegment; target: number } | null>(null);
   const [eToast, setEToast] = useState<{ seg: EngineSegment; fileSec: number; refSec: number } | null>(null);
@@ -1271,7 +1283,7 @@ export default function App() {
         <div className="searchBox">
           <input
             type="text"
-            placeholder="Search the catalog"
+            placeholder="Search any show"
             value={query}
             // Preact has no React-style change synthesis: onChange is
             // the native change event, which fires on blur, not per
@@ -1307,6 +1319,7 @@ export default function App() {
                       {r.coverage.episodesWithSkips}/{r.coverage.episodesTracked} eps
                     </span>
                   )}
+                  {r.inCatalog === false && <span className="badge">No skips yet</span>}
                 </button>
               ))}
             </div>
@@ -1552,6 +1565,73 @@ export default function App() {
           )}
           {bingeNote && <span className="bingeNote">{bingeNote}</span>}
         </div>
+
+        {watchTarget && (
+          <div className="markTiming">
+            <button className="backLink" onClick={() => setMarkOpen(!markOpen)}>
+              {markOpen ? 'Hide' : 'Add a skip timing for this episode'}
+            </button>
+            {markOpen && (
+              <div className="panelNote">
+                <p>
+                  Play to the moment, mark the start and the end, then send it in. It opens the contribute form
+                  with everything filled in; timings go to review before they serve.
+                </p>
+                <div className="row">
+                  <select
+                    value={markLabel}
+                    onChange={(ev) => setMarkLabel((ev.target as HTMLSelectElement).value)}
+                    style={{ width: 'auto' }}
+                  >
+                    <option value="Intro">Intro</option>
+                    <option value="Recap">Recap</option>
+                    <option value="Credits">Credits</option>
+                    <option value="Preview">Preview</option>
+                    <option value="Outro">Outro</option>
+                  </select>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      const v = videoRef.current;
+                      if (v) setMarkStart(v.currentTime);
+                    }}
+                  >
+                    Mark start{markStart !== null ? ' · ' + fmtTime(markStart) : ''}
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      const v = videoRef.current;
+                      if (v) setMarkEnd(v.currentTime);
+                    }}
+                  >
+                    Mark end{markEnd !== null ? ' · ' + fmtTime(markEnd) : ''}
+                  </button>
+                  <button
+                    className="btn primary"
+                    disabled={markStart === null || markEnd === null || markEnd <= markStart}
+                    onClick={() => {
+                      if (markStart === null || markEnd === null) return;
+                      window.open(
+                        buildContributeUrl({
+                          imdbId: watchTarget.imdbId,
+                          season: watchTarget.season,
+                          episode: watchTarget.episode,
+                          label: markLabel,
+                          start: markStart,
+                          end: markEnd,
+                        }),
+                        '_blank',
+                      );
+                    }}
+                  >
+                    Send timing
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {uiSegments.length > 0 && (
           <div className="card" id="skipListCard">

@@ -19,6 +19,12 @@ export interface ShowResult {
   coverage: Coverage | null;
   /** Home-grid tiles come from /api/catalog and carry a raw segment total. */
   totalSegments?: number;
+  /**
+   * False when the title comes from the external metadata provider
+   * and is not in the IntroHater catalog yet (open catalog): it can
+   * still be opened and played; it just has no skip data.
+   */
+  inCatalog?: boolean;
 }
 
 export interface SkipTime {
@@ -45,6 +51,8 @@ export interface ShowEpisodes {
   year: string | null;
   totalSegments: number;
   episodes: EpisodeInfo[];
+  /** False when the episode list came from external metadata (open catalog). */
+  inCatalog?: boolean;
 }
 
 export interface SeasonSegmentSet {
