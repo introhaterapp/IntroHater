@@ -565,6 +565,40 @@ export async function tbTranscodeStream(
   return url ? { url } : null;
 }
 
+/**
+ * Ask TorBox for the direct download link of one file, resolving
+ * the torrent and file from the info hash when ids are unknown.
+ * The conversion rung feeds this link to the in-browser
+ * converter when the addon's own resolve link cannot be read by
+ * the page. Returns null when the torrent is not in the account
+ * or no file matches.
+ */
+export async function tbDownloadLinkForHash(
+  token: string,
+  target: TbTranscodeTarget,
+  fetchFn?: FetchFn,
+): Promise<string | null> {
+  const adapter = await tbSession(token, fetchFn);
+  let torrentId = target.torrentId;
+  let fileId = target.fileId;
+  if (torrentId == null && target.infoHash) {
+    const torrent = await adapter.findTorrentByHash(target.infoHash).catch(() => null);
+    if (!torrent) return null;
+    torrentId = Number(torrent.id);
+    const files = await adapter.getTorrentFiles(torrentId).catch(() => [] as TbFile[]);
+    const vids = files.filter((f) => isVideo(f.name));
+    const byName = target.filename
+      ? vids.find((f) => baseName(f.name) === baseName(target.filename as string))
+      : undefined;
+    const pick = byName ?? vids.slice().sort((a, b) => (b.size ?? 0) - (a.size ?? 0))[0];
+    if (!pick) return null;
+    fileId = pick.id;
+  }
+  if (torrentId == null || fileId == null) return null;
+  const url = await adapter.requestTorrentLink(torrentId, fileId).catch(() => null);
+  return url || null;
+}
+
 export async function tbCloudRows(key: string, fetchFn?: FetchFn): Promise<FileRow[]> {
   const adapter = await tbSession(key, fetchFn);
   const rows: FileRow[] = [];

@@ -45,7 +45,15 @@ async function inputSize(url: string): Promise<number> {
   } catch {
     /* fall through to the range probe */
   }
-  const probe = await fetch(url, { headers: { Range: 'bytes=0-0' } });
+  let probe: Response;
+  try {
+    probe = await fetch(url, { headers: { Range: 'bytes=0-0' } });
+  } catch {
+    // The host would not let this page read the file at all
+    // (cross-origin reads refused). The caller reports this
+    // distinctly from a file that merely misbehaves.
+    throw new Error('read-refused');
+  }
   const range = probe.headers.get('Content-Range');
   if (range) {
     const total = Number(range.split('/')[1]);
@@ -82,8 +90,12 @@ export async function convertToMp4(
   const LibAV = (window as any).LibAV;
   if (!LibAV) throw new Error('engine-missing');
   const av: LibAVInstance = await LibAV.LibAV();
+  const ioState = { readFailed: false };
   try {
-    return await runConversion(av, url, size, opts);
+    return await runConversion(av, url, size, opts, ioState);
+  } catch (e) {
+    if (ioState.readFailed) throw new Error('read-refused');
+    throw e;
   } finally {
     try {
       if (av && typeof av.terminate === 'function') av.terminate();
@@ -98,6 +110,7 @@ async function runConversion(
   url: string,
   size: number,
   opts: { onProgress?: (p: ConvertProgress) => void },
+  ioState: { readFailed: boolean },
 ): Promise<string> {
   let fetched = 0;
   await av.mkblockreaderdev('in.mkv', size);
@@ -115,7 +128,10 @@ async function runConversion(
         }
         return av.ff_block_reader_dev_send(name, pos, new Uint8Array(buf));
       })
-      .catch(() => av.ff_block_reader_dev_send(name, pos, null, { errorCode: -5 }));
+      .catch(() => {
+        ioState.readFailed = true;
+        return av.ff_block_reader_dev_send(name, pos, null, { errorCode: -5 });
+      });
   };
 
   const [fmtCtx, streams] = await av.ff_init_demuxer_file('in.mkv');
