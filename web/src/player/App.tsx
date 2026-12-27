@@ -421,6 +421,7 @@ export default function App() {
   const transcodeTriedRef = useRef(false);
   const tbTranscodeTriedRef = useRef(false);
   const tbPlanRef = useRef(false);
+  const convertTriedRef = useRef(false);
   const hlsRef = useRef<Hls | null>(null);
   const tbTargetRef = useRef<{ key: string; infoHash: string; filename?: string } | null>(null);
   const panelDRef = useRef<PanelDState | null>(null);
@@ -728,6 +729,11 @@ export default function App() {
     firstFrameTimerRef.current = null;
   }
 
+  function clearMetadataTimer() {
+    if (metadataTimerRef.current) clearTimeout(metadataTimerRef.current);
+    metadataTimerRef.current = null;
+  }
+
   function destroyHls() {
     if (hlsRef.current) {
       try {
@@ -1006,6 +1012,58 @@ export default function App() {
         }
       }
 
+      // In-browser conversion rung: the last resort before the
+      // ladder moves on. A format failure on a file the browser
+      // cannot decode (an MKV container, AC3/DTS/EAC3 audio) is
+      // converted right here on the device: the video is copied
+      // untouched, only the audio is re-encoded, and nothing is
+      // uploaded anywhere. One attempt per target; any failure
+      // (the source refuses range reads, the file is too large
+      // to hold in memory, the engine cannot load) falls through
+      // to the ladder unchanged.
+      if (!convertTriedRef.current && formatKinds.includes(kind)) {
+        convertTriedRef.current = true;
+        const seqAtStart = playSeqRef.current;
+        try {
+          const resolved = await resolveCandidate(cand);
+          const srcUrl = resolved && resolved.url ? resolved.url : null;
+          if (srcUrl && !/\.m3u8($|\?)/i.test(srcUrl)) {
+            const { convertToMp4 } = await import('./lib/player/convert.ts');
+            setWatchStatus({
+              msg: 'That file would not play directly, so your browser is converting it. Nothing is uploaded.',
+            });
+            const blobUrl = await convertToMp4(srcUrl, {
+              onProgress: (p) => {
+                setWatchStatus({
+                  msg:
+                    'Converting this file in your browser so it can play: ' +
+                    Math.max(1, Math.round(p.fraction * 100)) +
+                    '%',
+                });
+              },
+            });
+            const v = videoRef.current;
+            if (
+              blobUrl &&
+              v &&
+              playSeqRef.current === seqAtStart &&
+              currentTargetRef.current === target
+            ) {
+              setWatchStatus({
+                msg: 'That file would not play directly, so this is the copy your browser converted.',
+              });
+              segmentsLoadedForRef.current = '';
+              attachSource(blobUrl);
+              const pr = v.play();
+              if (pr && pr.catch) pr.catch(() => {});
+              return;
+            }
+          }
+        } catch {
+          /* fall through to the ladder */
+        }
+      }
+
       const next = ladderStep(ladderRef.current, currentRankedRef.current, cand, kind);
       if (next) {
         await startCandidate(target, next, currentRankedRef.current);
@@ -1134,6 +1192,7 @@ export default function App() {
     transcodeTriedRef.current = false;
     tbTranscodeTriedRef.current = false;
     tbPlanRef.current = false;
+    convertTriedRef.current = false;
     probeChaptersRef.current = null;
     segmentsLoadedForRef.current = '';
     seekEvidenceRef.current = new SeekEvidence();
@@ -1214,6 +1273,7 @@ export default function App() {
     transcodeTriedRef.current = false;
     tbTranscodeTriedRef.current = false;
     tbPlanRef.current = false;
+    convertTriedRef.current = false;
     setPanelB(null);
     setPanelC(null);
     await startCandidate(target, entry, ranked.length ? ranked : [entry], carry);
@@ -1549,7 +1609,12 @@ export default function App() {
       }
     };
     const onLoaded = () => {
-      clearPlayTimers();
+      // Metadata arriving answers only the metadata timer. The
+      // first-frame watchdog must stay armed: a file can load
+      // metadata perfectly and still never render a picture
+      // (an unsupported video codec), and clearing both timers
+      // here left such files running as black screens forever.
+      clearMetadataTimer();
       // Post-load duration verdict: the pre-play probes cannot
       // always read a duration (a debrid redirect chain defeats
       // both), and a placeholder that slips through then plays
@@ -1630,7 +1695,13 @@ export default function App() {
       }
     };
     const onPlaying = () => {
-      clearPlayTimers();
+      // A file whose audio decodes but whose video does not
+      // (an MPEG-2 or otherwise unsupported codec in a container
+      // the browser half accepts) still fires 'playing' and runs
+      // as a black screen. That is not a successful play: leave
+      // the first-frame watchdog armed so it can judge the
+      // missing picture and advance the ladder.
+      if (v.videoWidth > 0) clearPlayTimers();
       setNeedsTap(false);
     };
 

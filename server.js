@@ -231,7 +231,12 @@ const PLAY_PAGE_PATHS = new Set(['/play', '/play.html']);
 const PLAY_CSP_OVERRIDES = {
     'connect-src': "connect-src 'self' https: wss: ws:",
     'img-src': "img-src 'self' https: data: blob:",
-    'media-src': "media-src 'self' https: blob:"
+    'media-src': "media-src 'self' https: blob:",
+    // The player's in-browser conversion engine is a WebAssembly
+    // build of FFmpeg served from our own origin; compiling it
+    // needs 'wasm-unsafe-eval' (not 'unsafe-eval': no JS eval is
+    // permitted). The rest of the directive is the global value.
+    'script-src': "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://static.cloudflareinsights.com"
 };
 app.use((req, res, next) => {
     if (!PLAY_PAGE_PATHS.has(req.path)) return next();
