@@ -51,12 +51,18 @@ describe('page-scoped CSP for the web player', () => {
         expect(player['img-src']).toBe("'self' https: data: blob:");
     });
 
-    it('the player page keeps script-src and every other directive identical to the global policy', async () => {
+    it('the player page keeps every other directive identical to the global policy', async () => {
         const res = await request(app).get('/play.html');
         const player = parseCsp(res.headers['content-security-policy']);
-        expect(player['script-src']).toBe(globalDirectives['script-src']);
+        // script-src differs by exactly one token: 'wasm-unsafe-eval',
+        // which the player's in-browser conversion engine (a
+        // WebAssembly FFmpeg build served from our own origin)
+        // needs in order to compile. No 'unsafe-eval' is added.
+        expect(player['script-src']).toBe(
+            "'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://static.cloudflareinsights.com"
+        );
         for (const [name, value] of Object.entries(globalDirectives)) {
-            if (name === 'connect-src' || name === 'img-src') continue;
+            if (name === 'connect-src' || name === 'img-src' || name === 'script-src') continue;
             expect(player[name]).toBe(value);
         }
         // No directive the global policy does not set may appear,
@@ -72,7 +78,9 @@ describe('page-scoped CSP for the web player', () => {
         const player = parseCsp(res.headers['content-security-policy']);
         expect(player['connect-src']).toBe("'self' https: wss: ws:");
         expect(player['media-src']).toBe("'self' https: blob:");
-        expect(player['script-src']).toBe(globalDirectives['script-src']);
+        expect(player['script-src']).toBe(
+            "'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://static.cloudflareinsights.com"
+        );
     });
 
     it('an unrelated API path does not get the widened policy', async () => {
