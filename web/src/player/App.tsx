@@ -773,6 +773,16 @@ export default function App() {
     currentCandidateRef.current = c;
     currentRankedRef.current = ranked;
     setWatchStatus({ msg: 'Loading ' + c.filename + ' ...' });
+    if (
+      isIOSPlatform() &&
+      c.meta.container &&
+      ['mkv', 'avi', 'wmv'].includes(c.meta.container)
+    ) {
+      // iOS WebKit cannot load these containers at all; do
+      // not even spend a resolve on them.
+      await failAndAdvance('container');
+      return;
+    }
     let resolved: {
       url: string;
       name: string;
@@ -833,15 +843,6 @@ export default function App() {
     }
     if (seq !== playSeqRef.current) return;
     expectedRef.current = expected;
-    if (
-      isIOSPlatform() &&
-      c.meta.container &&
-      ['mkv', 'avi', 'wmv'].includes(c.meta.container)
-    ) {
-      // iOS WebKit cannot load these containers at all.
-      await failAndAdvance('container');
-      return;
-    }
 
     pendingSeekRef.current = seekTo ?? null;
     segmentsLoadedForRef.current = '';
