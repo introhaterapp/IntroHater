@@ -535,8 +535,12 @@ export async function tbTranscodeStream(
     fileId = pick.id;
   }
   if (torrentId == null || fileId == null) return null;
-  const created = await adapter.createStream(torrentId, fileId).catch(() => null);
-  if (!created) return null;
+  let streamError: string | null = null;
+  const created = await adapter.createStream(torrentId, fileId).catch((e) => {
+    streamError = e instanceof Error ? e.message : String(e);
+    return null;
+  });
+  if (!created) return streamError ? { error: streamError } : null;
   const direct = findStreamUrl(created);
   if (direct) return { url: direct };
   const tokenField =
@@ -547,7 +551,15 @@ export async function tbTranscodeStream(
         : null;
   const presigned =
     typeof created.presigned_token === 'string' ? created.presigned_token : null;
-  if (!tokenField || !presigned) return null;
+  if (!tokenField || !presigned) {
+    // The provider may have answered with an error payload
+    // instead of stream tokens (a plan refusal can arrive
+    // this way); surface its text so the caller can say why.
+    const errText = [created.error, created.detail, created.message].find(
+      (x) => typeof x === 'string',
+    ) as string | undefined;
+    return errText ? { error: errText } : null;
+  }
   const data = await adapter.getStreamData(tokenField, presigned).catch(() => null);
   const url = data ? findStreamUrl(data) : null;
   return url ? { url } : null;

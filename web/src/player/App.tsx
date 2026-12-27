@@ -357,7 +357,7 @@ export default function App() {
   const [promptSeg, setPromptSeg] = useState<{ seg: EngineSegment; target: number } | null>(null);
   const [eToast, setEToast] = useState<{ seg: EngineSegment; fileSec: number; refSec: number } | null>(null);
   const [panelB, setPanelB] = useState<{ text: string } | null>(null);
-  const [panelC, setPanelC] = useState<{ count: number; ranked: RankedCandidate[]; kinds: string[] } | null>(null);
+  const [panelC, setPanelC] = useState<{ count: number; ranked: RankedCandidate[]; kinds: string[]; tbPlan?: boolean } | null>(null);
   const [panelD, setPanelD] = useState<PanelDState | null>(null);
   const [bingeNote, setBingeNote] = useState('');
   const [nextReady, setNextReady] = useState(false);
@@ -420,6 +420,7 @@ export default function App() {
   const eShownRef = useRef(new Set<string>());
   const transcodeTriedRef = useRef(false);
   const tbTranscodeTriedRef = useRef(false);
+  const tbPlanRef = useRef(false);
   const hlsRef = useRef<Hls | null>(null);
   const tbTargetRef = useRef<{ key: string; infoHash: string; filename?: string } | null>(null);
   const panelDRef = useRef<PanelDState | null>(null);
@@ -985,8 +986,11 @@ export default function App() {
               infoHash: tbTargetRef.current ? tbTargetRef.current.infoHash : cand.infoHash ?? undefined,
               filename: tbTargetRef.current ? tbTargetRef.current.filename : cand.filename,
             });
+            if (out && 'error' in out && /plan|restrict|upgrade|subscri/i.test(out.error)) {
+              tbPlanRef.current = true;
+            }
             const v = videoRef.current;
-            if (out && v) {
+            if (out && 'url' in out && v) {
               setWatchStatus({
                 msg: 'That file would not play directly, so this is the TorBox converted stream for it.',
               });
@@ -1009,10 +1013,12 @@ export default function App() {
       }
       const ranked = currentRankedRef.current;
       if (ranked.length && ladderRef.current.failures.length) {
+        setWatchStatus(EMPTY_STATUS);
         setPanelC({
           count: ranked.length,
           ranked,
           kinds: [...new Set(ladderRef.current.failures.map((f) => f.kind as string))],
+          tbPlan: tbPlanRef.current || undefined,
         });
       } else {
         await showNoStreams(target);
@@ -1127,6 +1133,7 @@ export default function App() {
     setNeedsTap(false);
     transcodeTriedRef.current = false;
     tbTranscodeTriedRef.current = false;
+    tbPlanRef.current = false;
     probeChaptersRef.current = null;
     segmentsLoadedForRef.current = '';
     seekEvidenceRef.current = new SeekEvidence();
@@ -1206,6 +1213,7 @@ export default function App() {
     ladderRef.current = { failedKeys: new Set(), failures: [] };
     transcodeTriedRef.current = false;
     tbTranscodeTriedRef.current = false;
+    tbPlanRef.current = false;
     setPanelB(null);
     setPanelC(null);
     await startCandidate(target, entry, ranked.length ? ranked : [entry], carry);
@@ -1997,6 +2005,9 @@ export default function App() {
         {panelC && (
           <div className="panelNote warn">
             <p>{copyCUnplayable(panelC.count, panelC.kinds)}</p>
+            {panelC.tbPlan && (
+              <p>TorBox can convert files like these into a stream this browser can play, but conversion needs a TorBox Pro plan.</p>
+            )}
             <p className="note">{COPY_C_LINK_WARNING}</p>
             <div className="row">
               <button
