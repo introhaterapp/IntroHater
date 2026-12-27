@@ -787,6 +787,45 @@
   font-size: 1rem;
   line-height: 1;
 }
+.ihp .segTimeline {
+  position: relative;
+  height: 12px;
+  margin-top: 8px;
+  background: var(--panel2);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.ihp .segTlProgress {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(227, 169, 60, 0.28);
+  border-radius: 999px;
+  pointer-events: none;
+}
+.ihp .segTlSeg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  pointer-events: none;
+}
+.ihp .segTlSeg.intro { background: var(--accent); }
+.ihp .segTlSeg.recap { background: #7a93a8; }
+.ihp .segTlSeg.credits { background: #9b7ebd; }
+.ihp .segTlSeg.outro { background: #c96f2e; }
+.ihp .segTlSeg.preview { background: #b9ae97; }
+.ihp .segTlHead {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+  border-radius: 2px;
+  pointer-events: none;
+}
 .ihp .watchTitle { margin: 4px 0 10px; font-size: 1.15rem; }
 .ihp .nowPlaying { color: var(--muted); font-size: 0.88rem; margin: 8px 0 0; overflow-wrap: anywhere; }
 .ihp .watchActions { margin: 12px 0; align-items: center; }

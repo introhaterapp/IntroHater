@@ -134,6 +134,12 @@ p { margin: 0 0 1em; }
     min-width: 200px; padding: 8px; background: var(--surface);
     border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
 }
+/* Invisible bridge over the 6px gap between the button and the
+   menu: without it the pointer crosses dead space on the way
+   down, hover is lost, and the menu closes before it can be used. */
+.nav-drop-menu::before {
+    content: ''; position: absolute; top: -7px; left: 0; right: 0; height: 7px;
+}
 .nav-drop:hover .nav-drop-menu, .nav-drop:focus-within .nav-drop-menu { display: grid; }
 .nav-drop-menu a { display: block; }
 .header-cta {

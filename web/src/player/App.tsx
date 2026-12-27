@@ -123,6 +123,56 @@ interface PanelDState {
   target: PlayTarget;
 }
 
+/**
+ * The skip timeline under the video: one colored span per known
+ * segment on the file's timeline, a progress fill and a playhead,
+ * click to seek. The native controls keep their own scrubber;
+ * this strip exists so viewers can SEE where the skips are,
+ * which the native bar cannot show.
+ */
+function SegmentTimeline(props: {
+  videoRef: { current: HTMLVideoElement | null };
+  segments: { label: string; start: number; end: number }[];
+}) {
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => {
+      const v = props.videoRef.current;
+      if (v) {
+        setT(v.currentTime || 0);
+        if (isFinite(v.duration) && v.duration > 0) setDur(v.duration);
+      }
+    }, 250);
+    return () => clearInterval(id);
+  }, [props.videoRef]);
+  if (!dur || !props.segments.length) return null;
+  const seek = (e: { currentTarget: EventTarget | null; clientX: number }) => {
+    const el = e.currentTarget as HTMLDivElement;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const v = props.videoRef.current;
+    if (v) v.currentTime = ratio * dur;
+  };
+  return (
+    <div className="segTimeline" onClick={seek} title="Skip segments on this file. Click to seek.">
+      <div className="segTlProgress" style={{ width: (t / dur) * 100 + '%' }} />
+      {props.segments.map((s, i) => (
+        <div
+          key={i}
+          className={'segTlSeg ' + s.label.toLowerCase()}
+          style={{
+            left: (s.start / dur) * 100 + '%',
+            width: Math.max(0.7, ((s.end - s.start) / dur) * 100) + '%',
+          }}
+          title={s.label + ' ' + fmtTime(s.start) + ' to ' + fmtTime(s.end)}
+        />
+      ))}
+      <div className="segTlHead" style={{ left: (t / dur) * 100 + '%' }} />
+    </div>
+  );
+}
+
 export default function App() {
   const kv = useMemo(() => webKV, []);
   const addonStoreRef = useRef<AddonStore | null>(null);
@@ -552,8 +602,14 @@ export default function App() {
     if (seq !== playSeqRef.current) return;
     lastResolveRef.current = { rdFileId: resolved.rdFileId, rdStreamable: resolved.rdStreamable };
 
-    // Probe before playing: header bytes plus a detached element.
-    const [bytes, el] = await Promise.all([probeUrl(resolved.url), probeWithElement(resolved.url, 10000)]);
+    // Probe before playing: header bytes first; the detached
+    // element probe (the slow one, up to seconds per candidate)
+    // only runs when the byte probe could not read a duration.
+    const bytes = await probeUrl(resolved.url);
+    if (seq !== playSeqRef.current) return;
+    const el = bytes.durationSec
+      ? { durationSec: bytes.durationSec, videoWidth: 0, error: null as string | null }
+      : await probeWithElement(resolved.url, 7000);
     if (seq !== playSeqRef.current) return;
     if (el.error && !bytes.ok) {
       await failAndAdvance(bytes.container ? 'no-video' : 'container');
@@ -564,8 +620,38 @@ export default function App() {
     const ep = show
       ? show.episodes.find((e) => e.season === target.season && e.episode === target.episode)
       : undefined;
-    const expected = ep && ep.runtime ? ep.runtime : null;
+    let expected = ep && ep.runtime ? ep.runtime : null;
+    if (!expected) {
+      // The catalog often has no runtime (anime especially), but
+      // the skip data carries the duration it was timed against.
+      // Without this fallback a provider error placeholder (the
+      // short clip a debrid service serves in place of a file it
+      // cannot unpack, e.g. a RAR-packed torrent) sails through
+      // as a successful play.
+      try {
+        const set = await seasonSegmentsFor(target);
+        const epSegs = set.byEpisode.get(target.episode);
+        if (epSegs && epSegs.referenceDuration) {
+          expected = epSegs.referenceDuration;
+        } else if (epSegs && epSegs.segments.length) {
+          // Imported timings often carry no reference duration,
+          // but the last timing's end is a floor the real file
+          // cannot fall far below: a 21-minute episode whose
+          // outro ends at 21:13 is never a 10-second file.
+          const maxEnd = Math.max(...epSegs.segments.map((s) => s.end || 0));
+          if (maxEnd > 0) expected = maxEnd;
+        }
+      } catch {
+        /* expected stays null; the floor below still applies */
+      }
+    }
     if (duration && expected && !durationInBand(duration, expected)) {
+      await failAndAdvance('duration-band');
+      return;
+    }
+    if (duration && !expected && duration < 60) {
+      // No reference at all, but a sub-minute result is a
+      // placeholder, a sample, or a trailer, never the content.
       await failAndAdvance('duration-band');
       return;
     }
@@ -1522,6 +1608,9 @@ export default function App() {
             </>
           )}
         </div>
+        {uiSegments.length > 0 && (
+          <SegmentTimeline videoRef={videoRef} segments={uiSegments} />
+        )}
         {nowPlaying && <p className="nowPlaying">{nowPlaying}</p>}
         <StatusLine status={watchStatus} />
 
