@@ -29,6 +29,7 @@ import {
   tbCloudRows,
   tbTorrentProgress,
   tbTranscodeStream,
+  tbDownloadLinkForHash,
   type FileRow,
 } from './lib/debrid/providers';
 import { loadAutoskipPref, saveAutoskipPref } from './lib/debrid/store';
@@ -357,7 +358,7 @@ export default function App() {
   const [promptSeg, setPromptSeg] = useState<{ seg: EngineSegment; target: number } | null>(null);
   const [eToast, setEToast] = useState<{ seg: EngineSegment; fileSec: number; refSec: number } | null>(null);
   const [panelB, setPanelB] = useState<{ text: string } | null>(null);
-  const [panelC, setPanelC] = useState<{ count: number; ranked: RankedCandidate[]; kinds: string[]; tbPlan?: boolean } | null>(null);
+  const [panelC, setPanelC] = useState<{ count: number; ranked: RankedCandidate[]; kinds: string[]; tbPlan?: boolean; convertNote?: string } | null>(null);
   const [panelD, setPanelD] = useState<PanelDState | null>(null);
   const [bingeNote, setBingeNote] = useState('');
   const [nextReady, setNextReady] = useState(false);
@@ -422,6 +423,7 @@ export default function App() {
   const tbTranscodeTriedRef = useRef(false);
   const tbPlanRef = useRef(false);
   const convertTriedRef = useRef(false);
+  const convertFailRef = useRef<'read' | 'large' | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const tbTargetRef = useRef<{ key: string; infoHash: string; filename?: string } | null>(null);
   const panelDRef = useRef<PanelDState | null>(null);
@@ -1024,15 +1026,13 @@ export default function App() {
       if (!convertTriedRef.current && formatKinds.includes(kind)) {
         convertTriedRef.current = true;
         const seqAtStart = playSeqRef.current;
-        try {
-          const resolved = await resolveCandidate(cand);
-          const srcUrl = resolved && resolved.url ? resolved.url : null;
-          if (srcUrl && !/\.m3u8($|\?)/i.test(srcUrl)) {
+        const attemptConvert = async (u: string): Promise<boolean> => {
+          try {
             const { convertToMp4 } = await import('./lib/player/convert.ts');
             setWatchStatus({
               msg: 'That file would not play directly, so your browser is converting it. Nothing is uploaded.',
             });
-            const blobUrl = await convertToMp4(srcUrl, {
+            const blobUrl = await convertToMp4(u, {
               onProgress: (p) => {
                 setWatchStatus({
                   msg:
@@ -1056,9 +1056,59 @@ export default function App() {
               attachSource(blobUrl);
               const pr = v.play();
               if (pr && pr.catch) pr.catch(() => {});
-              return;
+              return true;
+            }
+            // The user moved on while it converted; the new play
+            // owns the player, so this ladder stops here either way.
+            return playSeqRef.current !== seqAtStart;
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : '';
+            if (msg === 'read-refused') convertFailRef.current = 'read';
+            else if (msg === 'too-large') convertFailRef.current = 'large';
+            return false;
+          }
+        };
+        try {
+          // Two doors into the file, best first. A TorBox
+          // credential (the connected account, or the key the
+          // Torrentio URL itself carries) can mint a first-class
+          // download link through TorBox's own API; the addon's
+          // resolve link is the other door. Some hosts will not
+          // let a web page read their bytes at all, so each door
+          // is tried before the ladder moves on.
+          const cred =
+            connect.provider === 'torbox' && connect.key
+              ? connect.key
+              : tbTargetRef.current
+                ? tbTargetRef.current.key
+                : null;
+          const infoHash = tbTargetRef.current
+            ? tbTargetRef.current.infoHash
+            : (cand.infoHash ?? undefined);
+          const filename = tbTargetRef.current
+            ? tbTargetRef.current.filename
+            : cand.filename;
+          let converted = false;
+          let apiUrl: string | null = null;
+          if (cred && infoHash) {
+            apiUrl = await tbDownloadLinkForHash(cred, {
+              torrentId: lastResolveRef.current.tbItemId,
+              fileId: lastResolveRef.current.tbFileId,
+              infoHash,
+              filename,
+            }).catch(() => null);
+          }
+          if (apiUrl && !/\.m3u8($|\?)/i.test(apiUrl)) {
+            converted = await attemptConvert(apiUrl);
+          }
+          if (!converted && playSeqRef.current === seqAtStart) {
+            const resolved = await resolveCandidate(cand).catch(() => null);
+            const srcUrl = resolved && resolved.url ? resolved.url : null;
+            if (srcUrl && srcUrl !== apiUrl && !/\.m3u8($|\?)/i.test(srcUrl)) {
+              converted = await attemptConvert(srcUrl);
             }
           }
+          if (converted) return;
         } catch {
           /* fall through to the ladder */
         }
@@ -1077,6 +1127,12 @@ export default function App() {
           ranked,
           kinds: [...new Set(ladderRef.current.failures.map((f) => f.kind as string))],
           tbPlan: tbPlanRef.current || undefined,
+          convertNote:
+            convertFailRef.current === 'read'
+              ? 'The player also tried converting the file in your browser, but the source would not let it read the file.'
+              : convertFailRef.current === 'large'
+                ? 'The player also tried converting the file in your browser, but it is too large to convert on this device.'
+                : undefined,
         });
       } else {
         await showNoStreams(target);
@@ -1193,6 +1249,7 @@ export default function App() {
     tbTranscodeTriedRef.current = false;
     tbPlanRef.current = false;
     convertTriedRef.current = false;
+    convertFailRef.current = null;
     probeChaptersRef.current = null;
     segmentsLoadedForRef.current = '';
     seekEvidenceRef.current = new SeekEvidence();
@@ -1274,6 +1331,7 @@ export default function App() {
     tbTranscodeTriedRef.current = false;
     tbPlanRef.current = false;
     convertTriedRef.current = false;
+    convertFailRef.current = null;
     setPanelB(null);
     setPanelC(null);
     await startCandidate(target, entry, ranked.length ? ranked : [entry], carry);
@@ -2079,6 +2137,7 @@ export default function App() {
             {panelC.tbPlan && (
               <p>TorBox can convert files like these into a stream this browser can play, but conversion needs a TorBox Pro plan.</p>
             )}
+            {panelC.convertNote && <p>{panelC.convertNote}</p>}
             <p className="note">{COPY_C_LINK_WARNING}</p>
             <div className="row">
               <button
