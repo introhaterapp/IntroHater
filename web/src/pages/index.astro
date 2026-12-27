@@ -12,8 +12,8 @@ import LiveStats from '../islands/LiveStats.tsx';
             <h1>Skip the intro. Get to the show.</h1>
             <p class="lede">IntroHater jumps past intros, recaps, and credits in the player you already use. Free, quiet, and timed by the people who watch.</p>
             <div class="hero-actions">
-                <a class="btn btn-primary" href="/configure.html">Install free</a>
-                <a class="btn btn-secondary" href="/faq.html">How it works</a>
+                <a class="btn btn-primary" href="/play.html">Open the player</a>
+                <a class="btn btn-secondary" href="/configure.html">Install free</a>
             </div>
             <LiveStats client:load />
             <div class="player-row" aria-label="Where IntroHater works">
@@ -26,7 +26,7 @@ import LiveStats from '../islands/LiveStats.tsx';
                 <a class="player-chip" href="/downloads/mpv/1.0.1/introhater.lua">mpv</a>
             </div>
         </div>
-        <div class="hero-demo"><video src="/media/intro-skip-demo.mp4" autoplay muted loop playsinline preload="auto" aria-label="IntroHater skipping an intro"></video></div>
+        <div class="hero-demo"><video src="/media/intro-skip-demo.mp4" poster="/media/intro-skip-demo-poster.jpg" autoplay muted loop playsinline preload="auto" aria-label="IntroHater skipping an intro"></video></div>
     </section>
 
     <section class="container steps" aria-label="How to start">

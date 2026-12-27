@@ -167,7 +167,12 @@ export function SourcePickerModal(props: PickerProps) {
       <h3>
         Sources for S{props.target.season} E{props.target.episode}
       </h3>
-      {props.loading && <p className="muted">Asking your cloud and addons ...</p>}
+      {props.loading && (
+        <p className="muted loadingLine">
+          <span className="spinner" aria-hidden="true" />
+          Asking your cloud and addons ...
+        </p>
+      )}
       {!props.loading && !shown.length && (
         <p className="muted">No sources yet. Connect a debrid account or an addon, or open a local file below.</p>
       )}
@@ -179,7 +184,7 @@ export function SourcePickerModal(props: PickerProps) {
           return (
             <div className="srcRow" key={c.id}>
               <div className="fileMain">
-                <div className="fileTitle">{c.filename}</div>
+                <div className="fileTitle" title={c.filename}>{c.filename}</div>
                 <div className="fileSub">
                   {c.source === 'addon' ? c.addonName || 'Addon' : c.source === 'cloud' ? 'Your cloud' : c.source}
                   {c.size ? ' · ' + fmtSize(c.size) : ''}

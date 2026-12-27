@@ -27,9 +27,9 @@ function relTime(at: number): string {
   if (!at) return 'never';
   const sec = Math.max(0, Math.round((Date.now() - at) / 1000));
   if (sec < 90) return 'just now';
-  if (sec < 3600) return Math.round(sec / 60) + ' min ago';
-  if (sec < 86400) return Math.round(sec / 3600) + ' h ago';
-  return Math.round(sec / 86400) + ' d ago';
+  if (sec < 3600) return Math.round(sec / 60) + 'm ago';
+  if (sec < 86400) return Math.round(sec / 3600) + 'h ago';
+  return Math.round(sec / 86400) + 'd ago';
 }
 
 function addonStatus(rec: AddonRecord, paused: boolean): string {
@@ -123,17 +123,21 @@ export default function SettingsPanel(props: SettingsProps) {
             <button className="btn" onClick={() => props.onRetryAddon(rec.id)}>
               Retry
             </button>
-            <button className="iconBtn" disabled={i === 0} onClick={() => props.onMoveAddon(rec.id, -1)} title="Move up">
-              ↑
-            </button>
-            <button
-              className="iconBtn"
-              disabled={i === props.addons.length - 1}
-              onClick={() => props.onMoveAddon(rec.id, 1)}
-              title="Move down"
-            >
-              ↓
-            </button>
+            {props.addons.length > 1 && (
+              <>
+                <button className="iconBtn" disabled={i === 0} onClick={() => props.onMoveAddon(rec.id, -1)} title="Move up">
+                  ↑
+                </button>
+                <button
+                  className="iconBtn"
+                  disabled={i === props.addons.length - 1}
+                  onClick={() => props.onMoveAddon(rec.id, 1)}
+                  title="Move down"
+                >
+                  ↓
+                </button>
+              </>
+            )}
             <button className="btn" onClick={() => props.onRemoveAddon(rec.id)}>
               Remove
             </button>

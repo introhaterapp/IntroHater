@@ -267,6 +267,16 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connect.key, connect.provider]);
 
+  // The watch subtree stays mounted (display:none) outside the
+  // watch view so playback state survives a trip to Settings, but
+  // that also means navigating away with the top bar or a search
+  // result used to leave the video playing invisibly in the
+  // background, advancing Continue Watching on its own. Leaving
+  // the watch view always pauses; resuming is one tap on return.
+  useEffect(() => {
+    if (view.kind !== 'watch') videoRef.current?.pause();
+  }, [view.kind]);
+
   /* ---------------- search ---------------- */
   useEffect(() => {
     const q = query.trim();
@@ -1395,7 +1405,12 @@ export default function App() {
           />
         </label>
         <button className="pill" onClick={() => setView({ kind: 'settings' })} title="Connection and settings">
-          <span className={'dot ' + (connect.connected && !pillWarn ? 'ok' : 'warn')} />
+          <span
+            className={
+              'dot ' +
+              (connect.connected || (addonRecords.length > 0 && !pillWarn) ? 'ok' : 'warn')
+            }
+          />
           {connect.connected ? providerName(connect.provider) : 'Not connected'}
           {' · '}
           {addonRecords.length
@@ -1476,10 +1491,11 @@ export default function App() {
           className="backLink"
           onClick={() => {
             videoRef.current?.pause();
-            setView({ kind: 'home' });
+            if (watchTarget) setView({ kind: 'show', imdbId: watchTarget.imdbId });
+            else setView({ kind: 'home' });
           }}
         >
-          ← Library
+          {watchTarget ? '← Back to ' + watchTarget.showTitle : '← Library'}
         </button>
         {watchTarget && (
           <h2 className="watchTitle">

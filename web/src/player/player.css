@@ -360,6 +360,26 @@
   border-radius: 4px;
   background: var(--panel2);
 }
+.ihp .searchRowMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ihp .searchRowMain > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ihp .searchRowMain small {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.ihp .searchRow .badge {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 .ihp .pill {
   display: inline-flex;
   align-items: center;
@@ -570,7 +590,7 @@
   font-weight: 700;
 }
 .ihp .epRow .epNum {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   width: 34px;
   flex: 0 0 auto;
@@ -589,7 +609,8 @@
   border-radius: 6px;
   padding: 2px 7px;
   font-size: 0.75rem;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .ihp .skipChip.none {
   border: none;
@@ -608,8 +629,30 @@
   color: var(--text);
   border-radius: 8px;
   padding: 4px 10px;
+  min-width: 40px;
+  min-height: 40px;
   cursor: pointer;
   font-weight: 700;
+}
+.ihp .spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent-text);
+  animation: ihp-spin 0.8s linear infinite;
+  vertical-align: -2px;
+}
+@keyframes ihp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ihp .loadingLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .ihp .modalBack {
   position: fixed;
@@ -748,3 +791,40 @@
 .ihp .nowPlaying { color: var(--muted); font-size: 0.88rem; margin: 8px 0 0; overflow-wrap: anywhere; }
 .ihp .watchActions { margin: 12px 0; align-items: center; }
 .ihp .bingeNote { color: var(--muted); font-size: 0.85rem; }
+
+/* Top bar uniformity: the Library link, the search box, Open file
+   and the connection pill share one height and baseline, so the
+   row reads as one control strip instead of three unrelated
+   widgets at three sizes. */
+.ihp .topbar .backLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ihp .topbar .btn,
+.ihp .topbar .pill {
+  min-height: 42px;
+}
+.ihp .topbar .searchBox input {
+  min-height: 42px;
+}
+
+/* Episode rows on narrow screens: title on its own line, timing
+   chips on the line below, number aligned with the title instead
+   of floating against the chips. */
+@media (max-width: 640px) {
+  .ihp .epPlay {
+    align-items: flex-start;
+  }
+  .ihp .epRow .epMain {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+  }
+  .ihp .epPlay .playChip {
+    margin-top: 1px;
+  }
+}

@@ -119,7 +119,7 @@ export default function Home(props: HomeProps) {
           <button className="posterTile" key={s.imdbId} onClick={() => api.openShow(s.imdbId)}>
             {s.poster ? <img src={s.poster} alt="" loading="lazy" onError={hideBroken} /> : null}
             <div className="ptBody">
-              <div className="ptTitle">{s.title}</div>
+              <div className="ptTitle" title={s.title}>{s.title}</div>
               <div className="muted" style={{ marginTop: 3 }}>
                 {s.year || ''} · {s.totalSegments} skips
               </div>

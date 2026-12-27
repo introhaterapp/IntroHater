@@ -151,6 +151,7 @@ export async function searchCatalogDetailed(
     seen.add(r.imdbId);
     merged.push(r);
   }
+  for (const r of merged) notePoster(r.imdbId, r.poster);
   // An exact title match outranks everything, including catalog
   // hits: twenty near matches must never bury the show the user
   // typed. Stable sort keeps the catalog-first order otherwise.
@@ -258,6 +259,7 @@ export async function fetchCoverageGrid(fetchFn?: FetchFn): Promise<ShowResult[]
     });
   }
   out.sort((a, b) => (b.totalSegments ?? 0) - (a.totalSegments ?? 0));
+  for (const r of out) notePoster(r.imdbId, r.poster);
   gridCache = out.slice(0, 24);
   return gridCache;
 }
@@ -339,7 +341,26 @@ export async function fetchShowEpisodes(
     const show = mapEpisodesPayload(data, imdbId);
     // A payload with no episodes and no title is an empty shell,
     // not a catalog show: it must not block the metadata fallback.
-    if (show && (show.episodes.length || show.title)) return show;
+    if (show && (show.episodes.length || show.title)) {
+      // Our catalog stores timings, not episode names, so catalog
+      // rows used to render as bare "Episode 1", "Episode 2" while
+      // non-catalog shows got real titles from Cinemeta. Borrow the
+      // names (and runtimes) from the same Cinemeta document the
+      // fallback uses; a failed lookup just leaves the numbers.
+      if (show.episodes.some((e) => !e.title)) {
+        const meta = await fetchMetaShow(imdbId, fetchFn).catch(() => null);
+        if (meta) {
+          const byKey = new Map(meta.episodes.map((e) => [e.season + ':' + e.episode, e]));
+          for (const ep of show.episodes) {
+            const m = byKey.get(ep.season + ':' + ep.episode);
+            if (!m) continue;
+            if (!ep.title && m.title) ep.title = m.title;
+            if (ep.runtime === null && m.runtime !== null) ep.runtime = m.runtime;
+          }
+        }
+      }
+      return show;
+    }
   } else if (status !== 404) {
     // Rate limited, server error, or offline: that is a load
     // failure, not proof the title is absent. Returning null puts
@@ -658,7 +679,28 @@ export async function fetchEpisodesIndividually(
  * extension already holds its host permission; metadata is
  * decoration and this never blocks playback).
  */
+/**
+ * Posters the app has already seen (search results, the coverage
+ * grid) are the most reliable poster source there is: the API
+ * served them moments ago. The show page checks this cache before
+ * asking anyone else, because the IMDb suggestion endpoint it used
+ * to rely on alone frequently returns nothing for series, which
+ * left popular shows (Breaking Bad) with a blank placeholder box
+ * while other pages on the same site showed the real poster.
+ */
+const posterCache = new Map<string, string>();
+
+export function notePoster(imdbId: string, poster: string | null | undefined): void {
+  if (imdbId && poster) posterCache.set(imdbId, poster);
+}
+
+export function cachedPoster(imdbId: string): string | null {
+  return posterCache.get(imdbId) ?? null;
+}
+
 export async function posterForImdb(imdbId: string, fetchFn?: FetchFn): Promise<string | null> {
+  const cached = cachedPoster(imdbId);
+  if (cached) return cached;
   const first = imdbId.charAt(2) || 't';
   const data = (await getJson(
     fetchFn,
@@ -670,7 +712,14 @@ export async function posterForImdb(imdbId: string, fetchFn?: FetchFn): Promise<
     const o = raw as Record<string, unknown>;
     if (o.id !== imdbId) continue;
     const img = o.i as Record<string, unknown> | undefined;
-    return img ? str(img.imageUrl) : null;
+    const url = img ? str(img.imageUrl) : null;
+    if (url) {
+      notePoster(imdbId, url);
+      return url;
+    }
   }
-  return null;
+  // Last resort: the metahub poster pattern our own API uses for
+  // catalog posters. If it 404s, the img onError in the page drops
+  // back to the title placeholder, so returning it is safe.
+  return `https://images.metahub.space/poster/small/${encodeURIComponent(imdbId)}/img`;
 }

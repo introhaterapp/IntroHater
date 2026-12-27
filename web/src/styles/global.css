@@ -102,7 +102,7 @@ p { margin: 0 0 1em; }
 /* Header */
 .site-header {
     position: sticky; top: 0; z-index: 50;
-    background: rgba(247, 244, 238, 0.92);
+    background: rgba(247, 244, 238, 0.97);
     border-bottom: 1px solid var(--border);
     backdrop-filter: blur(10px);
 }
@@ -143,8 +143,13 @@ p { margin: 0 0 1em; }
 }
 .header-cta:hover { background: var(--accent-hover); color: var(--accent-ink) !important; }
 .menu-toggle {
-    display: none; width: 42px; height: 42px; border: 1px solid var(--border);
+    /* Sized for its label: a fixed 42px width (icon-button sizing)
+       left the word "Menu" wider than the button, so the text
+       overflowed the box and the button read as misaligned. */
+    display: none; width: auto; height: 42px; padding: 0 16px;
+    border: 1px solid var(--border);
     background: var(--surface); border-radius: 10px; color: var(--text);
+    font-weight: 600; font-size: 0.95rem; white-space: nowrap;
 }
 .drawer {
     display: none; position: fixed; inset: var(--header-h) 0 0 0;
