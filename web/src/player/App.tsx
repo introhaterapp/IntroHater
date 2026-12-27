@@ -369,6 +369,7 @@ export default function App() {
   // from it, so cancelling the connect dialog never strands the
   // episode: the same three options stay on screen.
   const [blockedPlay, setBlockedPlay] = useState<PlayTarget | null>(null);
+  const [needsTap, setNeedsTap] = useState(false);
   const [chooser, setChooser] = useState<{
     filename: string;
     choices: ShowResult[];
@@ -815,34 +816,6 @@ export default function App() {
       tbFileId: resolved.tbFileId,
     };
 
-    // Expected length first (our own API, fast): the catalog
-    // runtime when there is one, else the duration the skip
-    // timings were made against, else the last timing's end as
-    // a floor. A provider error placeholder (the short clip a
-    // debrid service serves in place of a file it cannot
-    // unpack, e.g. a RAR-packed torrent) is judged against this
-    // by the post-load verdict in the loadedmetadata handler.
-    const show = await episodesFor(target.imdbId);
-    const ep = show
-      ? show.episodes.find((e) => e.season === target.season && e.episode === target.episode)
-      : undefined;
-    let expected = ep && ep.runtime ? ep.runtime : null;
-    if (!expected) {
-      try {
-        const set = await seasonSegmentsFor(target);
-        const epSegs = set.byEpisode.get(target.episode);
-        if (epSegs && epSegs.referenceDuration) {
-          expected = epSegs.referenceDuration;
-        } else if (epSegs && epSegs.segments.length) {
-          const maxEnd = Math.max(...epSegs.segments.map((s) => s.end || 0));
-          if (maxEnd > 0) expected = maxEnd;
-        }
-      } catch {
-        /* expected stays null; the sub-minute floor still applies */
-      }
-    }
-    if (seq !== playSeqRef.current) return;
-    expectedRef.current = expected;
 
     pendingSeekRef.current = seekTo ?? null;
     segmentsLoadedForRef.current = '';
@@ -850,8 +823,16 @@ export default function App() {
     setBlockedPlay(null);
     setNowPlaying('Now playing: ' + (resolved.name || c.filename));
     setWatchStatus(EMPTY_STATUS);
+    setNeedsTap(false);
     const pr = v.play();
-    if (pr && pr.catch) pr.catch(() => {});
+    if (pr && pr.catch) {
+      pr.catch(() => {
+        // Autoplay refused (mobile browsers require the play
+        // call to come from a tap once the async ladder has
+        // spent the original gesture): offer the tap.
+        if (seq === playSeqRef.current) setNeedsTap(true);
+      });
+    }
     clearPlayTimers();
     metadataTimerRef.current = setTimeout(() => {
       if (seq === playSeqRef.current && videoRef.current && videoRef.current.readyState < 1) {
@@ -864,6 +845,43 @@ export default function App() {
         void failAndAdvance(vv.videoWidth === 0 && vv.readyState >= 2 ? 'no-video' : 'first-frame');
       }
     }, isIOSPlatform() ? 10000 : 15000);
+    // The expected length is computed in the background too:
+    // it needs catalog and segments calls, and making the
+    // attach wait on them delayed "Now playing" by seconds on
+    // mobile. When it lands, the verdict re-runs against the
+    // element's real duration (the post-load verdict in the
+    // loadedmetadata handler covers the sub-minute floor in
+    // the meantime, which is what placeholders trip).
+    void (async () => {
+      let exp: number | null = null;
+      try {
+        const show = await episodesFor(target.imdbId);
+        const ep = show
+          ? show.episodes.find((e) => e.season === target.season && e.episode === target.episode)
+          : undefined;
+        exp = ep && ep.runtime ? ep.runtime : null;
+        if (!exp) {
+          const set = await seasonSegmentsFor(target);
+          const epSegs = set.byEpisode.get(target.episode);
+          if (epSegs && epSegs.referenceDuration) {
+            exp = epSegs.referenceDuration;
+          } else if (epSegs && epSegs.segments.length) {
+            const maxEnd = Math.max(...epSegs.segments.map((s) => s.end || 0));
+            if (maxEnd > 0) exp = maxEnd;
+          }
+        }
+      } catch {
+        /* exp stays null; the floor still applies */
+      }
+      if (seq !== playSeqRef.current) return;
+      expectedRef.current = exp;
+      const vv = videoRef.current;
+      if (vv && currentCandidateRef.current && isFinite(vv.duration) && vv.duration > 0) {
+        if ((exp && !durationInBand(vv.duration, exp)) || (!exp && vv.duration < 60)) {
+          void failAndAdvance('duration-band');
+        }
+      }
+    })();
     // The header probe runs in the background now, never on
     // the critical path: it enriches chapters and codec info,
     // and if it reads a duration that is out of band before
@@ -880,7 +898,8 @@ export default function App() {
       if (bytes.audioCodec && !c.meta.audioCodec) c.meta = { ...c.meta, audioCodec: bytes.audioCodec };
       const vv = videoRef.current;
       if (bytes.durationSec && vv && vv.readyState < 1) {
-        if ((expected && !durationInBand(bytes.durationSec, expected)) || (!expected && bytes.durationSec < 60)) {
+        const exp = expectedRef.current;
+        if ((exp && !durationInBand(bytes.durationSec, exp)) || (!exp && bytes.durationSec < 60)) {
           void failAndAdvance('duration-band');
         }
       }
@@ -888,6 +907,7 @@ export default function App() {
   }
 
   async function failAndAdvance(kind: FailureKind): Promise<void> {
+    setNeedsTap(false);
     if (advancingRef.current) return;
     advancingRef.current = true;
     try {
@@ -1104,6 +1124,7 @@ export default function App() {
     setNextReady(false);
     ladderRef.current = { failedKeys: new Set(), failures: [] };
     expectedRef.current = null;
+    setNeedsTap(false);
     transcodeTriedRef.current = false;
     tbTranscodeTriedRef.current = false;
     probeChaptersRef.current = null;
@@ -1540,6 +1561,7 @@ export default function App() {
       if (seek !== null && Number.isFinite(v.duration)) {
         v.currentTime = Math.min(seek, Math.max(0, v.duration - 1));
       }
+      if (v.paused) setNeedsTap(true);
       const target = currentTargetRef.current;
       if (target && v.duration) {
         void setupSegments(v.duration);
@@ -1599,7 +1621,10 @@ export default function App() {
         void failAndAdvance('media-error');
       }
     };
-    const onPlaying = () => clearPlayTimers();
+    const onPlaying = () => {
+      clearPlayTimers();
+      setNeedsTap(false);
+    };
 
     v.addEventListener('timeupdate', onTime);
     v.addEventListener('loadedmetadata', onLoaded);
@@ -1889,6 +1914,20 @@ export default function App() {
             </>
           )}
           <PlayerControls videoRef={videoRef} wrapRef={playerWrapRef} segments={uiSegments} />
+          {needsTap && (
+            <button
+              type="button"
+              className="tapPlay"
+              onClick={() => {
+                const vv = videoRef.current;
+                if (vv) void vv.play().catch(() => {});
+                setNeedsTap(false);
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
+              Tap to play
+            </button>
+          )}
         </div>
         {nowPlaying && <p className="nowPlaying">{nowPlaying}</p>}
         <StatusLine status={watchStatus} />
