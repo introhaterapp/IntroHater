@@ -15,6 +15,7 @@
  */
 import type { ReleaseFingerprint, ReleaseMeta, StreamCandidate } from './types.ts';
 import { candidateKey } from './types.ts';
+import { isIOSPlatform } from '../debrid/parse.ts';
 
 /* ------------------------------------------------------------------ */
 /* Release parsing                                                     */
@@ -256,7 +257,14 @@ export function rankCandidates(
       sticky: sticky ? -0.5 : 0, // floats within the tier, never across tiers
       audio: audioRank(c.meta.audioCodec),
       video: videoRank(c.meta.videoCodec) + (c.meta.dolbyVision ? 2 : 0),
-      container: c.meta.container === 'mp4' || c.meta.container === 'webm' ? 0 : c.meta.container === 'mkv' ? 1 : 0.5,
+      container:
+        c.meta.container === 'mp4' || c.meta.container === 'webm'
+          ? 0
+          : c.meta.container === 'mkv'
+            ? isIOSPlatform()
+              ? 4
+              : 1
+            : 0.5,
       quality: qualityRank(c, ctx.allow4k),
       notWebReady: c.notWebReady ? 1 : 0,
     };

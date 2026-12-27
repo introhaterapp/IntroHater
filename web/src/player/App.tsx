@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fetchSegments } from './lib/api';
-import { baseName, fmtSize, fmtTime, isVideo, parseFilename } from './lib/debrid/parse';
+import { baseName, fmtSize, fmtTime, isVideo, parseFilename, isIOSPlatform } from './lib/debrid/parse';
 import Hls from 'hls.js';
 import {
   parseTorrentioTorbox,
@@ -434,6 +434,7 @@ export default function App() {
     tbFileId?: number;
   }>({});
   const metadataTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const expectedRef = useRef<number | null>(null);
   const firstFrameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const advancingRef = useRef(false);
   const pendingSeekRef = useRef<number | null>(null);
@@ -809,6 +810,17 @@ export default function App() {
     // only runs when the byte probe could not read a duration.
     const bytes = await probeUrl(resolved.url);
     if (seq !== playSeqRef.current) return;
+    if (
+      !bytes.durationSec &&
+      isIOSPlatform() &&
+      c.meta.container &&
+      ['mkv', 'avi', 'wmv'].includes(c.meta.container)
+    ) {
+      // iOS WebKit cannot load these containers at all; the
+      // element probe would burn its full timeout learning that.
+      await failAndAdvance('container');
+      return;
+    }
     const el = bytes.durationSec
       ? { durationSec: bytes.durationSec, videoWidth: 0, error: null as string | null }
       : await probeWithElement(resolved.url, 7000);
@@ -847,6 +859,7 @@ export default function App() {
         /* expected stays null; the floor below still applies */
       }
     }
+    expectedRef.current = expected;
     if (duration && expected && !durationInBand(duration, expected)) {
       await failAndAdvance('duration-band');
       return;
@@ -875,13 +888,13 @@ export default function App() {
       if (seq === playSeqRef.current && videoRef.current && videoRef.current.readyState < 1) {
         void failAndAdvance('metadata-timeout');
       }
-    }, 10000);
+    }, isIOSPlatform() ? 7000 : 10000);
     firstFrameTimerRef.current = setTimeout(() => {
       const vv = videoRef.current;
       if (seq === playSeqRef.current && vv && (vv.readyState < 3 || vv.videoWidth === 0)) {
         void failAndAdvance(vv.videoWidth === 0 && vv.readyState >= 2 ? 'no-video' : 'first-frame');
       }
-    }, 15000);
+    }, isIOSPlatform() ? 10000 : 15000);
   }
 
   async function failAndAdvance(kind: FailureKind): Promise<void> {
@@ -1100,6 +1113,7 @@ export default function App() {
     setBingeNote('');
     setNextReady(false);
     ladderRef.current = { failedKeys: new Set(), failures: [] };
+    expectedRef.current = null;
     transcodeTriedRef.current = false;
     tbTranscodeTriedRef.current = false;
     probeChaptersRef.current = null;
@@ -1517,6 +1531,20 @@ export default function App() {
     };
     const onLoaded = () => {
       clearPlayTimers();
+      // Post-load duration verdict: the pre-play probes cannot
+      // always read a duration (a debrid redirect chain defeats
+      // both), and a placeholder that slips through then plays
+      // like a success. The real element always knows its own
+      // duration, so judge it here: out of band against the
+      // expected length, or under a minute with no reference at
+      // all, is a failure like any other.
+      if (currentCandidateRef.current && isFinite(v.duration) && v.duration > 0) {
+        const exp = expectedRef.current;
+        if ((exp && !durationInBand(v.duration, exp)) || (!exp && v.duration < 60)) {
+          void failAndAdvance('duration-band');
+          return;
+        }
+      }
       const seek = pendingSeekRef.current;
       pendingSeekRef.current = null;
       if (seek !== null && Number.isFinite(v.duration)) {

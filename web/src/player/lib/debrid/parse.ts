@@ -12,6 +12,18 @@ export const VIDEO_EXTS = [
   '.mpg', '.mpeg', '.wmv', '.flv', '.ogv',
 ];
 
+/**
+ * iOS (including iPadOS posing as macOS): WebKit there cannot
+ * play MKV/AVI/WMV containers at all, which the ladder and the
+ * ranker both need to know.
+ */
+export function isIOSPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/.test(ua)) return true;
+  return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+}
+
 export function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
