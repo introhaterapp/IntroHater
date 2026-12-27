@@ -14,7 +14,9 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fetchSegments } from './lib/api';
 import { baseName, fmtSize, fmtTime, isVideo, parseFilename } from './lib/debrid/parse';
+import Hls from 'hls.js';
 import {
+  parseTorrentioTorbox,
   providerName,
   rdAddLink,
   rdAddMagnetTracked,
@@ -26,6 +28,7 @@ import {
   tbCheckCached,
   tbCloudRows,
   tbTorrentProgress,
+  tbTranscodeStream,
   type FileRow,
 } from './lib/debrid/providers';
 import { loadAutoskipPref, saveAutoskipPref } from './lib/debrid/store';
@@ -415,13 +418,21 @@ export default function App() {
   const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const eShownRef = useRef(new Set<string>());
   const transcodeTriedRef = useRef(false);
+  const tbTranscodeTriedRef = useRef(false);
+  const hlsRef = useRef<Hls | null>(null);
+  const tbTargetRef = useRef<{ key: string; infoHash: string; filename?: string } | null>(null);
   const panelDRef = useRef<PanelDState | null>(null);
   panelDRef.current = panelD;
   const cloudMatchesRef = useRef<CloudMatch[]>([]);
   cloudMatchesRef.current = cloudMatches;
   const failuresRef = useRef<Map<string, string>>(new Map());
   const videoRankRef = useRef<Promise<(codec: string | null) => number> | null>(null);
-  const lastResolveRef = useRef<{ rdFileId?: string; rdStreamable?: boolean }>({});
+  const lastResolveRef = useRef<{
+    rdFileId?: string;
+    rdStreamable?: boolean;
+    tbItemId?: number;
+    tbFileId?: number;
+  }>({});
   const metadataTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const firstFrameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const advancingRef = useRef(false);
@@ -692,7 +703,14 @@ export default function App() {
 
   async function resolveCandidate(
     c: StreamCandidate,
-  ): Promise<{ url: string; name: string; rdFileId?: string; rdStreamable?: boolean }> {
+  ): Promise<{
+    url: string;
+    name: string;
+    rdFileId?: string;
+    rdStreamable?: boolean;
+    tbItemId?: number;
+    tbFileId?: number;
+  }> {
     if (c.url) return { url: c.url, name: c.filename };
     if (c.resolve) return resolveWithTimeout(c.resolve());
     if (c.infoHash) return resolveWithTimeout(resolveHashCandidate(c));
@@ -705,6 +723,37 @@ export default function App() {
     if (firstFrameTimerRef.current) clearTimeout(firstFrameTimerRef.current);
     metadataTimerRef.current = null;
     firstFrameTimerRef.current = null;
+  }
+
+  function destroyHls() {
+    if (hlsRef.current) {
+      try {
+        hlsRef.current.destroy();
+      } catch {
+        /* already detached */
+      }
+      hlsRef.current = null;
+    }
+  }
+
+  /**
+   * Attach a URL to the video element, routing HLS through
+   * hls.js where the browser has no native HLS (Chrome, Firefox).
+   * Safari and iOS play playlists natively and never see hls.js.
+   */
+  function attachSource(url: string) {
+    const v = videoRef.current;
+    if (!v) return;
+    destroyHls();
+    const isHls = /\.m3u8($|[?#])/i.test(url);
+    if (isHls && !v.canPlayType('application/vnd.apple.mpegurl') && Hls.isSupported()) {
+      const hls = new Hls();
+      hlsRef.current = hls;
+      hls.loadSource(url);
+      hls.attachMedia(v);
+    } else {
+      v.src = url;
+    }
   }
 
   async function startCandidate(
@@ -723,7 +772,15 @@ export default function App() {
     currentCandidateRef.current = c;
     currentRankedRef.current = ranked;
     setWatchStatus({ msg: 'Loading ' + c.filename + ' ...' });
-    let resolved: { url: string; name: string; rdFileId?: string; rdStreamable?: boolean };
+    let resolved: {
+      url: string;
+      name: string;
+      rdFileId?: string;
+      rdStreamable?: boolean;
+      tbItemId?: number;
+      tbFileId?: number;
+    };
+    tbTargetRef.current = c.url ? parseTorrentioTorbox(c.url) : null;
     try {
       resolved = await resolveCandidate(c);
     } catch (e) {
@@ -740,7 +797,12 @@ export default function App() {
       return;
     }
     if (seq !== playSeqRef.current) return;
-    lastResolveRef.current = { rdFileId: resolved.rdFileId, rdStreamable: resolved.rdStreamable };
+    lastResolveRef.current = {
+      rdFileId: resolved.rdFileId,
+      rdStreamable: resolved.rdStreamable,
+      tbItemId: resolved.tbItemId,
+      tbFileId: resolved.tbFileId,
+    };
 
     // Probe before playing: header bytes first; the detached
     // element probe (the slow one, up to seconds per candidate)
@@ -802,7 +864,7 @@ export default function App() {
 
     pendingSeekRef.current = seekTo ?? null;
     segmentsLoadedForRef.current = '';
-    v.src = resolved.url;
+    attachSource(resolved.url);
     setBlockedPlay(null);
     setNowPlaying('Now playing: ' + (resolved.name || c.filename));
     setWatchStatus(EMPTY_STATUS);
@@ -830,6 +892,7 @@ export default function App() {
       const cand = currentCandidateRef.current;
       if (!target || !cand) return;
       clearPlayTimers();
+      destroyHls();
       const key = candidateKey(cand);
       await recordFailure(kv, key, kind);
       failuresRef.current.set(key, kind);
@@ -863,13 +926,56 @@ export default function App() {
               msg: 'That file would not play directly, so this is the Real-Debrid converted stream for it.',
             });
             segmentsLoadedForRef.current = '';
-            v.src = pick.url;
+            attachSource(pick.url);
             const pr = v.play();
             if (pr && pr.catch) pr.catch(() => {});
             return;
           }
         } catch {
           /* fall through to the ladder */
+        }
+      }
+
+      // TorBox transcode rung: the same idea for TorBox. A format
+      // failure on a TorBox file asks TorBox for its converted
+      // stream before the ladder moves on. The credential is the
+      // connected TorBox account when there is one, otherwise the
+      // key the Torrentio URL itself carries (the user's own key,
+      // in their own browser, never stored or sent to us).
+      if (
+        !tbTranscodeTriedRef.current &&
+        formatKinds.includes(kind) &&
+        (lastResolveRef.current.tbItemId != null || tbTargetRef.current)
+      ) {
+        const cred =
+          connect.provider === 'torbox' && connect.key
+            ? connect.key
+            : tbTargetRef.current
+              ? tbTargetRef.current.key
+              : null;
+        if (cred) {
+          tbTranscodeTriedRef.current = true;
+          try {
+            const out = await tbTranscodeStream(cred, {
+              torrentId: lastResolveRef.current.tbItemId,
+              fileId: lastResolveRef.current.tbFileId,
+              infoHash: tbTargetRef.current ? tbTargetRef.current.infoHash : cand.infoHash ?? undefined,
+              filename: tbTargetRef.current ? tbTargetRef.current.filename : cand.filename,
+            });
+            const v = videoRef.current;
+            if (out && v) {
+              setWatchStatus({
+                msg: 'That file would not play directly, so this is the TorBox converted stream for it.',
+              });
+              segmentsLoadedForRef.current = '';
+              attachSource(out.url);
+              const pr = v.play();
+              if (pr && pr.catch) pr.catch(() => {});
+              return;
+            }
+          } catch {
+            /* fall through to the ladder */
+          }
         }
       }
 
@@ -983,6 +1089,7 @@ export default function App() {
 
   /* ---------------- play orchestration ---------------- */
   function resetWatchState() {
+    destroyHls();
     setPanelB(null);
     setPanelC(null);
     setPanelD(null);
@@ -994,6 +1101,7 @@ export default function App() {
     setNextReady(false);
     ladderRef.current = { failedKeys: new Set(), failures: [] };
     transcodeTriedRef.current = false;
+    tbTranscodeTriedRef.current = false;
     probeChaptersRef.current = null;
     segmentsLoadedForRef.current = '';
     seekEvidenceRef.current = new SeekEvidence();
@@ -1072,6 +1180,7 @@ export default function App() {
     setView({ kind: 'watch' });
     ladderRef.current = { failedKeys: new Set(), failures: [] };
     transcodeTriedRef.current = false;
+    tbTranscodeTriedRef.current = false;
     setPanelB(null);
     setPanelC(null);
     await startCandidate(target, entry, ranked.length ? ranked : [entry], carry);
@@ -1160,7 +1269,12 @@ export default function App() {
       currentTargetRef.current = knownTarget ?? null;
       segmentsLoadedForRef.current = '';
       v.src = res.url;
-      lastResolveRef.current = { rdFileId: res.rdFileId, rdStreamable: res.rdStreamable };
+      lastResolveRef.current = {
+        rdFileId: res.rdFileId,
+        rdStreamable: res.rdStreamable,
+        tbItemId: res.tbItemId,
+        tbFileId: res.tbFileId,
+      };
       setNowPlaying('Now playing: ' + res.name);
       setWatchStatus(EMPTY_STATUS);
       const pr = v.play();

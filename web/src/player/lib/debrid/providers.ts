@@ -40,6 +40,9 @@ export interface PlayResult {
   /** Real-Debrid file id and streamable flag, when the resolve carried them (transcode rung). */
   rdFileId?: string;
   rdStreamable?: boolean;
+  /** TorBox torrent and file ids, when the resolve carried them (transcode rung). */
+  tbItemId?: number;
+  tbFileId?: number;
 }
 
 export type StatusFn = (msg: string) => void;
@@ -410,7 +413,144 @@ async function playTbFile(
     kind === 'webdl'
       ? await adapter.requestWebDownloadLink(itemId, fileId)
       : await adapter.requestTorrentLink(itemId, fileId);
-  return { url, name };
+  return kind === 'torrent'
+    ? { url, name, tbItemId: itemId, tbFileId: fileId }
+    : { url, name };
+}
+
+/* ------------------------------------------------------------------ */
+/* TorBox transcoding (the format-failure rung)                        */
+/*                                                                     */
+/* When a TorBox file's codecs defeat the browser, TorBox itself     */
+/* can transcode it: createstream mints a stream (HLS) for the       */
+/* file, getstreamdata resolves its tokens to the playlist URL.      */
+/* The flow mirrors the proven open-source ARVIO implementation      */
+/* of the same endpoints. Everything runs from the user's own        */
+/* browser with the user's own credential; nothing transits us.      */
+/* ------------------------------------------------------------------ */
+
+/** Scan a stream response for a playable URL, preferring HLS. */
+export function findStreamUrl(data: unknown): string | null {
+  let fallback: string | null = null;
+  const walk = (v: unknown, depth: number): string | null => {
+    if (depth > 5 || v == null) return null;
+    if (typeof v === 'string') {
+      if (/^https?:\/\//i.test(v)) {
+        if (/\.m3u8($|[?#])/i.test(v)) return v;
+        if (!fallback) fallback = v;
+      }
+      return null;
+    }
+    if (Array.isArray(v)) {
+      for (const item of v) {
+        const hit = walk(item, depth + 1);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    if (typeof v === 'object') {
+      for (const item of Object.values(v as Record<string, unknown>)) {
+        const hit = walk(item, depth + 1);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  };
+  return walk(data, 0) ?? fallback;
+}
+
+const TORRENTIO_TB =
+  /\/(?:resolve\/)?torbox(?:=|\/)([^/]+)\/([a-fA-F0-9]{40})(?:\/([^/]+))?(?:\/([^/]+))?\/?$/;
+
+/**
+ * Parse a Torrentio TorBox resolve URL into the credential, info
+ * hash and file name it carries. The credential never leaves the
+ * browser and is never stored; it rides a ref for the length of
+ * one play attempt, exactly like the addon URL it came from.
+ */
+export function parseTorrentioTorbox(
+  url: string | null | undefined,
+): { key: string; infoHash: string; filename?: string } | null {
+  if (!url) return null;
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return null;
+  }
+  const m = path.match(TORRENTIO_TB);
+  if (!m) return null;
+  const [, key, hash, first, second] = m;
+  if (!key || key.length < 8) return null;
+  const dec = (s?: string): string | undefined => {
+    if (!s || s === 'null' || s === 'undefined') return undefined;
+    try {
+      return decodeURIComponent(s);
+    } catch {
+      return s;
+    }
+  };
+  let filename: string | undefined;
+  if (second !== undefined) {
+    filename = /^\d+$/.test(second) ? dec(first) : dec(second);
+  } else if (first !== undefined && !/^\d+$/.test(first)) {
+    filename = dec(first);
+  }
+  return { key, infoHash: hash.toLowerCase(), filename };
+}
+
+export interface TbTranscodeTarget {
+  torrentId?: number;
+  fileId?: number;
+  infoHash?: string;
+  filename?: string;
+}
+
+/**
+ * Ask TorBox for the transcoded stream of one file. Resolves the
+ * torrent and file from the info hash when ids are not already
+ * known. Returns null when TorBox offers no stream (unsupported
+ * tool, uncached torrent, plan restriction); the ladder then
+ * moves on exactly as before.
+ */
+export async function tbTranscodeStream(
+  token: string,
+  target: TbTranscodeTarget,
+  fetchFn?: FetchFn,
+): Promise<{ url: string } | null> {
+  const adapter = await tbSession(token, fetchFn);
+  let torrentId = target.torrentId;
+  let fileId = target.fileId;
+  if (torrentId == null && target.infoHash) {
+    const torrent = await adapter.findTorrentByHash(target.infoHash).catch(() => null);
+    if (!torrent) return null;
+    torrentId = Number(torrent.id);
+    const files = await adapter.getTorrentFiles(torrentId).catch(() => [] as TbFile[]);
+    const vids = files.filter((f) => isVideo(f.name));
+    const byName = target.filename
+      ? vids.find((f) => baseName(f.name) === baseName(target.filename as string))
+      : undefined;
+    const pick = byName ?? vids.slice().sort((a, b) => (b.size ?? 0) - (a.size ?? 0))[0];
+    if (!pick) return null;
+    fileId = pick.id;
+  }
+  if (torrentId == null || fileId == null) return null;
+  const created = await adapter.createStream(torrentId, fileId).catch(() => null);
+  if (!created) return null;
+  const direct = findStreamUrl(created);
+  if (direct) return { url: direct };
+  const tokenField =
+    typeof created.token === 'string'
+      ? created.token
+      : typeof created.file_token === 'string'
+        ? created.file_token
+        : null;
+  const presigned =
+    typeof created.presigned_token === 'string' ? created.presigned_token : null;
+  if (!tokenField || !presigned) return null;
+  const data = await adapter.getStreamData(tokenField, presigned).catch(() => null);
+  const url = data ? findStreamUrl(data) : null;
+  return url ? { url } : null;
 }
 
 export async function tbCloudRows(key: string, fetchFn?: FetchFn): Promise<FileRow[]> {

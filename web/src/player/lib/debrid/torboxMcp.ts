@@ -78,6 +78,20 @@ export const OPERATIONS = {
 
 export type AdapterFunction = keyof typeof OPERATIONS;
 
+/**
+ * Optional operations (the transcoding pair). They are NOT part
+ * of the required set: a TorBox deployment without them must not
+ * fail the whole session, the transcode rung simply stays unused.
+ * Tool names follow the same route-derived pattern as OPERATIONS
+ * (POST/GET /stream/createstream -> create_stream).
+ */
+export const OPTIONAL_OPERATIONS = {
+  createStream: 'create_stream',
+  getStreamData: 'get_stream_data',
+} as const;
+
+export type OptionalFunction = keyof typeof OPTIONAL_OPERATIONS;
+
 export class ToolUnavailableError extends McpError {
   constructor(fn: string, tool: string) {
     super(
@@ -149,6 +163,59 @@ export class TorBoxMcpAdapter {
   private async call<T>(fn: AdapterFunction, args: Record<string, unknown> = {}): Promise<T> {
     const result = await this.client.callTool(this.toolFor(fn), args);
     return unwrapToolResult<T>(result);
+  }
+
+  /** True when the live catalog offers an optional tool. */
+  hasOptional(fn: OptionalFunction): boolean {
+    return this.catalog ? this.catalog.has(OPTIONAL_OPERATIONS[fn]) : false;
+  }
+
+  private async callOptional<T>(
+    fn: OptionalFunction,
+    args: Record<string, unknown> = {},
+  ): Promise<T | null> {
+    const name = OPTIONAL_OPERATIONS[fn];
+    if (this.catalog && !this.catalog.has(name)) return null;
+    const result = await this.client.callTool(name, args);
+    return unwrapToolResult<T>(result);
+  }
+
+  /**
+   * Create a transcoding stream for one torrent file (the MCP
+   * form of /stream/createstream). Returns the raw result data;
+   * the caller scans it for a playable URL or stream tokens.
+   * Null when the tool is not offered.
+   */
+  async createStream(
+    torrentId: number,
+    fileId: number,
+  ): Promise<Record<string, unknown> | null> {
+    return this.callOptional<Record<string, unknown>>('createStream', {
+      id: torrentId,
+      type: 'torrent',
+      file_id: fileId,
+    });
+  }
+
+  /** Stream data for a created stream's token pair. */
+  async getStreamData(
+    token: string,
+    presignedToken: string,
+  ): Promise<Record<string, unknown> | null> {
+    return this.callOptional<Record<string, unknown>>('getStreamData', {
+      token,
+      presigned_token: presignedToken,
+    });
+  }
+
+  /** Find one of the account's torrents by its info hash. */
+  async findTorrentByHash(hash: string): Promise<TbTorrent | null> {
+    const items = await this.torrentsWithFiles();
+    const want = hash.toLowerCase();
+    const hit = items.find(
+      (it) => typeof it.hash === 'string' && (it.hash as string).toLowerCase() === want,
+    );
+    return hit ?? null;
   }
 
   /** Mirrors tbTestKey in the REST provider. */
