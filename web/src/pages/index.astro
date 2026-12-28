@@ -46,4 +46,25 @@ import LiveStats from '../islands/LiveStats.tsx';
             <p>The intro jumps past itself. If a timing is missing, the episode plays as usual.</p>
         </article>
     </section>
+    <section class="container" aria-label="Integrations">
+        <div class="section-head-left">
+            <p class="eyebrow">Integrations</p>
+            <h2>Other players skip with IntroHater</h2>
+            <p>Third-party projects read IntroHater timings and skip with them in their own players.</p>
+        </div>
+        <div class="steps">
+            <article class="step-card">
+                <h2>Jacktook</h2>
+                <p>Kodi add-on that uses IntroHater as a skip source for intros, recaps, and endings during playback. <a href="https://github.com/Sam-Max/plugin.video.jacktook">View the project</a>.</p>
+            </article>
+            <article class="step-card">
+                <h2>In pilot</h2>
+                <p>Two more addons are testing integrations now. They will be listed here once their integrations are confirmed working.</p>
+            </article>
+            <article class="step-card">
+                <h2>Build on IntroHater</h2>
+                <p>The read API is keyless, so any player can look up segments today. Write keys for sending timings back are available on request. See the <a href="/api-docs/">API docs</a>.</p>
+            </article>
+        </div>
+    </section>
 </BaseLayout>

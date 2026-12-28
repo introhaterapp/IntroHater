@@ -30,6 +30,18 @@ Live counters are on the [home page](https://introhater.com). The full database 
 
 Every install route is also listed on the [install page](https://introhater.com/configure.html).
 
+## Integrations
+
+Third-party projects that read IntroHater timings and skip with them in their own players.
+
+| Project | What it does |
+|---------|--------------|
+| [Jacktook](https://github.com/Sam-Max/plugin.video.jacktook) | Kodi add-on. Uses IntroHater as a skip source for intros, recaps, and endings during playback. |
+
+Two more addons are in pilot and will be listed here once their integrations are confirmed working.
+
+Building on IntroHater: the read API is keyless, so any player or addon can look up segments today. If you want to send timings back, write keys with the `write:segments` scope are available on request: open an issue in this repository. Full reference: [introhater.com/api-docs](https://introhater.com/api-docs/).
+
 ## How it works
 
 1. A player asks IntroHater for segments for an IMDb ID (`tt1234567`, or `tt1234567:1:5` for season 1, episode 5).
