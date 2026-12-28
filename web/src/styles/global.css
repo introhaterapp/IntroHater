@@ -232,6 +232,10 @@ p { margin: 0 0 1em; }
 .btn:active { transform: translateY(1px); }
 .btn .arr { transition: transform var(--dur) var(--ease); }
 .btn:hover .arr { transform: translateX(2px); }
+.btn .beta-tag {
+    font-family: var(--mono); font-size: 0.66rem; font-weight: 600; letter-spacing: 0.04em;
+    opacity: 0.7; transform: translateY(-5px);
+}
 .btn-primary { background: var(--accent); color: var(--accent-ink) !important; box-shadow: 0 1px 2px rgba(29, 26, 22, 0.14); }
 .btn-primary:hover { background: var(--accent-hover); box-shadow: 0 4px 14px rgba(185, 127, 20, 0.3); }
 .btn-secondary, .btn-danger-outline {
