@@ -974,22 +974,26 @@
 .ihp .overlayState {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 30;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 14px;
-  padding: 0 24px 68px;
+  padding: 0 24px 84px;
   text-align: center;
   color: #fff;
   background:
     radial-gradient(120% 90% at 50% 0%, rgba(64, 46, 10, 0.25), rgba(0, 0, 0, 0) 60%),
-    linear-gradient(180deg, rgba(10, 8, 4, 0.62), rgba(10, 8, 4, 0.78));
+    linear-gradient(180deg, rgba(10, 8, 4, 0.78), rgba(10, 8, 4, 0.88));
+}
+.ihp .overlayState > * {
+  flex: none;
 }
 .ihp .overlaySpinner {
   width: 40px;
   height: 40px;
+  flex: none;
   border-radius: 50%;
   border: 3px solid rgba(255, 255, 255, 0.16);
   border-top-color: var(--gold, #d99a16);
