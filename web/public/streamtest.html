@@ -81,7 +81,18 @@ let libav = null;
 async function getLibav() {
   if (libav) return libav;
   const t0 = performance.now();
-  libav = await LibAV.LibAV();
+  log('loading the conversion engine (this is the step the player also does before converting)...');
+  const heartbeat = setInterval(() => {
+    log('still loading the engine, ' + Math.round((performance.now() - t0) / 1000) + 's elapsed');
+  }, 10000);
+  try {
+    libav = await Promise.race([
+      LibAV.LibAV(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('engine-load-timeout-90s')), 90000)),
+    ]);
+  } finally {
+    clearInterval(heartbeat);
+  }
   M.libavMode = libav.libavjsMode;
   log('libav loaded in ' + Math.round(performance.now() - t0) + 'ms, mode=' + libav.libavjsMode);
   return libav;
@@ -286,6 +297,7 @@ async function runStream(av, url) {
   M.t0 = t0;
   const sampler = startSampler(t0);
   const plan = await prepare(av, url);
+  log('test file opened, streams: ' + JSON.stringify(M.streams) + ' transcodeAudio=' + plan.transcodeAudio);
   const chain = await buildChain(av, plan);
 
   // MediaSource first: the SourceBuffer must exist before the muxer
@@ -431,7 +443,9 @@ video.addEventListener('error', () => { evt('video_error', { code: video.error &
   } catch (e) {
     M.error = String(e && e.message || e);
     log('ERROR ' + M.error);
-    document.getElementById('verdict').textContent = 'VERDICT: FAIL. The streaming test stopped with: ' + M.error;
+    document.getElementById('verdict').textContent = M.error === 'engine-load-timeout-90s'
+      ? 'VERDICT: The conversion engine itself did not finish loading in 90 seconds on this connection. That is an engine load problem, not a streaming verdict yet. Screenshot this and send it.'
+      : 'VERDICT: FAIL. The streaming test stopped with: ' + M.error;
     window.__status = 'error';
   } finally {
     M.done = true;
