@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>IntroHater streaming conversion device check</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px; background: #f7f2e7; color: #2b2118; }
+  video { width: min(720px, 92vw); background: #000; display: block; margin-top: 12px; }
+  pre { background: #fffdf8; border: 1px solid #ddd2bd; padding: 12px; white-space: pre-wrap; max-width: 960px; font-size: 13px; }
+  #verdict { font-size: 22px; font-weight: 800; padding: 14px 16px; border-radius: 12px; background: #fff3cf; border: 2px solid #b97f16; max-width: 960px; }
+</style>
+</head>
+<body>
+<h1>Streaming conversion device check</h1>
+<div id="verdict">Running the check...</div>
+<p>This page runs the IntroHater conversion engine on a 45 second test file and
+tries to play it while it converts (streaming conversion). If the video below
+plays, this device and browser support it. The verdict line above gives the
+final answer; screenshot this page when it settles.</p>
+<video id="v" controls playsinline muted></video>
+<pre id="log"></pre>
+<script src="/libav/libav-introhater-remux.js"></script>
+<script>
+'use strict';
+const qs = new URLSearchParams(location.search);
+const FILE = qs.get('file') || '/streamtest-sample.mkv';
+const MODE = qs.get('mode') || 'stream';
+const video = document.getElementById('v');
+const logEl = document.getElementById('log');
+const M = window.__metrics = {
+  file: FILE, mode: MODE, ua: navigator.userAgent,
+  probes: {}, events: [], samples: [], stageWrites: [],
+  error: null, done: false,
+};
+window.__status = 'boot';
+function log(msg) {
+  const line = '[' + (performance.now() / 1000).toFixed(2) + 's] ' + msg;
+  logEl.textContent += line + '\n';
+  console.log(line);
+}
+function evt(name, extra) {
+  M.events.push(Object.assign({ name: name, t: Math.round(performance.now()) }, extra || {}));
+  log('event ' + name + (extra ? ' ' + JSON.stringify(extra) : ''));
+}
+
+// Codec support probes (facts, recorded before any conversion).
+function probeAll() {
+  const types = [
+    'video/mp4; codecs="avc1.640028, mp4a.40.2"',
+    'video/mp4; codecs="avc1.64001f, mp4a.40.2"',
+    'video/mp4; codecs="avc1.42E01E, mp4a.40.2"',
+    'video/mp4; codecs="hvc1.1.6.L120.90, mp4a.40.2"',
+    'video/mp4; codecs="hev1.1.6.L120.90, mp4a.40.2"',
+    'video/mp4; codecs="avc1.640028"',
+    'video/mp4; codecs="mp4a.40.2"',
+  ];
+  for (const t of types) M.probes[t] = window.MediaSource ? MediaSource.isTypeSupported(t) : 'no-MediaSource';
+  M.managedMediaSource = typeof window.ManagedMediaSource !== 'undefined';
+  log('probes: ' + JSON.stringify(M.probes) + ' managedMediaSource=' + M.managedMediaSource);
+  const verdictEl = document.getElementById('verdict');
+  if (!window.MediaSource && !window.ManagedMediaSource) {
+    verdictEl.textContent = 'VERDICT: FAIL. This browser has neither MediaSource nor ManagedMediaSource, so streaming conversion cannot run here.';
+  } else if (!window.MediaSource && window.ManagedMediaSource) {
+    verdictEl.textContent = 'ManagedMediaSource is present (the iPhone path). Running the streaming test now...';
+  }
+}
+
+const AAC_CODEC_ID = 86018;
+const HEVC_CODEC_ID = 172;
+const AVERROR_EOF = -541478725;
+const EAGAIN = -11;
+
+async function inputSize(url) {
+  const head = await fetch(url, { method: 'HEAD' });
+  const len = Number(head.headers.get('Content-Length'));
+  if (head.ok && Number.isFinite(len) && len > 0) return len;
+  throw new Error('size-unknown');
+}
+
+let libav = null;
+async function getLibav() {
+  if (libav) return libav;
+  const t0 = performance.now();
+  libav = await LibAV.LibAV();
+  M.libavMode = libav.libavjsMode;
+  log('libav loaded in ' + Math.round(performance.now() - t0) + 'ms, mode=' + libav.libavjsMode);
+  return libav;
+}
+
+// Wire the Range-fed block reader exactly as production convert.ts does.
+function wireBlockReader(av, url, size) {
+  return av.mkblockreaderdev('in.mkv', size).then(() => {
+    av.onblockread = (name, pos, length) => {
+      const end = Math.min(pos + length - 1, size - 1);
+      fetch(url, { headers: { Range: 'bytes=' + pos + '-' + end } })
+        .then((r) => r.arrayBuffer())
+        .then((buf) => av.ff_block_reader_dev_send(name, pos, new Uint8Array(buf)))
+        .catch(() => av.ff_block_reader_dev_send(name, pos, null, { errorCode: -5 }));
+    };
+  });
+}
+
+// Demux and pick streams; build the shared plan both modes use.
+async function prepare(av, url) {
+  const size = await inputSize(url);
+  M.inputBytes = size;
+  await wireBlockReader(av, url, size);
+  const [fmtCtx, streams] = await av.ff_init_demuxer_file('in.mkv');
+  const vStream = streams.find((s) => s.codec_type === 0);
+  const aStream = streams.find((s) => s.codec_type === 1);
+  if (!vStream) throw new Error('no-video-stream');
+  M.streams = streams.map((s) => ({ index: s.index, codec_type: s.codec_type, codec_id: s.codec_id }));
+  const chosen = aStream ? [vStream, aStream] : [vStream];
+  const transcodeAudio = !!(aStream && aStream.codec_id !== AAC_CODEC_ID);
+  M.transcodeAudio = transcodeAudio;
+  return { fmtCtx, streams, vStream, aStream, chosen, transcodeAudio };
+}
+
+// Build muxer stream list and (if needed) the audio decode/filter/encode
+// chain, mirroring convert.ts. Returns everything the packet loop needs.
+async function buildChain(av, plan) {
+  const { vStream, aStream, chosen, transcodeAudio } = plan;
+  const outIndex = new Map(chosen.map((s, i) => [s.index, i]));
+  let dec = null, enc = null, graph = null;
+  const muxerStreams = [];
+  for (const s of chosen) {
+    if (transcodeAudio && s === aStream) continue;
+    muxerStreams.push([s.codecpar, s.time_base_num, s.time_base_den]);
+  }
+  if (transcodeAudio && aStream) {
+    const [, dCtx, dPkt, dFrame] = await av.ff_init_decoder(aStream.codec_id, {
+      codecpar: aStream.codecpar,
+      time_base: [aStream.time_base_num, aStream.time_base_den],
+    });
+    const srcRate = await av.AVCodecContext_sample_rate(dCtx);
+    const srcFmt = await av.AVCodecContext_sample_fmt(dCtx);
+    const srcLayout = await av.AVCodecContext_channel_layout(dCtx);
+    const srcCh = await av.AVCodecContext_channels(dCtx);
+    const [, gSrc, gSink] = await av.ff_init_filter_graph(
+      'aresample',
+      { type: 1, sample_rate: srcRate, sample_fmt: srcFmt, channel_layout: srcLayout,
+        time_base: [aStream.time_base_num, aStream.time_base_den] },
+      { type: 1, sample_fmt: 8, channel_layout: srcLayout, sample_rate: 48000 },
+    );
+    const [, eCtx, eFrame, ePkt] = await av.ff_init_encoder('aac', {
+      ctx: { bit_rate: srcCh > 2 ? 192000 : 160000, sample_fmt: 8, sample_rate: 48000,
+             channel_layout: srcLayout, channels: srcCh },
+      time_base: [1, 48000],
+    });
+    await av.av_buffersink_set_frame_size(gSink, (await av.AVCodecContext_frame_size(eCtx)) || 1024);
+    const encPar = await av.avcodec_parameters_alloc();
+    await av.avcodec_parameters_from_context(encPar, eCtx);
+    muxerStreams.splice(outIndex.get(aStream.index) ?? muxerStreams.length, 0, [encPar, 1, 48000]);
+    dec = { ctx: dCtx, pkt: dPkt, frame: dFrame };
+    enc = { ctx: eCtx, frame: eFrame, pkt: ePkt };
+    graph = { src: gSrc, sink: gSink };
+  }
+  return { outIndex, muxerStreams, dec, enc, graph };
+}
+
+async function tagHvc1IfNeeded(av, plan, outStreams) {
+  const vOutIdx = plan.chosen.findIndex((s) => s.codec_type === 0);
+  if (vOutIdx >= 0 && plan.chosen[vOutIdx].codec_id === HEVC_CODEC_ID) {
+    const tag = 'hvc1'.split('').reduce((acc, ch, i) => acc | (ch.charCodeAt(0) << (8 * i)), 0);
+    await av.AVCodecParameters_codec_tag_s(await av.AVStream_codecpar(outStreams[vOutIdx]), tag);
+  }
+}
+
+// The packet loop, shared by both modes. writeBatch(batch) is mode-specific.
+// readLimit caps how much input one ff_read_frame_multi call pulls
+// before the loop writes. Production convert.ts uses 8 MB, which for
+// a small file means read-everything, then write-everything: the
+// first output byte lands only after the whole audio transcode of
+// the batch. Streaming mode uses a small limit so fragments flush
+// while the rest of the file is still being processed.
+async function pumpPackets(av, plan, chain, pkt, oc, writeBatch, readLimit) {
+  const { fmtCtx, aStream } = plan;
+  const { outIndex, dec, enc, graph } = chain;
+  const transcodeAudio = plan.transcodeAudio;
+  for (;;) {
+    const [res, byStream] = await av.ff_read_frame_multi(fmtCtx, pkt, { limit: readLimit || 8 * 1024 * 1024 });
+    const batch = [];
+    let audioPkts = null;
+    for (const key of Object.keys(byStream)) {
+      const idx = Number(key);
+      if (!outIndex.has(idx)) continue;
+      if (transcodeAudio && aStream && idx === aStream.index) { audioPkts = byStream[key]; continue; }
+      for (const p of byStream[key]) { p.stream_index = outIndex.get(idx); batch.push(p); }
+    }
+    if (audioPkts && audioPkts.length && dec && enc && graph && aStream) {
+      const frames = await av.ff_decode_filter_multi(dec.ctx, graph.src, graph.sink, dec.pkt, dec.frame, audioPkts, {});
+      if (frames.length) {
+        const encPkts = await av.ff_encode_multi(enc.ctx, enc.frame, enc.pkt, frames, {});
+        for (const p of encPkts) { p.stream_index = outIndex.get(aStream.index); batch.push(p); }
+      }
+    }
+    if (batch.length) await writeBatch(batch);
+    if (res === AVERROR_EOF) break;
+    if (res < 0 && res !== EAGAIN && batch.length === 0) break;
+  }
+  if (transcodeAudio && dec && enc && graph && aStream) {
+    const tailFrames = await av.ff_decode_filter_multi(dec.ctx, graph.src, graph.sink, dec.pkt, dec.frame, [], { fin: true });
+    const tail = [];
+    if (tailFrames.length) tail.push(...(await av.ff_encode_multi(enc.ctx, enc.frame, enc.pkt, tailFrames, {})));
+    tail.push(...(await av.ff_encode_multi(enc.ctx, enc.frame, enc.pkt, [], { fin: true })));
+    for (const p of tail) p.stream_index = outIndex.get(aStream.index);
+    if (tail.length) await writeBatch(tail);
+  }
+}
+
+function startSampler(t0) {
+  const iv = setInterval(() => {
+    let bEnd = 0;
+    try { if (video.buffered.length) bEnd = video.buffered.end(video.buffered.length - 1); } catch (e) {}
+    M.samples.push({
+      t: Math.round(performance.now() - t0), readyState: video.readyState,
+      currentTime: Math.round(video.currentTime * 100) / 100, bufferedEnd: Math.round(bEnd * 100) / 100,
+      converting: !M.conversionDone,
+    });
+    if (M.samples.length > 900) clearInterval(iv);
+  }, 200);
+  return iv;
+}
+
+// Derive the MSE codec string from the actual output streams.
+// Video: from the source codecpar extradata (the video is stream
+// copied, so its avcC/hvcC is the output's). Audio: the output is
+// always AAC; the object type comes from the source AAC extradata
+// when copying, and is LC (2) for the re-encode path.
+async function codecString(av, plan) {
+  const v = plan.vStream;
+  let vStr = null;
+  const exPtr = await av.AVCodecParameters_extradata(v.codecpar);
+  const exSize = await av.AVCodecParameters_extradata_size(v.codecpar);
+  if (exPtr && exSize > 4) {
+    const ex = await av.copyout_u8(exPtr, exSize);
+    if (v.codec_id === 27) { // h264: avcC bytes 1..3 are profile, compat, level
+      const hex = (b) => ('0' + b.toString(16)).slice(-2).toUpperCase();
+      vStr = 'avc1.' + hex(ex[1]) + hex(ex[2]) + hex(ex[3]);
+    } else if (v.codec_id === HEVC_CODEC_ID) {
+      vStr = 'hvc1.1.6.L120.90'; // placeholder shape; not exercised by the samples
+    }
+  }
+  if (!vStr && v.codec_id === 27) vStr = 'avc1.640028';
+  let aStr = null;
+  if (plan.aStream) {
+    let aot = 2;
+    if (!plan.transcodeAudio) {
+      const aPtr = await av.AVCodecParameters_extradata(plan.aStream.codecpar);
+      const aSize = await av.AVCodecParameters_extradata_size(plan.aStream.codecpar);
+      if (aPtr && aSize >= 1) {
+        const aEx = await av.copyout_u8(aPtr, aSize);
+        aot = aEx[0] >> 3;
+      }
+    }
+    aStr = 'mp4a.40.' + aot;
+  }
+  return aStr ? vStr + ', ' + aStr : vStr;
+}
+
+// Parse complete top-level boxes in staging[0, maxEnd). Returns box list.
+function scanBoxes(stage) {
+  const boxes = [];
+  let off = 0;
+  const buf = stage.buf;
+  while (off + 8 <= stage.maxEnd) {
+    const size32 = (buf[off] << 24 | buf[off + 1] << 16 | buf[off + 2] << 8 | buf[off + 3]) >>> 0;
+    const type = String.fromCharCode(buf[off + 4], buf[off + 5], buf[off + 6], buf[off + 7]);
+    let size = size32, header = 8;
+    if (size32 === 1 && off + 16 <= stage.maxEnd) {
+      size = 0;
+      for (let i = 0; i < 8; i++) size = size * 256 + buf[off + 8 + i];
+      header = 16;
+    } else if (size32 === 0) {
+      size = stage.maxEnd - off;
+    }
+    if (size < header || off + size > stage.maxEnd) break;
+    boxes.push({ type: type, start: off, size: size });
+    off += size;
+  }
+  return boxes;
+}
+
+async function runStream(av, url) {
+  const t0 = performance.now();
+  M.t0 = t0;
+  const sampler = startSampler(t0);
+  const plan = await prepare(av, url);
+  const chain = await buildChain(av, plan);
+
+  // MediaSource first: the SourceBuffer must exist before the muxer
+  // produces bytes we want to append.
+  const codecs = await codecString(av, plan);
+  M.codecString = 'video/mp4; codecs="' + codecs + '"';
+  const MSCtor = window.MediaSource || window.ManagedMediaSource;
+  if (!MSCtor) throw new Error('no-MediaSource-ctor');
+  log('codec string: ' + M.codecString + ' isTypeSupported=' + MSCtor.isTypeSupported(M.codecString));
+  if (window.ManagedMediaSource && MSCtor === window.ManagedMediaSource) video.disableRemotePlayback = true;
+  const ms = new MSCtor();
+  video.src = URL.createObjectURL(ms);
+  await new Promise((resolve) => ms.addEventListener('sourceopen', resolve, { once: true }));
+  const sb = ms.addSourceBuffer(M.codecString);
+  sb.mode = 'sequence';
+  evt('sourceopen');
+
+  // Staging: the writer device delivers bytes positionally. Writes
+  // are applied into one staged buffer so the mov muxer's mdat size
+  // patches land correctly; only final regions are appended. A
+  // region is final once the NEXT fragment's moof has arrived,
+  // because the muxer patches the previous mdat header before it
+  // starts the next fragment.
+  const stage = { buf: new Uint8Array(0), maxEnd: 0, flushed: 0, writes: 0, patches: 0, patchesAfterFlush: 0, firstWriteT: 0 };
+  let appendChain = Promise.resolve();
+  let firstAppendStarted = false;
+  function enqueueAppend(endExclusive) {
+    const bytes = stage.buf.slice(stage.flushed, endExclusive);
+    stage.flushed = endExclusive;
+    appendChain = appendChain.then(async () => {
+      if (sb.updating) await new Promise((r) => sb.addEventListener('updateend', r, { once: true }));
+      if (!firstAppendStarted) { firstAppendStarted = true; evt('first_append_start', { bytes: bytes.length }); }
+      sb.appendBuffer(bytes);
+      await new Promise((r) => sb.addEventListener('updateend', r, { once: true }));
+      evt('append_done', { upTo: endExclusive });
+      if (!M.tFirstAppendDone) {
+        M.tFirstAppendDone = Math.round(performance.now() - t0);
+        video.play().then(() => evt('play_resolved')).catch((e) => evt('play_rejected', { msg: e.message }));
+      }
+    });
+    return appendChain;
+  }
+  function maybeFlush(final) {
+    const boxes = scanBoxes(stage);
+    const moofs = boxes.filter((b) => b.type === 'moof');
+    M.boxes = boxes.map((b) => b.type + '@' + b.start + '+' + b.size);
+    M.moofCount = moofs.length;
+    let target = 0;
+    if (final) target = stage.maxEnd;
+    else if (moofs.length >= 1) target = moofs[moofs.length - 1].start;
+    if (target > stage.flushed) enqueueAppend(target);
+  }
+  av.onwrite = (name, pos, chunk) => {
+    if (!stage.firstWriteT) { stage.firstWriteT = performance.now() - t0; evt('first_onwrite', { pos: pos, len: chunk.length }); }
+    stage.writes++;
+    if (pos < stage.flushed) stage.patchesAfterFlush++;
+    else if (pos < stage.maxEnd) stage.patches++;
+    const need = pos + chunk.length;
+    if (need > stage.buf.length) {
+      const nb = new Uint8Array(Math.max(need, stage.buf.length * 2, 1 << 16));
+      nb.set(stage.buf);
+      stage.buf = nb;
+    }
+    stage.buf.set(chunk, pos);
+    if (need > stage.maxEnd) stage.maxEnd = need;
+    if (stage.writes <= 12 || pos < stage.flushed) {
+      M.stageWrites.push({ pos: pos, len: chunk.length, maxEnd: stage.maxEnd });
+    }
+    maybeFlush(false);
+  };
+
+  const [oc, , pb, outStreams] = await av.ff_init_muxer(
+    { format_name: 'mp4', filename: 'out.mp4', device: true, open: true, codecpars: true },
+    chain.muxerStreams,
+  );
+  await tagHvc1IfNeeded(av, plan, outStreams);
+  const optRet = await av.av_opt_set(oc, 'movflags', 'frag_keyframe+empty_moov+default_base_moof', 1);
+  M.avOptSetRet = optRet;
+  log('av_opt_set(movflags) returned ' + optRet);
+  const hdrRet = await av.avformat_write_header(oc, 0);
+  M.writeHeaderRet = hdrRet;
+  evt('write_header_done', { ret: hdrRet });
+  if (hdrRet < 0) throw new Error('write-header-' + hdrRet);
+
+  const pkt = await av.av_packet_alloc();
+  M.readLimit = Number(qs.get('limit') || 262144);
+  await pumpPackets(av, plan, chain, pkt, oc, (batch) => av.ff_write_multi(oc, pkt, batch), M.readLimit);
+  await av.av_write_trailer(oc);
+  evt('trailer_done');
+  maybeFlush(true);
+  await appendChain;
+  M.conversionDone = true;
+  M.totalConversionMs = Math.round(performance.now() - t0);
+  M.outputBytes = stage.maxEnd;
+  M.stageStats = { writes: stage.writes, patches: stage.patches, patchesAfterFlush: stage.patchesAfterFlush, firstWriteMs: Math.round(stage.firstWriteT) };
+  try { if (ms.readyState === 'open') ms.endOfStream(); } catch (e) {}
+  await av.ff_free_muxer(oc, pb);
+  evt('stream_done');
+}
+
+async function runWhole(av, url) {
+  const t0 = performance.now();
+  M.t0 = t0;
+  const sampler = startSampler(t0);
+  const plan = await prepare(av, url);
+  const chain = await buildChain(av, plan);
+  const [oc, , pb, outStreams] = await av.ff_init_muxer(
+    { format_name: 'mp4', filename: 'out.mp4', open: true, codecpars: true },
+    chain.muxerStreams,
+  );
+  await tagHvc1IfNeeded(av, plan, outStreams);
+  await av.avformat_write_header(oc, 0);
+  const pkt = await av.av_packet_alloc();
+  await pumpPackets(av, plan, chain, pkt, oc, (batch) => av.ff_write_multi(oc, pkt, batch));
+  await av.av_write_trailer(oc);
+  await av.ff_free_muxer(oc, pb);
+  const out = await av.readFile('out.mp4');
+  M.conversionDone = true;
+  M.totalConversionMs = Math.round(performance.now() - t0);
+  M.outputBytes = out.length;
+  video.src = URL.createObjectURL(new Blob([out], { type: 'video/mp4' }));
+  video.play().catch(() => {});
+  evt('whole_done');
+}
+
+video.addEventListener('playing', () => { if (!M.tPlaying) { M.tPlaying = Math.round(performance.now() - (M.t0 || 0)); evt('playing'); document.getElementById('verdict').textContent = 'VERDICT: PASS. Streaming conversion plays on this device (first frame at ' + M.tPlaying + 'ms).'; } });
+video.addEventListener('timeupdate', () => {
+  if (!M.tFirstTime && video.currentTime > 0.05) { M.tFirstTime = Math.round(performance.now() - (M.t0 || 0)); evt('first_timeupdate', { ct: video.currentTime }); }
+});
+video.addEventListener('error', () => { evt('video_error', { code: video.error && video.error.code, msg: video.error && video.error.message }); }, true);
+
+(async () => {
+  try {
+    probeAll();
+    window.__status = 'loading-engine';
+    const av = await getLibav();
+    window.__status = 'converting';
+    if (MODE === 'stream') await runStream(av, FILE); else await runWhole(av, FILE);
+    // Let playback run a little past the end of conversion so the
+    // samples show currentTime advancing on converted media.
+    await new Promise((r) => setTimeout(r, 3000));
+    window.__status = 'done';
+  } catch (e) {
+    M.error = String(e && e.message || e);
+    log('ERROR ' + M.error);
+    document.getElementById('verdict').textContent = 'VERDICT: FAIL. The streaming test stopped with: ' + M.error;
+    window.__status = 'error';
+  } finally {
+    M.done = true;
+    document.title = 'DONE ' + MODE + ' ' + FILE;
+  }
+})();
+</script>
+</body>
+</html>

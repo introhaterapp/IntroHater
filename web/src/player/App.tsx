@@ -458,6 +458,7 @@ export default function App() {
   const tbPlanRef = useRef(false);
   const convertTriedRef = useRef(false);
   const convertFailRef = useRef<'read' | 'large' | 'stalled' | null>(null);
+  const streamHandleRef = useRef<{ detach(): void } | null>(null);
   const convertAttemptsRef = useRef(0);
   const convertSweepRef = useRef(false);
   const hlsRef = useRef<Hls | null>(null);
@@ -794,6 +795,10 @@ export default function App() {
   function attachSource(url: string) {
     const v = videoRef.current;
     if (!v) return;
+    if (streamHandleRef.current) {
+      streamHandleRef.current.detach();
+      streamHandleRef.current = null;
+    }
     destroyHls();
     const isHls = /\.m3u8($|[?#])/i.test(url);
     if (isHls && !v.canPlayType('application/vnd.apple.mpegurl') && Hls.isSupported()) {
@@ -987,6 +992,79 @@ export default function App() {
       // nothing uploaded anywhere.
       const seqAtStart = playSeqRef.current;
       const attemptConvert = async (u: string, label: string, door: string): Promise<boolean> => {
+        // Streaming conversion first, where the platform has
+        // MediaSource: playback starts on the first converted
+        // fragment instead of after the whole file. A typed
+        // 'stream-unsupported' (or any other pre-start failure
+        // that is not a read failure) falls through to the
+        // whole file path below; read failures are shared by
+        // both paths, so they end the attempt the same way
+        // the whole file path would.
+        const MS: any = (window as any).MediaSource || (window as any).ManagedMediaSource;
+        const vEl = videoRef.current;
+        if (MS && vEl) {
+          try {
+            const { convertToMp4Stream } = await import('./lib/player/convert.ts');
+            logActivity('Converting ' + label + ' in your browser, playing as it converts (' + door + ')');
+            setWatchStatus({
+              msg: 'That file would not play directly, so your browser is converting it. Nothing is uploaded.',
+            });
+            setConvertUi({ label, fraction: 0 });
+            destroyHls();
+            const handle = await convertToMp4Stream(u, vEl, {
+              onProgress: (p) => {
+                setConvertUi({ label, fraction: p.fraction });
+                setWatchStatus({
+                  msg:
+                    'Converting this file in your browser so it can play: ' +
+                    Math.max(1, Math.round(p.fraction * 100)) +
+                    '%',
+                });
+              },
+              onFirstFrame: () => {
+                logActivity('The converted copy of ' + label + ' is playing, the rest is still converting');
+                setWatchStatus({
+                  msg: 'That file would not play directly, so this is the copy your browser converted.',
+                });
+                setConvertUi(null);
+              },
+              onError: () => {
+                if (playSeqRef.current === seqAtStart && currentTargetRef.current === target) {
+                  logActivity(label + ': the streaming conversion stopped early');
+                  void failAndAdvance('media-error');
+                }
+              },
+            });
+            if (playSeqRef.current !== seqAtStart || currentTargetRef.current !== target) {
+              handle.detach();
+              return playSeqRef.current !== seqAtStart;
+            }
+            streamHandleRef.current = handle;
+            segmentsLoadedForRef.current = '';
+            return true;
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : '';
+            if (msg === 'read-refused') {
+              convertFailRef.current = 'read';
+              logActivity(label + ': the source would not let the player read the file');
+              setConvertUi(null);
+              return false;
+            }
+            if (msg === 'read-stalled') {
+              convertFailRef.current = 'stalled';
+              logActivity(label + ': conversion stalled and was stopped');
+              setConvertUi(null);
+              return false;
+            }
+            if (msg === 'too-large') {
+              convertFailRef.current = 'large';
+              logActivity(label + ': too large to convert on this device');
+              setConvertUi(null);
+              return false;
+            }
+            logActivity('Streaming conversion is not available for ' + label + ', converting the whole file instead');
+          }
+        }
         try {
           const { convertToMp4 } = await import('./lib/player/convert.ts');
           logActivity('Converting ' + label + ' in your browser (' + door + ')');
@@ -1396,6 +1474,7 @@ export default function App() {
     convertTriedRef.current = false;
     convertFailRef.current = null;
     doorAuthRef.current = null;
+    if (streamHandleRef.current) { streamHandleRef.current.detach(); streamHandleRef.current = null; }
     convertAttemptsRef.current = 0;
     convertSweepRef.current = false;
     setActivity([]);
@@ -1482,6 +1561,7 @@ export default function App() {
     convertTriedRef.current = false;
     convertFailRef.current = null;
     doorAuthRef.current = null;
+    if (streamHandleRef.current) { streamHandleRef.current.detach(); streamHandleRef.current = null; }
     convertAttemptsRef.current = 0;
     convertSweepRef.current = false;
     setActivity([]);

@@ -227,7 +227,10 @@ app.use(helmet({
 // the three named directives in place (and inserting media-src,
 // which the global policy leaves unset so it falls back to
 // default-src), so the two policies cannot silently drift apart.
-const PLAY_PAGE_PATHS = new Set(['/play', '/play.html']);
+// /streamtest.html is the temporary streaming-conversion device
+// check (same engine, same needs); it leaves the set when the
+// iOS verdict is in and the page is removed.
+const PLAY_PAGE_PATHS = new Set(['/play', '/play.html', '/streamtest.html']);
 const PLAY_CSP_OVERRIDES = {
     'connect-src': "connect-src 'self' https: wss: ws:",
     'img-src': "img-src 'self' https: data: blob:",
