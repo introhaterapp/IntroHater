@@ -1053,17 +1053,26 @@ export default function App() {
         const infoHash = tbT ? tbT.infoHash : (c2.infoHash ?? undefined);
         const filename = tbT ? tbT.filename : c2.filename;
         let apiUrl: string | null = null;
+        let doorNoted = false;
         if (cred && infoHash) {
-          apiUrl = await tbDownloadLinkForHash(cred, {
-            torrentId: tbIds?.torrentId,
-            fileId: tbIds?.fileId,
-            infoHash,
-            filename,
-            allowAdd: true,
-          }).catch(() => null);
+          apiUrl = await tbDownloadLinkForHash(
+            cred,
+            {
+              torrentId: tbIds?.torrentId,
+              fileId: tbIds?.fileId,
+              infoHash,
+              filename,
+              allowAdd: true,
+            },
+            undefined,
+            (m) => {
+              doorNoted = true;
+              logActivity(m);
+            },
+          ).catch(() => null);
         }
         if (apiUrl) logActivity('Got a TorBox link for ' + shortName(c2.filename));
-        else if (cred && infoHash)
+        else if (cred && infoHash && !doorNoted)
           logActivity('No TorBox link for ' + shortName(c2.filename) + ' (not in your TorBox cloud, or still downloading)');
         if (apiUrl && !/\.m3u8($|\?)/i.test(apiUrl)) {
           if (await attemptConvert(apiUrl, shortName(c2.filename), 'TorBox link')) return true;
