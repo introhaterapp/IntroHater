@@ -457,7 +457,7 @@ export default function App() {
   const tbTranscodeTriedRef = useRef(false);
   const tbPlanRef = useRef(false);
   const convertTriedRef = useRef(false);
-  const convertFailRef = useRef<'read' | 'large' | null>(null);
+  const convertFailRef = useRef<'read' | 'large' | 'stalled' | null>(null);
   const convertAttemptsRef = useRef(0);
   const convertSweepRef = useRef(false);
   const hlsRef = useRef<Hls | null>(null);
@@ -1032,6 +1032,9 @@ export default function App() {
           if (msg === 'read-refused') {
             convertFailRef.current = 'read';
             logActivity(label + ': the source would not let the player read the file');
+          } else if (msg === 'read-stalled') {
+            convertFailRef.current = 'stalled';
+            logActivity(label + ': conversion stalled and was stopped');
           } else if (msg === 'too-large') {
             convertFailRef.current = 'large';
             logActivity(label + ': too large to convert on this device');
@@ -1272,7 +1275,9 @@ export default function App() {
               ? 'The player also tried converting the file in your browser, but the source would not let it read the file.'
               : convertFailRef.current === 'large'
                 ? 'The player also tried converting the file in your browser, but it is too large to convert on this device.'
-                : undefined,
+                : convertFailRef.current === 'stalled'
+                  ? 'The player also tried converting the file in your browser, but the conversion stalled and was stopped so the player could move on.'
+                  : undefined,
         });
       } else {
         await showNoStreams(target);

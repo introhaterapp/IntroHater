@@ -90,10 +90,11 @@ export async function convertToMp4(
   const LibAV = (window as any).LibAV;
   if (!LibAV) throw new Error('engine-missing');
   const av: LibAVInstance = await LibAV.LibAV();
-  const ioState = { readFailed: false };
+  const ioState = { readFailed: false, stalled: false, lastProgressAt: Date.now() };
   try {
     return await runConversion(av, url, size, opts, ioState);
   } catch (e) {
+    if (ioState.stalled) throw new Error('read-stalled');
     if (ioState.readFailed) throw new Error('read-refused');
     throw e;
   } finally {
@@ -110,7 +111,42 @@ async function runConversion(
   url: string,
   size: number,
   opts: { onProgress?: (p: ConvertProgress) => void },
-  ioState: { readFailed: boolean },
+  ioState: { readFailed: boolean; stalled: boolean; lastProgressAt: number },
+): Promise<string> {
+  // Stall watchdog. A block fetch that never completes (a host
+  // that stops answering, a browser that quietly drops the
+  // request) leaves the demuxer waiting forever and the
+  // conversion frozen at whatever percentage it reached. If no
+  // block has landed for STALL_MS, the race rejects and the
+  // caller in convertToMp4 terminates the worker, so the
+  // ladder moves on instead of sticking on a dead read.
+  const STALL_MS = 30_000;
+  const body = runConversionBody(av, url, size, opts, ioState);
+  body.catch(() => {
+    /* the race reports the outcome; a late body failure is moot */
+  });
+  let stallTimer: ReturnType<typeof setInterval> | null = null;
+  const stall = new Promise<never>((_resolve, reject) => {
+    stallTimer = setInterval(() => {
+      if (Date.now() - ioState.lastProgressAt > STALL_MS) {
+        ioState.stalled = true;
+        reject(new Error('read-stalled'));
+      }
+    }, 5_000);
+  });
+  try {
+    return await Promise.race([body, stall]);
+  } finally {
+    if (stallTimer) clearInterval(stallTimer);
+  }
+}
+
+async function runConversionBody(
+  av: LibAVInstance,
+  url: string,
+  size: number,
+  opts: { onProgress?: (p: ConvertProgress) => void },
+  ioState: { readFailed: boolean; stalled: boolean; lastProgressAt: number },
 ): Promise<string> {
   let fetched = 0;
   await av.mkblockreaderdev('in.mkv', size);
@@ -123,6 +159,7 @@ async function runConversion(
       })
       .then((buf) => {
         fetched += buf.byteLength;
+        ioState.lastProgressAt = Date.now();
         if (opts.onProgress) {
           opts.onProgress({ fraction: Math.min(0.98, fetched / size) });
         }
