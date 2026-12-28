@@ -121,7 +121,7 @@ router.get('/segments/:videoId', publicReadAuth, readRateLimiter, dailyAnonReadC
             return res.status(400).json({ error: "Invalid videoId" });
         }
         const startedAt = Date.now();
-        const rawSegments = await skipService.getSegmentsWithFallback(videoId) || [];
+        const rawSegments = await skipService.getSegmentsWithFallback(videoId, { communityOnly: req.query.communityOnly === '1' || req.query.communityOnly === 'true' }) || [];
         // Lookup event recording (restored in Loop 3 — the deploy36
         // rebuild dropped every recording call from this file).
         eventsService.recordFromRequest({
@@ -238,7 +238,7 @@ router.get('/skipSegments', publicReadAuth, readRateLimiter, dailyAnonReadCap, r
             return res.status(400).json({ error: "Invalid videoID" });
         }
         const startedAt = Date.now();
-        const segments = await skipService.getSegmentsWithFallback(videoID);
+        const segments = await skipService.getSegmentsWithFallback(videoID, { communityOnly: req.query.communityOnly === '1' || req.query.communityOnly === 'true' });
         const result = toSponsorBlockResponse(segments, videoID, req.query);
         eventsService.recordFromRequest({
             type: 'lookup',
