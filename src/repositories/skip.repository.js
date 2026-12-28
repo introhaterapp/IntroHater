@@ -239,7 +239,7 @@ class SkipRepository extends BaseRepository {
     }
 
     // Review queue grouped by episode + label, candidates side by side
-    // (the external-source-b-style review: compare timings on one timeline, pick
+    // (the side-by-side review: compare timings on one timeline, pick
     // the right one). Only community submissions are reviewable here.
     async getReviewGroups(limit = 30) {
         return await this.aggregate([

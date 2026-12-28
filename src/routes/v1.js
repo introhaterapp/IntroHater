@@ -752,7 +752,7 @@ router.get('/review/queue', publicReadAuth, readRateLimiter, requirePermission('
 
 // Grouped review: candidates for the same episode + label side by side,
 // so a reviewer compares timings on one timeline and picks the right
-// one (the external-source-b-style review). scaleEnd is the timeline width in
+// one (the side-by-side review). scaleEnd is the timeline width in
 // seconds (the longest candidate end, padded).
 router.get('/review/groups', publicReadAuth, readRateLimiter, requirePermission('read:segments'), async (req, res) => {
     try {
