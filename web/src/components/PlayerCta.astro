@@ -1,0 +1,17 @@
+---
+// The one shared web player call to action. Every page that offers
+// the web player renders this component so the button, including the
+// beta pill, stays identical everywhere. The markup itself lives in
+// player-cta.ts because the legacy configure page consumes the same
+// markup at build time.
+import { playerCtaHtml } from './player-cta';
+
+interface Props {
+    label: string;
+    arrow?: boolean;
+}
+
+const { label, arrow = false } = Astro.props;
+---
+
+<Fragment set:html={playerCtaHtml(label, { arrow })} />

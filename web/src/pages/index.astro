@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import LiveStats from '../islands/LiveStats.tsx';
+import PlayerCta from '../components/PlayerCta.astro';
 ---
 <BaseLayout
     title="IntroHater — Skip the intro. Get to the show."
@@ -12,7 +13,7 @@ import LiveStats from '../islands/LiveStats.tsx';
             <h1>Skip the intro. Get to the show.</h1>
             <p class="lede">IntroHater jumps past intros, recaps, and credits in the player you already use. Free, quiet, and timed by the people who watch.</p>
             <div class="hero-actions">
-                <a class="btn btn-primary" href="/play.html">Try the web player <span class="beta-tag">(beta)</span> <span class="arr" aria-hidden="true">→</span></a>
+                <PlayerCta label="Try the web player" arrow />
                 <a class="btn btn-secondary" href="/configure.html">Install free</a>
             </div>
             <LiveStats client:load />

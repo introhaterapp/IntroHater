@@ -1,7 +1,17 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { ASSET_V } from '../lib/asset-version';
-import body from '../legacy/configure.html?raw';
+import { playerCtaHtml } from '../components/player-cta';
+import bodyRaw from '../legacy/configure.html?raw';
+
+// The web player button inside the legacy body comes from the shared
+// PlayerCta markup, so it matches every other page. Fail the build if
+// the anchor ever moves, rather than shipping the page without it.
+const legacyCta = '<a class="btn btn-primary" href="/play.html">Open the web player</a>';
+if (!bodyRaw.includes(legacyCta)) {
+    throw new Error('configure.astro: web player anchor not found in legacy/configure.html');
+}
+const body = bodyRaw.replace(legacyCta, playerCtaHtml('Open the web player'));
 ---
 <BaseLayout
     title="Install IntroHater — Step by Step"
