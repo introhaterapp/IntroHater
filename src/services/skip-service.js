@@ -1132,6 +1132,27 @@ async function getSegmentsForShowWithTimes(imdbId) {
     }
 }
 
+
+async function getShowSegmentRows(imdbId) {
+    await ensureInit();
+    try {
+        return await skipRepository.getShowSegmentRows(imdbId);
+    } catch (e) {
+        log.error({ err: e.message }, 'getShowSegmentRows error');
+        return [];
+    }
+}
+
+async function getSeasonStoreEpisodes(imdbId, season) {
+    await ensureInit();
+    try {
+        return await skipRepository.getSeasonStoreEpisodes(imdbId, season);
+    } catch (e) {
+        log.error({ err: e.message }, 'getSeasonStoreEpisodes error');
+        return [];
+    }
+}
+
 // Catalog coverage for one show (player v2 search, SPEC section 6
 // addition 1): how much of the show we track and how much of that
 // carries skip data. Tracked episodes are the union of the catalog
@@ -1281,6 +1302,8 @@ module.exports = {
     getReviewQueue,
     getSegmentsForShow,
     getSegmentsForShowWithTimes,
+    getShowSegmentRows,
+    getSeasonStoreEpisodes,
     getShowCoverage,
     getReviewGroups,
     getCurrentSegment,

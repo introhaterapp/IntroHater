@@ -478,92 +478,130 @@ function dailyAnonReadCap(req, res, next) {
     return dailyAnonReadLimiter(req, res, next);
 }
 
+// The episodes payload is expensive to build: it reads every
+// segment doc the show has (hundreds for a long series) from a
+// database whose per-document latency dominates everything else.
+// The data changes only when a segment is added, moderated or
+// voted on, so the built payload is cached in process: fresh for
+// two minutes, then served stale while one background rebuild
+// refreshes it. A reader never waits on the rebuild, and repeat
+// opens of a show page stop paying the full read at all.
+const showEpisodesCache = new Map();
+const showEpisodesRefreshing = new Set();
+const SHOW_EPISODES_FRESH_MS = 120 * 1000;
+
+async function buildShowEpisodesPayload(imdbId) {
+    const show = await catalogService.getShowByImdbId(imdbId);
+    if (!show) return null;
+    // Merge the catalog's baked view with the live segment store so
+    // each label carries a status: live (a verified segment exists),
+    // inReview (only community submissions, awaiting moderation),
+    // unverified (segments exist from other sources), or missing.
+    // One pass over the store now serves both the status merge and
+    // the skipTimes pick (Player v2, SPEC section 6 addition 2):
+    // the two reads used to fetch the same visible set twice, back
+    // to back, and the fetch is the expensive part.
+    const rows = await skipService.getShowSegmentRows(imdbId);
+    const servingByEpisode = new Map();
+    const byEpisode = new Map();
+    for (const s of rows) {
+        if (!s || !s.videoId) continue;
+        if (!byEpisode.has(s.videoId)) byEpisode.set(s.videoId, new Map());
+        const m = byEpisode.get(s.videoId);
+        const cur = m.get(s.label) || { verified: false, community: false, any: false };
+        cur.any = true;
+        if (s.verified) cur.verified = true;
+        if (s.source === 'user' || s.source === 'device' || s.source === 'community' || s.source == null) cur.community = true;
+        m.set(s.label, cur);
+        // skipTimes: the {start, end} of the segment currently
+        // serving for each live label. The serving pick mirrors
+        // getCurrentSegment: verified segments only, most votes wins.
+        if (s.verified && typeof s.start === 'number' && typeof s.end === 'number') {
+            if (!servingByEpisode.has(s.videoId)) servingByEpisode.set(s.videoId, new Map());
+            const sm = servingByEpisode.get(s.videoId);
+            const scur = sm.get(s.label);
+            if (!scur || (s.votes || 0) > scur.votes) {
+                sm.set(s.label, { start: s.start, end: s.end, votes: s.votes || 0 });
+            }
+        }
+    }
+    const episodes = Object.values(show.episodes || {})
+        .map(e => {
+            const baked = new Set((e.segments || []).map(s => s.label).filter(Boolean));
+            const liveMap = byEpisode.get(`${imdbId}:${e.season}:${e.episode}`) || new Map();
+            const live = [];
+            const inReview = [];
+            const unverified = [];
+            const missing = [];
+            for (const label of SEGMENT_LABELS) {
+                const st = liveMap.get(label);
+                if (st && st.verified) live.push(label);
+                else if (st && st.community) inReview.push(label);
+                else if ((st && st.any) || baked.has(label)) unverified.push(label);
+                else missing.push(label);
+            }
+            const serving = servingByEpisode.get(`${imdbId}:${e.season}:${e.episode}`) || new Map();
+            const skipTimes = {};
+            for (const label of live) {
+                const best = serving.get(label);
+                if (best) skipTimes[label] = { start: best.start, end: best.end };
+            }
+            return {
+                season: e.season,
+                episode: e.episode,
+                segmentCount: e.count || 0,
+                labels: [...live, ...inReview, ...unverified],
+                live,
+                inReview,
+                unverified,
+                missing,
+                skipTimes
+            };
+        })
+        .sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+    return {
+        imdbId,
+        title: show.title || null,
+        year: show.year || null,
+        // Same derivation as the search serializer: episodes
+        // present means series, whatever the stored stamp says.
+        type: episodes.length > 0 ? 'series' : show.type === 'show' ? 'series' : show.type || null,
+        totalSegments: show.totalSegments || 0,
+        episodes
+    };
+}
+
 router.get('/shows/:imdbId/episodes', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), async (req, res) => {
     try {
         const imdbId = String(req.params.imdbId || '').toLowerCase();
         if (!/^tt\d+$/.test(imdbId)) {
             return res.status(400).json({ error: 'Invalid IMDb ID' });
         }
-        const show = await catalogService.getShowByImdbId(imdbId);
-        if (!show) {
+        const hit = showEpisodesCache.get(imdbId);
+        if (hit && Date.now() - hit.at < SHOW_EPISODES_FRESH_MS) {
+            return res.json(hit.payload);
+        }
+        if (hit) {
+            // Stale: answer with what we have and refresh once in
+            // the background; the next reader gets the new build.
+            res.json(hit.payload);
+            if (!showEpisodesRefreshing.has(imdbId)) {
+                showEpisodesRefreshing.add(imdbId);
+                buildShowEpisodesPayload(imdbId)
+                    .then(payload => {
+                        if (payload) showEpisodesCache.set(imdbId, { at: Date.now(), payload });
+                    })
+                    .catch(() => { /* the stale copy stays until the next read retries */ })
+                    .finally(() => showEpisodesRefreshing.delete(imdbId));
+            }
+            return;
+        }
+        const payload = await buildShowEpisodesPayload(imdbId);
+        if (!payload) {
             return res.status(404).json({ error: 'Show not in the catalog yet' });
         }
-        // Merge the catalog's baked view with the live segment store so
-        // each label carries a status: live (a verified segment exists),
-        // inReview (only community submissions, awaiting moderation),
-        // unverified (segments exist from other sources), or missing.
-        const segs = await skipService.getSegmentsForShow(imdbId);
-        // Player v2 (SPEC section 6 addition 2): skipTimes, the
-        // {start, end} of the segment currently serving for each live
-        // label of each episode. The serving pick mirrors
-        // getCurrentSegment: verified segments only, most votes wins.
-        // A label the response does not count as live gets no entry.
-        const timedSegs = await skipService.getSegmentsForShowWithTimes(imdbId);
-        const servingByEpisode = new Map();
-        for (const s of timedSegs) {
-            if (!s || !s.verified) continue;
-            if (typeof s.start !== 'number' || typeof s.end !== 'number') continue;
-            if (!servingByEpisode.has(s.videoId)) servingByEpisode.set(s.videoId, new Map());
-            const m = servingByEpisode.get(s.videoId);
-            const cur = m.get(s.label);
-            if (!cur || (s.votes || 0) > cur.votes) {
-                m.set(s.label, { start: s.start, end: s.end, votes: s.votes || 0 });
-            }
-        }
-        const byEpisode = new Map();
-        for (const s of segs) {
-            if (!byEpisode.has(s.videoId)) byEpisode.set(s.videoId, new Map());
-            const m = byEpisode.get(s.videoId);
-            const cur = m.get(s.label) || { verified: false, community: false, any: false };
-            cur.any = true;
-            if (s.verified) cur.verified = true;
-            if (s.source === 'user' || s.source === 'device' || s.source === 'community' || s.source == null) cur.community = true;
-            m.set(s.label, cur);
-        }
-        const episodes = Object.values(show.episodes || {})
-            .map(e => {
-                const baked = new Set((e.segments || []).map(s => s.label).filter(Boolean));
-                const liveMap = byEpisode.get(`${imdbId}:${e.season}:${e.episode}`) || new Map();
-                const live = [];
-                const inReview = [];
-                const unverified = [];
-                const missing = [];
-                for (const label of SEGMENT_LABELS) {
-                    const st = liveMap.get(label);
-                    if (st && st.verified) live.push(label);
-                    else if (st && st.community) inReview.push(label);
-                    else if ((st && st.any) || baked.has(label)) unverified.push(label);
-                    else missing.push(label);
-                }
-                const serving = servingByEpisode.get(`${imdbId}:${e.season}:${e.episode}`) || new Map();
-                const skipTimes = {};
-                for (const label of live) {
-                    const best = serving.get(label);
-                    if (best) skipTimes[label] = { start: best.start, end: best.end };
-                }
-                return {
-                    season: e.season,
-                    episode: e.episode,
-                    segmentCount: e.count || 0,
-                    labels: [...live, ...inReview, ...unverified],
-                    live,
-                    inReview,
-                    unverified,
-                    missing,
-                    skipTimes
-                };
-            })
-            .sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
-        res.json({
-            imdbId,
-            title: show.title || null,
-            year: show.year || null,
-            // Same derivation as the search serializer: episodes
-            // present means series, whatever the stored stamp says.
-            type: episodes.length > 0 ? 'series' : show.type === 'show' ? 'series' : show.type || null,
-            totalSegments: show.totalSegments || 0,
-            episodes
-        });
+        showEpisodesCache.set(imdbId, { at: Date.now(), payload });
+        return res.json(payload);
     } catch (error) {
         log.error({ err: error }, "Error fetching show worklist in v1 API");
         res.status(500).json({ error: "Failed to retrieve episode worklist" });
@@ -687,7 +725,10 @@ router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAn
         // Candidate episodes: the union of the catalog's tracked
         // episodes for this season and the episodes present in the
         // segment store (either side can know an episode the other
-        // has not caught up with yet).
+        // has not caught up with yet). The store side used to read
+        // every segment doc of the whole show just to learn this
+        // season's episode numbers; it now reads only this season's
+        // docs.
         const episodeNumbers = new Set();
         try {
             const show = await catalogService.getShowByImdbId(imdbId);
@@ -696,33 +737,48 @@ router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAn
                 if (s === season && Number.isInteger(e)) episodeNumbers.add(e);
             }
         } catch { /* the segment store below is the second source */ }
-        const timedSegs = await skipService.getSegmentsForShowWithTimes(imdbId);
-        for (const s of timedSegs) {
-            const parts = String((s && s.videoId) || '').split(':');
-            if (parts.length < 3) continue;
-            const e = parseInt(parts[2], 10);
-            if (parseInt(parts[1], 10) === season && Number.isInteger(e)) episodeNumbers.add(e);
-        }
-        const episodes = {};
-        for (const ep of [...episodeNumbers].sort((a, b) => a - b)) {
-            const videoId = `${imdbId}:${season}:${ep}`;
-            const raw = await skipService.getSegments(videoId) || [];
-            if (!raw.length) continue;
-            let durationMedian = null;
-            try { durationMedian = await durationObs.getMedianDuration(videoId); } catch { durationMedian = null; }
-            const byLabel = {};
-            for (const seg of raw) {
-                const { source: _source, contributors: _contributors, ...rest } = seg;
-                const shaped = {
-                    ...rest,
-                    referenceDuration: (typeof rest.sourceDuration === 'number' && Number.isFinite(rest.sourceDuration)) ? rest.sourceDuration : null,
-                    durationObservations: durationMedian
-                };
-                const label = shaped.label || 'Intro';
-                if (!byLabel[label]) byLabel[label] = [];
-                byLabel[label].push(shaped);
+        try {
+            const storeEpisodes = await skipService.getSeasonStoreEpisodes(imdbId, season);
+            for (const e of storeEpisodes) episodeNumbers.add(e);
+        } catch { /* the catalog list above is the first source */ }
+        const sortedEpisodes = [...episodeNumbers].sort((a, b) => a - b);
+        // One batched median read for the whole season instead of
+        // a round trip per episode.
+        let medians = new Map();
+        try {
+            medians = await durationObs.getMedianDurations(sortedEpisodes.map(ep => `${imdbId}:${season}:${ep}`));
+        } catch { medians = new Map(); }
+        // Bounded fan-out: the per-episode reads are independent,
+        // so run a few at a time instead of one after another.
+        const built = new Map();
+        const queue = [...sortedEpisodes];
+        const workers = Array.from({ length: Math.min(6, queue.length) }, async () => {
+            for (;;) {
+                const ep = queue.shift();
+                if (ep === undefined) return;
+                const videoId = `${imdbId}:${season}:${ep}`;
+                const raw = await skipService.getSegments(videoId) || [];
+                if (!raw.length) continue;
+                const durationMedian = medians.get(videoId) ?? null;
+                const byLabel = {};
+                for (const seg of raw) {
+                    const { source: _source, contributors: _contributors, ...rest } = seg;
+                    const shaped = {
+                        ...rest,
+                        referenceDuration: (typeof rest.sourceDuration === 'number' && Number.isFinite(rest.sourceDuration)) ? rest.sourceDuration : null,
+                        durationObservations: durationMedian
+                    };
+                    const label = shaped.label || 'Intro';
+                    if (!byLabel[label]) byLabel[label] = [];
+                    byLabel[label].push(shaped);
+                }
+                if (Object.keys(byLabel).length) built.set(ep, byLabel);
             }
-            if (Object.keys(byLabel).length) episodes[String(ep)] = byLabel;
+        });
+        await Promise.all(workers);
+        const episodes = {};
+        for (const ep of sortedEpisodes) {
+            if (built.has(ep)) episodes[String(ep)] = built.get(ep);
         }
         res.json({ imdbId, season, episodes });
     } catch (error) {

@@ -43,6 +43,16 @@ export interface ConvertStreamHandle {
   detach(): void;
 }
 
+/**
+ * Warm the conversion engine (script + WASM) ahead of need, so a
+ * conversion attempt does not pay engine startup inside its
+ * first-frame budget. Best effort: the stub has no engine, and
+ * the real implementation swallows its own failures.
+ */
+export async function preloadConvertEngine(): Promise<void> {
+  /* no engine in this tree */
+}
+
 export async function convertToMp4Stream(
   url: string,
   video: HTMLVideoElement,

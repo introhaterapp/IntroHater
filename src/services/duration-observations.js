@@ -175,6 +175,31 @@ async function getMedianDuration(fullId) {
     }
 }
 
+
+// The same medians for a whole list of episodes in one read, for
+// callers shaping a season at a time: a round trip per episode
+// made those routes pay the database's per-query latency dozens
+// of times over. Same never-throws contract; an episode with no
+// observations (or a failed read) maps to null.
+async function getMedianDurations(fullIds) {
+    const out = new Map();
+    try {
+        const ids = [...new Set((fullIds || []).filter((f) => typeof f === 'string' && f))];
+        for (const id of ids) out.set(id, null);
+        if (!ids.length) return out;
+        const col = await mongoService.getCollection('durationObservations');
+        if (!col) return out;
+        const docs = await col.find({ fullId: { $in: ids } }, { projection: { buckets: 1, fullId: 1 } }).toArray();
+        for (const doc of docs) {
+            if (doc && doc.fullId) out.set(doc.fullId, medianFromBuckets(doc.buckets));
+        }
+        return out;
+    } catch (err) {
+        log.warn({ err: err.message }, 'duration median batch read failed (ignored)');
+        return out;
+    }
+}
+
 module.exports = {
     captureEnabled,
     validDuration,
@@ -183,6 +208,7 @@ module.exports = {
     recordObservation,
     medianFromBuckets,
     getMedianDuration,
+    getMedianDurations,
     SOURCES,
     MAX_BUCKETS
 };

@@ -238,6 +238,76 @@ class SkipRepository extends BaseRepository {
         return docs;
     }
 
+
+    // One pass over a show's episode docs carrying every field the
+    // read routes need (status flags plus timings and votes). This
+    // replaces the pair of full reads the episodes route used to
+    // run back to back (getSegmentsForShow for statuses, then
+    // getSegmentsForShowWithTimes for timings): the two returned
+    // the same visible set, and on this database the document
+    // fetch is the expensive part, so reading it twice doubled
+    // the route's latency for nothing. The match is a range on
+    // the fullId index (plus the bare show id) instead of the
+    // anchored regex, whose (:|$) alternation made the planner
+    // scan every key in the index. batchSize keeps the cursor
+    // from dribbling the rows back in small batches.
+    async getShowSegmentRows(imdbId) {
+        const docs = await this.aggregate([
+            {
+                $match: {
+                    $or: [
+                        { fullId: imdbId },
+                        { fullId: { $gte: `${imdbId}:`, $lt: `${imdbId};` } }
+                    ]
+                }
+            },
+            { $unwind: "$segments" },
+            {
+                $match: {
+                    "segments.deletedAt": { $exists: false },
+                    "segments.held": { $ne: true },
+                    "segments.heldSeries": { $ne: true },
+                    "segments.quarantined": { $ne: true }
+                }
+            },
+            {
+                $project: {
+                    _id: 0,
+                    videoId: "$fullId",
+                    label: { $ifNull: ["$segments.label", "Intro"] },
+                    start: "$segments.start",
+                    end: "$segments.end",
+                    votes: { $ifNull: ["$segments.votes", 0] },
+                    verified: { $ifNull: ["$segments.verified", false] },
+                    source: { $ifNull: ["$segments.source", null] }
+                }
+            }
+        ], { batchSize: 10000 });
+        return docs;
+    }
+
+    // Episode numbers the segment store holds for one season of
+    // one show. The season route used to enumerate these by
+    // reading every segment doc of the whole show; the prefix
+    // range touches only this season's docs. The range bounds
+    // are exact: "tt1:1:" to "tt1:1:~" contains season 1's
+    // episode ids and no other season's (season 12 sorts below
+    // the lower bound, because '2' < ':').
+    async getSeasonStoreEpisodes(imdbId, season) {
+        const prefix = `${imdbId}:${season}:`;
+        const docs = await this.aggregate([
+            { $match: { fullId: { $gte: prefix, $lt: `${prefix}~` } } },
+            { $project: { _id: 0, fullId: 1 } }
+        ], { batchSize: 1000 });
+        const episodes = new Set();
+        for (const d of docs) {
+            const parts = String((d && d.fullId) || '').split(':');
+            if (parts.length < 3) continue;
+            const e = parseInt(parts[2], 10);
+            if (Number.isInteger(e)) episodes.add(e);
+        }
+        return [...episodes].sort((a, b) => a - b);
+    }
     // Review queue grouped by episode + label, candidates side by side
     // (the side-by-side review: compare timings on one timeline, pick
     // the right one). Only community submissions are reviewable here.

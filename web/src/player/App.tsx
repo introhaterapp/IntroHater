@@ -342,6 +342,14 @@ export default function App() {
   const addonStore = addonStoreRef.current;
 
   const [view, setView] = useState<View>({ kind: 'home' });
+  // Every view switch starts at the top. Without this, opening
+  // the player from partway down a long show page left the
+  // browser clamped to the bottom of the much shorter watch
+  // view (the reported "pressed play and the page snapped to
+  // the bottom"), with the player itself scrolled out of sight.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view]);
   const [addonsVersion, setAddonsVersion] = useState(0);
   const [autoSkip, setAutoSkip] = useState(true);
   const [allow4k, setAllow4k] = useState(false);
@@ -491,6 +499,7 @@ export default function App() {
   const tbPlanRef = useRef(false);
   const convertTriedRef = useRef(false);
   const convertFailRef = useRef<'read' | 'large' | 'stalled' | null>(null);
+  const convertProgressRef = useRef(0);
   const streamHandleRef = useRef<{ detach(): void } | null>(null);
   // True while a streaming conversion owns the video element:
   // its duration is only the part converted so far, so the
@@ -1109,6 +1118,33 @@ export default function App() {
       // nothing uploaded anywhere.
       const seqAtStart = playSeqRef.current;
       const attemptConvert = async (u: string, label: string, door: string): Promise<boolean> => {
+        // Heartbeat: a conversion that goes quiet (a slow
+        // source, a heavy file) must still say it is alive.
+        // The overlay shows the last log line, so a periodic
+        // line here is what the viewer actually watches; the
+        // recording that prompted this fix sat through 30
+        // silent seconds behind a spinner.
+        const attemptStartedAt = Date.now();
+        convertProgressRef.current = 0;
+        const heartbeat = setInterval(() => {
+          const secs = Math.round((Date.now() - attemptStartedAt) / 1000);
+          const frac = convertProgressRef.current;
+          logActivity(
+            label +
+              ': still converting (' +
+              secs +
+              's' +
+              (frac > 0.01 && frac < 1 ? ', ' + Math.round(frac * 100) + '%' : '') +
+              ')',
+          );
+        }, 8000);
+        try {
+          return await attemptConvertInner(u, label, door);
+        } finally {
+          clearInterval(heartbeat);
+        }
+      };
+      const attemptConvertInner = async (u: string, label: string, door: string): Promise<boolean> => {
         // Streaming conversion first, where the platform has
         // MediaSource: playback starts on the first converted
         // fragment instead of after the whole file. A typed
@@ -1133,6 +1169,7 @@ export default function App() {
             const handle = await convertToMp4Stream(u, vEl, {
               onStage: (s) => logActivity(label + ': ' + s),
               onProgress: (p) => {
+                convertProgressRef.current = p.fraction;
                 if (streamPlaying) return;
                 setConvertUi({ label, fraction: p.fraction });
                 setWatchStatus({
@@ -1217,6 +1254,7 @@ export default function App() {
           setConvertUi({ label, fraction: 0 });
           const blobUrl = await convertToMp4(u, {
             onProgress: (p) => {
+              convertProgressRef.current = p.fraction;
               setConvertUi({ label, fraction: p.fraction });
               setWatchStatus({
                 msg:
@@ -1278,6 +1316,11 @@ export default function App() {
         tbIds?: { torrentId?: number; fileId?: number },
       ): Promise<boolean> => {
         convertAttemptedRef.current.add(candidateKey(c2));
+        // Say which source is being worked on the moment work
+        // starts on it: resolving its door link and probing it
+        // can take seconds, and the overlay's sub-line is the
+        // last log line, so silence here reads as a hang.
+        logActivity('Checking ' + shortName(c2.filename) + ' as a conversion source');
         const tbT = c2.url ? parseTorrentioTorbox(c2.url) : null;
         // The connect state hydrates asynchronously on page
         // open. A play that starts before it lands must not
@@ -1712,6 +1755,13 @@ export default function App() {
     logActivity(
       'Found ' + ranked.length + ' sources in ' + Math.max(0, Math.round((Date.now() - resolveStart) / 1000)) + 's',
     );
+    // Warm the conversion engine while the first picks are
+    // tried directly: stubborn files end at the conversion
+    // rung, and engine startup (script + WASM compile) should
+    // not come out of that attempt's first-frame budget.
+    void import('./lib/player/convert.ts')
+      .then((m) => m.preloadConvertEngine())
+      .catch(() => {});
     const first = firstAutoPick(ranked);
     if (!first) {
       setPicker({ target, loading: false, ranked });

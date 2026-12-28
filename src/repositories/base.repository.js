@@ -58,9 +58,9 @@ class BaseRepository {
         return await this.collection.countDocuments(query);
     }
 
-    async aggregate(pipeline) {
+    async aggregate(pipeline, options = {}) {
         await this.ensureInit();
-        return await this.collection.aggregate(pipeline).toArray();
+        return await this.collection.aggregate(pipeline, options).toArray();
     }
 }
 

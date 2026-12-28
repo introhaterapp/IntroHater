@@ -19,6 +19,8 @@ const mockSkipService = {
     getSegmentCount: jest.fn().mockResolvedValue(0),
     getSegmentsForShow: jest.fn().mockResolvedValue([]),
     getSegmentsForShowWithTimes: jest.fn().mockResolvedValue([]),
+    getShowSegmentRows: jest.fn().mockResolvedValue([]),
+    getSeasonStoreEpisodes: jest.fn().mockResolvedValue([]),
     getShowCoverage: jest.fn().mockResolvedValue({ episodesWithSkips: 0, episodesTracked: 0, seasonsCovered: 0 }),
     getReviewQueue: jest.fn().mockResolvedValue([]),
     getReviewGroups: jest.fn().mockResolvedValue([]),
@@ -35,7 +37,8 @@ jest.mock('../../src/services/catalog', () => mockCatalogService);
 
 const mockDurationObs = {
     recordObservation: jest.fn(),
-    getMedianDuration: jest.fn().mockResolvedValue(null)
+    getMedianDuration: jest.fn().mockResolvedValue(null),
+    getMedianDurations: jest.fn().mockResolvedValue(new Map())
 };
 jest.mock('../../src/services/duration-observations', () => mockDurationObs);
 
@@ -124,15 +127,11 @@ describe('GET /api/v1/shows/:imdbId/episodes skipTimes', () => {
             totalSegments: 3,
             episodes: { '1:1': { season: 1, episode: 1, count: 3 } }
         });
-        mockSkipService.getSegmentsForShow.mockResolvedValue([
-            { videoId: 'tt0000001:1:1', label: 'Intro', verified: true, source: 'external-source' },
-            { videoId: 'tt0000001:1:1', label: 'Credits', verified: false, source: 'user' }
-        ]);
-        mockSkipService.getSegmentsForShowWithTimes.mockResolvedValue([
-            { videoId: 'tt0000001:1:1', label: 'Intro', start: 10, end: 40, votes: 2, verified: true },
-            { videoId: 'tt0000001:1:1', label: 'Intro', start: 12, end: 44, votes: 9, verified: true },
-            { videoId: 'tt0000001:1:1', label: 'Intro', start: 1, end: 99, votes: 99, verified: false },
-            { videoId: 'tt0000001:1:1', label: 'Credits', start: 100, end: 200, votes: 5, verified: true }
+        mockSkipService.getShowSegmentRows.mockResolvedValue([
+            { videoId: 'tt0000001:1:1', label: 'Intro', start: 10, end: 40, votes: 2, verified: true, source: 'external-source' },
+            { videoId: 'tt0000001:1:1', label: 'Intro', start: 12, end: 44, votes: 9, verified: true, source: 'external-source' },
+            { videoId: 'tt0000001:1:1', label: 'Intro', start: 1, end: 99, votes: 99, verified: false, source: 'external-source' },
+            { videoId: 'tt0000001:1:1', label: 'Credits', start: 100, end: 200, votes: 5, verified: false, source: 'user' }
         ]);
     });
 
@@ -144,8 +143,9 @@ describe('GET /api/v1/shows/:imdbId/episodes skipTimes', () => {
         // pick is the 9-vote verified timing, not the 2-vote one and
         // never the 99-vote unverified one.
         expect(ep.skipTimes).toEqual({ Intro: { start: 12, end: 44 } });
-        // Credits has a verified timed row but the status list counts
-        // it as in review, so it earns no skipTimes entry.
+        // Credits' only row is an unverified community submission:
+        // it counts as in review, and skipTimes are picked from
+        // verified rows of live labels only, so it earns no entry.
         expect(ep.skipTimes.Credits).toBeUndefined();
     });
 
@@ -174,10 +174,10 @@ describe('GET /api/v1/segments/:imdbId/:season', () => {
                 '2:1': { season: 2, episode: 1 }
             }
         });
-        mockSkipService.getSegmentsForShowWithTimes.mockResolvedValue([
-            { videoId: 'tt0000001:1:1', label: 'Intro', start: 10, end: 40, votes: 3, verified: true },
-            { videoId: 'tt0000001:1:3', label: 'Intro', start: 8, end: 30, votes: 1, verified: true }
-        ]);
+        // The store knows episodes 1 and 3 of this season (the
+        // catalog above knows 1 and 2); the route unions the two.
+        mockSkipService.getSeasonStoreEpisodes.mockResolvedValue([1, 3]);
+        mockDurationObs.getMedianDurations.mockImplementation(async (ids) => new Map(ids.map((id) => [id, 2500])));
         mockSkipService.getSegments.mockImplementation(async (videoId) => {
             if (videoId === 'tt0000001:1:1') return [
                 { videoId, start: 10, end: 40, label: 'Intro', votes: 3, verified: true, reportCount: 0, seriesSkip: false, createdAt: '2026-01-01T00:00:00.000Z', source: 'external-source', contributors: ['u1'], sourceDuration: 2543 },
@@ -230,7 +230,7 @@ describe('GET /api/v1/segments/:imdbId/:season', () => {
 
     it('an unknown show answers 200 with an empty grouping', async () => {
         mockCatalogService.getShowByImdbId.mockResolvedValue(null);
-        mockSkipService.getSegmentsForShowWithTimes.mockResolvedValue([]);
+        mockSkipService.getSeasonStoreEpisodes.mockResolvedValue([]);
         const res = await request(app).get('/api/v1/segments/tt9999999/1');
         expect(res.statusCode).toBe(200);
         expect(res.body).toEqual({ imdbId: 'tt9999999', season: 1, episodes: {} });
