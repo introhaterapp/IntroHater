@@ -407,7 +407,9 @@ export default function App() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [activity]);
   const logActivity = (text: string) => {
-    setActivity((prev) => [...prev.slice(-29), text]);
+    const t0 = playStartedAtRef.current;
+    const line = t0 ? Math.max(0, Math.round((Date.now() - t0) / 1000)) + 's · ' + text : text;
+    setActivity((prev) => [...prev.slice(-29), line]);
   };
   const [chooser, setChooser] = useState<{
     filename: string;
@@ -469,6 +471,11 @@ export default function App() {
   // against it (the conversion path sets segments up itself).
   const streamingRef = useRef(false);
   const convertAttemptsRef = useRef(0);
+  const convertAttemptedRef = useRef<Set<string>>(new Set());
+  // When the current play started, for the activity log's
+  // elapsed-second prefixes: the log should show where the
+  // time went, not just what happened.
+  const playStartedAtRef = useRef(0);
   const convertSweepRef = useRef(false);
   const hlsRef = useRef<Hls | null>(null);
   const tbTargetRef = useRef<{ key: string; infoHash: string; filename?: string } | null>(null);
@@ -1181,6 +1188,7 @@ export default function App() {
         c2: StreamCandidate,
         tbIds?: { torrentId?: number; fileId?: number },
       ): Promise<boolean> => {
+        convertAttemptedRef.current.add(candidateKey(c2));
         const tbT = c2.url ? parseTorrentioTorbox(c2.url) : null;
         // The connect state hydrates asynchronously on page
         // open. A play that starts before it lands must not
@@ -1225,14 +1233,66 @@ export default function App() {
         if (apiUrl) logActivity('Got a TorBox link for ' + shortName(c2.filename));
         else if (cred && infoHash && !doorNoted)
           logActivity('No TorBox link for ' + shortName(c2.filename) + ' (not in your TorBox cloud, or still downloading)');
+        // A conversion is minutes of work; never spend it on a
+        // file whose length says it is not this episode. The
+        // byte probe reads the real duration when the expected
+        // length is known; when it is not, or the probe cannot
+        // read one, the attempt proceeds as before.
+        const bandOk = async (u: string): Promise<boolean> => {
+          const exp = expectedRef.current;
+          if (!exp) return true;
+          const bytes = await probeUrl(u).catch(() => null);
+          if (!bytes || !bytes.durationSec) return true;
+          return durationInBand(bytes.durationSec, exp);
+        };
         if (apiUrl && !/\.m3u8($|\?)/i.test(apiUrl)) {
-          if (await attemptConvert(apiUrl, shortName(c2.filename), 'TorBox link')) return true;
+          if (await bandOk(apiUrl)) {
+            if (await attemptConvert(apiUrl, shortName(c2.filename), 'TorBox link')) return true;
+          } else {
+            logActivity(shortName(c2.filename) + ': its length does not match this episode, not converting it');
+            return playSeqRef.current !== seqAtStart;
+          }
         }
         if (playSeqRef.current !== seqAtStart) return true;
         const resolved = await resolveCandidate(c2).catch(() => null);
         const srcUrl = resolved && resolved.url ? resolved.url : null;
         if (srcUrl && srcUrl !== apiUrl && !/\.m3u8($|\?)/i.test(srcUrl)) {
-          if (await attemptConvert(srcUrl, shortName(c2.filename), 'addon link')) return true;
+          if (await bandOk(srcUrl)) {
+            if (await attemptConvert(srcUrl, shortName(c2.filename), 'addon link')) return true;
+          }
+        }
+        return playSeqRef.current !== seqAtStart;
+      };
+      // Conversion pool: work the episode's sources as
+      // conversion candidates, best first (already in the
+      // user's cloud, then smallest, since conversion time is
+      // download time), skipping any already attempted. Shared
+      // by the conversion rung, which now runs on the first
+      // failure of any kind instead of only after the whole
+      // ladder has walked, and by the exhaustion sweep.
+      const convertPool = async (): Promise<boolean> => {
+        const pool = currentRankedRef.current
+          .filter((r) => !convertAttemptedRef.current.has(candidateKey(r.candidate)))
+          .slice()
+          .sort((a, b) => {
+            const ca = a.candidate.cached === true ? 0 : 1;
+            const cb = b.candidate.cached === true ? 0 : 1;
+            if (ca !== cb) return ca - cb;
+            return (a.candidate.size ?? Number.MAX_SAFE_INTEGER) - (b.candidate.size ?? Number.MAX_SAFE_INTEGER);
+          });
+        for (const entry of pool) {
+          if (convertAttemptsRef.current >= 3) break;
+          if (playSeqRef.current !== seqAtStart) return true;
+          convertAttemptsRef.current += 1;
+          try {
+            const tbIds =
+              entry.candidate === cand
+                ? { torrentId: lastResolveRef.current.tbItemId, fileId: lastResolveRef.current.tbFileId }
+                : undefined;
+            if (await tryConvertCandidate(entry.candidate, tbIds)) return true;
+          } catch {
+            /* try the next source */
+          }
         }
         return playSeqRef.current !== seqAtStart;
       };
@@ -1278,6 +1338,7 @@ export default function App() {
       // in their own browser, never stored or sent to us).
       if (
         !tbTranscodeTriedRef.current &&
+        !tbPlanRef.current &&
         formatKinds.includes(kind) &&
         (lastResolveRef.current.tbItemId != null || tbTargetRef.current)
       ) {
@@ -1326,23 +1387,17 @@ export default function App() {
         }
       }
 
-      // In-browser conversion rung: on a format failure, try
-      // converting the candidate that just failed before the
-      // ladder moves on. Any failure (the torrent is not in the
-      // account, the source refuses page reads, the file is too
-      // large to hold in memory) falls through unchanged; the
-      // exhaustion sweep below retries with other sources.
-      if (!convertTriedRef.current && formatKinds.includes(kind)) {
+      // In-browser conversion rung: on the FIRST failure of
+      // any kind, work the conversion pool before the ladder
+      // walks on. On iOS most plays end in a conversion
+      // anyway, and walking every source first was the long
+      // wait; the pool tries the best conversion candidates
+      // (cloud-cached, smallest) up to the shared attempt cap.
+      // Any failure falls through to the ladder unchanged.
+      if (!convertTriedRef.current) {
         convertTriedRef.current = true;
-        convertAttemptsRef.current += 1;
         try {
-          if (
-            await tryConvertCandidate(cand, {
-              torrentId: lastResolveRef.current.tbItemId,
-              fileId: lastResolveRef.current.tbFileId,
-            })
-          )
-            return;
+          if (await convertPool()) return;
         } catch {
           /* fall through to the ladder */
         }
@@ -1365,27 +1420,10 @@ export default function App() {
         if (!convertSweepRef.current) {
           convertSweepRef.current = true;
           logActivity('No source played directly. Checking the other sources for one your browser can convert.');
-          const pool = ranked
-            .filter((r) => r.candidate !== cand)
-            .slice()
-            .sort((a, b) => {
-              const ca = a.candidate.cached === true ? 0 : 1;
-              const cb = b.candidate.cached === true ? 0 : 1;
-              if (ca !== cb) return ca - cb;
-              return (
-                (a.candidate.size ?? Number.MAX_SAFE_INTEGER) -
-                (b.candidate.size ?? Number.MAX_SAFE_INTEGER)
-              );
-            });
-          for (const entry of pool) {
-            if (convertAttemptsRef.current >= 3) break;
-            if (playSeqRef.current !== seqAtStart) return;
-            convertAttemptsRef.current += 1;
-            try {
-              if (await tryConvertCandidate(entry.candidate)) return;
-            } catch {
-              /* try the next source */
-            }
+          try {
+            if (await convertPool()) return;
+          } catch {
+            /* fall through to the panel */
           }
         }
         setWatchStatus(EMPTY_STATUS);
@@ -1531,6 +1569,8 @@ export default function App() {
     streamingRef.current = false;
     if (streamHandleRef.current) { streamHandleRef.current.detach(); streamHandleRef.current = null; }
     convertAttemptsRef.current = 0;
+    convertAttemptedRef.current.clear();
+    playStartedAtRef.current = Date.now();
     convertSweepRef.current = false;
     setActivity([]);
     setActivityOpen(true);
@@ -1620,6 +1660,8 @@ export default function App() {
     streamingRef.current = false;
     if (streamHandleRef.current) { streamHandleRef.current.detach(); streamHandleRef.current = null; }
     convertAttemptsRef.current = 0;
+    convertAttemptedRef.current.clear();
+    playStartedAtRef.current = Date.now();
     convertSweepRef.current = false;
     setActivity([]);
     setActivityOpen(true);
