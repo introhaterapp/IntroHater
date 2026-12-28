@@ -117,6 +117,10 @@ For your own rate-limit budget, create a personal key in the
 [API console](https://introhater.com/api-keys.html) and paste it into
 Dashboard → Plugins → **IntroHater** (see *Configuration* below).
 
+Releasing (including the standing rule to add a build for every new
+Jellyfin server line as it ships) follows
+[RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
+
 Releases are versioned on the main repository's
 [Releases page](https://github.com/introhaterapp/IntroHater/releases)
 (tag `jellyfin-provider-v<version>`); the repository manifest above always
