@@ -1069,6 +1069,7 @@ export default function App() {
             streamingRef.current = true;
             let streamPlaying = false;
             const handle = await convertToMp4Stream(u, vEl, {
+              onStage: (s) => logActivity(label + ': ' + s),
               onProgress: (p) => {
                 if (streamPlaying) return;
                 setConvertUi({ label, fraction: p.fraction });
@@ -1131,7 +1132,7 @@ export default function App() {
             }
             if (msg === 'first-frame-timeout') {
               convertFailRef.current = 'stalled';
-              logActivity(label + ': a minute passed with nothing playable from the conversion, moving on');
+              logActivity(label + ': 30 seconds passed with nothing playable from the conversion, moving on');
               setConvertUi(null);
               return false;
             }
@@ -1609,6 +1610,7 @@ export default function App() {
   }
 
   async function playEpisode(target: PlayTarget, opts?: { seekTo?: number }): Promise<void> {
+    const resolveStart = Date.now();
     playSeqRef.current++;
     currentTargetRef.current = target;
     setWatchTarget(target);
@@ -1638,6 +1640,9 @@ export default function App() {
     }
     const ranked = await rankFor(target, candidates);
     currentRankedRef.current = ranked;
+    logActivity(
+      'Found ' + ranked.length + ' sources in ' + Math.max(0, Math.round((Date.now() - resolveStart) / 1000)) + 's',
+    );
     const first = firstAutoPick(ranked);
     if (!first) {
       setPicker({ target, loading: false, ranked });
