@@ -603,28 +603,80 @@ export async function tbTranscodeStream(
  * (and could not be added, see TbTranscodeTarget.allowAdd) or no
  * file matches.
  */
+/** Stage notes from inside the download-link door (arm61). The
+ * door used to swallow every error and return a bare null, so the
+ * activity log could only ever print one generic line no matter
+ * where it died. The note callback receives one plain line per
+ * stage reached or refused, with the server's own error text, so
+ * a failed attempt says where and why. */
+export type TbDoorNote = (msg: string) => void;
+
+function doorErr(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e);
+  return m.length > 180 ? m.slice(0, 180) + '...' : m;
+}
+
 export async function tbDownloadLinkForHash(
   token: string,
   target: TbTranscodeTarget,
   fetchFn?: FetchFn,
+  note?: TbDoorNote,
 ): Promise<string | null> {
-  const adapter = await tbSession(token, fetchFn);
+  const say = (m: string) => {
+    try {
+      note?.(m);
+    } catch {
+      /* a note must never break the door */
+    }
+  };
+  let adapter: Awaited<ReturnType<typeof tbSession>>;
+  try {
+    adapter = await tbSession(token, fetchFn);
+  } catch (e) {
+    say('TorBox connection failed: ' + doorErr(e));
+    return null;
+  }
   let torrentId = target.torrentId;
   let fileId = target.fileId;
   if (torrentId == null && target.infoHash) {
-    let torrent = await adapter.findTorrentByHash(target.infoHash).catch(() => null);
+    let torrent = await adapter.findTorrentByHash(target.infoHash).catch((e) => {
+      say('TorBox cloud lookup failed: ' + doorErr(e));
+      return null;
+    });
     if (!torrent && target.allowAdd) {
       const magnet =
         'magnet:?xt=urn:btih:' +
         target.infoHash +
         (target.filename ? '&dn=' + encodeURIComponent(target.filename) : '');
-      await adapter.createTorrent(magnet).catch(() => null);
+      say('Adding this file to your TorBox cloud so TorBox can open a link for it');
+      const addErr: unknown = await adapter
+        .createTorrent(magnet)
+        .then(() => null)
+        .catch((e) => e);
+      if (addErr) say('TorBox refused the add: ' + doorErr(addErr));
+      let seenNotReady: { download_state?: string } | null = null;
       for (let i = 0; i < 8 && !torrent; i++) {
         await new Promise((r) => setTimeout(r, 3000));
         const t = await adapter.findTorrentByHash(target.infoHash, true).catch(() => null);
         if (t && (t.download_finished || t.cached)) torrent = t;
-        else if (t && i >= 2) break; // present but still downloading
+        else if (t) {
+          seenNotReady = t;
+          if (i >= 2) break; // present but still downloading
+        }
       }
+      if (!torrent) {
+        if (seenNotReady) {
+          say(
+            'TorBox took the add but is still fetching it (state: ' +
+              (seenNotReady.download_state || 'working') +
+              '), too slow to convert from now',
+          );
+        } else if (!addErr) {
+          say('The add never showed up in your TorBox cloud');
+        }
+      }
+    } else if (!torrent) {
+      say('Not in your TorBox cloud, and adding is off for this attempt');
     }
     if (!torrent) return null;
     torrentId = Number(torrent.id);
@@ -634,11 +686,17 @@ export async function tbDownloadLinkForHash(
       ? vids.find((f) => baseName(f.name) === baseName(target.filename as string))
       : undefined;
     const pick = byName ?? vids.slice().sort((a, b) => (b.size ?? 0) - (a.size ?? 0))[0];
-    if (!pick) return null;
+    if (!pick) {
+      say('TorBox has this torrent but no video file in it matches');
+      return null;
+    }
     fileId = pick.id;
   }
   if (torrentId == null || fileId == null) return null;
-  const url = await adapter.requestTorrentLink(torrentId, fileId).catch(() => null);
+  const url = await adapter.requestTorrentLink(torrentId, fileId).catch((e) => {
+    say('TorBox would not open the download link: ' + doorErr(e));
+    return null;
+  });
   return url || null;
 }
 
