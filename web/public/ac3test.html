@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IntroHater audio format test</title>
+<style>
+  body { font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 18px; background: #faf6ee; color: #221c10; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 16px; color: #6b6252; font-size: 13px; word-break: break-all; }
+  .card { background: #fff; border: 1px solid #e7ddc8; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { text-align: left; padding: 5px 6px; border-bottom: 1px solid #f0e9da; }
+  .yes { color: #177245; font-weight: 700; }
+  .no { color: #b3261e; font-weight: 700; }
+  .unk { color: #8a8172; font-weight: 700; }
+  video { width: 100%; border-radius: 8px; background: #000; }
+  button { appearance: none; border: 0; border-radius: 999px; background: #8a5a12; color: #fff; font-size: 14px; font-weight: 650; padding: 10px 16px; margin-top: 10px; }
+  .verdict { font-size: 14px; margin-top: 10px; line-height: 1.45; }
+  #summary { font-size: 14px; line-height: 1.55; }
+  #summary div { padding: 3px 0; border-bottom: 1px dashed #eee2c8; }
+</style>
+</head>
+<body>
+<h1>Audio format test</h1>
+<p class="sub" id="ua"></p>
+
+<div class="card">
+  <h2>Summary (screenshot this)</h2>
+  <div id="summary"><div>Running the support checks…</div></div>
+</div>
+
+<div class="card">
+  <h2>What the browser says it supports</h2>
+  <table id="matrix"><tr><th>Format</th><th>Streaming (MSE)</th><th>Direct file</th></tr></table>
+</div>
+
+<div class="card">
+  <h2>Direct file test: AC3</h2>
+  <video id="progAc3" controls playsinline preload="metadata" src="/ac3-sample.mp4"></video>
+  <div class="verdict" id="progAc3Out">Press play on the video, wait 3 seconds. You should hear a tone.</div>
+</div>
+
+<div class="card">
+  <h2>Direct file test: E-AC3</h2>
+  <video id="progEac3" controls playsinline preload="metadata" src="/eac3-sample.mp4"></video>
+  <div class="verdict" id="progEac3Out">Press play on the video, wait 3 seconds. You should hear a tone.</div>
+</div>
+
+<div class="card">
+  <h2>Streaming test (how the player actually plays)</h2>
+  <video id="mseVideo" controls playsinline></video>
+  <div>
+    <button id="mseAc3">Test AC3 streaming</button>
+    <button id="mseEac3">Test E-AC3 streaming</button>
+  </div>
+  <div class="verdict" id="mseOut">Tap a test button. The clip is fed to the player the same way converted episodes are.</div>
+</div>
+
+<script>
+(function () {
+  var summary = document.getElementById('summary');
+  var lines = {};
+  function report(key, html) {
+    lines[key] = html;
+    summary.innerHTML = Object.keys(lines).map(function (k) { return '<div>' + lines[k] + '</div>'; }).join('');
+  }
+  document.getElementById('ua').textContent = navigator.userAgent;
+
+  var AVC = 'avc1.64001f';
+  var combos = [
+    ['H.264 + AAC (control)', AVC + ', mp4a.40.2'],
+    ['H.264 + AC3', AVC + ', ac-3'],
+    ['H.264 + E-AC3', AVC + ', ec-3'],
+  ];
+  var MS = window.ManagedMediaSource || window.MediaSource || null;
+  var msName = window.ManagedMediaSource ? 'ManagedMediaSource' : (window.MediaSource ? 'MediaSource' : 'none');
+  var table = document.getElementById('matrix');
+  var probeVideo = document.createElement('video');
+  combos.forEach(function (c) {
+    var mime = 'video/mp4; codecs="' + c[1] + '"';
+    var mse = false;
+    try { mse = !!(MS && MS.isTypeSupported(mime)); } catch (e) { mse = false; }
+    var direct = '';
+    try { direct = probeVideo.canPlayType(mime); } catch (e) { direct = ''; }
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + c[0] + '</td>' +
+      '<td class="' + (mse ? 'yes' : 'no') + '">' + (mse ? 'YES' : 'no') + '</td>' +
+      '<td class="' + (direct ? 'yes' : 'no') + '">' + (direct ? 'YES (' + direct + ')' : 'no') + '</td>';
+    table.appendChild(tr);
+    report('support-' + c[0], c[0] + ': streaming <span class="' + (mse ? 'yes' : 'no') + '">' + (mse ? 'YES' : 'NO') + '</span>, direct <span class="' + (direct ? 'yes' : 'no') + '">' + (direct ? 'YES' : 'NO') + '</span>');
+  });
+  report('engine', 'Streaming engine available: ' + msName);
+
+  function watchDecoded(video, outEl, key, label) {
+    var tries = 0;
+    var iv = setInterval(function () {
+      tries++;
+      var a = typeof video.webkitAudioDecodedByteCount === 'number' ? video.webkitAudioDecodedByteCount : -1;
+      var v = typeof video.webkitVideoDecodedByteCount === 'number' ? video.webkitVideoDecodedByteCount : -1;
+      if ((a > 0) || tries > 14) {
+        clearInterval(iv);
+        var audioYes = a > 0;
+        var msg = label + ': ' + (audioYes ? '<span class="yes">AUDIO IS DECODING</span>' : '<span class="no">NO AUDIO DECODED</span>') +
+          ' (audio bytes ' + a + ', video bytes ' + v + ', time ' + video.currentTime.toFixed(1) + 's)';
+        outEl.innerHTML = msg;
+        report(key, msg);
+      }
+    }, 500);
+  }
+
+  [['progAc3', 'progAc3Out', 'Direct AC3'], ['progEac3', 'progEac3Out', 'Direct E-AC3']].forEach(function (t) {
+    var video = document.getElementById(t[0]);
+    var out = document.getElementById(t[1]);
+    video.addEventListener('playing', function () { watchDecoded(video, out, t[2], t[2]); });
+    video.addEventListener('error', function () {
+      var msg = t[2] + ': <span class="no">PLAYBACK ERROR</span> code ' + (video.error ? video.error.code : '?');
+      out.innerHTML = msg;
+      report(t[2], msg);
+    });
+  });
+
+  function mseTest(file, codec, key, label) {
+    var out = document.getElementById('mseOut');
+    var video = document.getElementById('mseVideo');
+    out.textContent = label + ': loading…';
+    if (!MS) { out.innerHTML = label + ': <span class="no">no streaming engine in this browser</span>'; return; }
+    var mime = 'video/mp4; codecs="' + AVC + ', ' + codec + '"';
+    fetch(file).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+      var ms = new MS();
+      video.src = URL.createObjectURL(ms);
+      if (window.ManagedMediaSource && ms === undefined) { /* noop */ }
+      if (window.ManagedMediaSource && MS === window.ManagedMediaSource) { try { video.disableRemotePlayback = true; } catch (e) {} }
+      ms.addEventListener('sourceopen', function () {
+        try {
+          var sb = ms.addSourceBuffer(mime);
+          sb.addEventListener('updateend', function () {
+            try { ms.endOfStream(); } catch (e) {}
+            var p = video.play();
+            if (p && p.catch) p.catch(function () {});
+            watchDecoded(video, out, key, label);
+          });
+          sb.appendBuffer(buf);
+        } catch (e) {
+          var msg = label + ': <span class="no">SETUP FAILED</span> ' + (e && e.name ? e.name : e);
+          out.innerHTML = msg;
+          report(key, msg);
+        }
+      }, { once: true });
+      video.addEventListener('error', function () {
+        var msg = label + ': <span class="no">PLAYBACK ERROR</span> code ' + (video.error ? video.error.code : '?');
+        out.innerHTML = msg;
+        report(key, msg);
+      });
+    }).catch(function (e) {
+      out.textContent = label + ': fetch failed ' + e;
+    });
+  }
+
+  document.getElementById('mseAc3').addEventListener('click', function () { mseTest('/ac3-sample.mp4', 'ac-3', 'Streaming AC3', 'Streaming AC3'); });
+  document.getElementById('mseEac3').addEventListener('click', function () { mseTest('/eac3-sample.mp4', 'ec-3', 'Streaming E-AC3', 'Streaming E-AC3'); });
+})();
+</script>
+</body>
+</html>
