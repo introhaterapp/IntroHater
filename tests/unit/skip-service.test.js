@@ -88,10 +88,10 @@ describe('Skip Service', () => {
             const axiosMock = require('axios');
             axiosMock.get.mockImplementation((url) => {
                 if (url.includes('cinemeta')) {
-                    return Promise.resolve({ data: { meta: { name: 'Naruto' } } });
+                    return Promise.resolve({ data: { meta: { name: 'Naruto', genre: ['Animation', 'Action'], genres: ['Animation', 'Action'] } } });
                 }
                 if (url.includes('jikan')) {
-                    return Promise.resolve({ data: { data: [{ mal_id: 20 }] } });
+                    return Promise.resolve({ data: { data: [{ mal_id: 20, title: 'Naruto', title_english: 'Naruto' }] } });
                 }
                 if (url.includes('/v2/skip-times/')) {
                     return Promise.resolve({

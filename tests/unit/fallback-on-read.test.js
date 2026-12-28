@@ -135,3 +135,95 @@ describe('Read-path fallback (FALLBACK_ON_READ)', () => {
         expect(axios.get).not.toHaveBeenCalled();
     });
 });
+describe('MAL mapping gate (AniSkip cross-mapping fix)', () => {
+    let skipService;
+    let cacheRepository;
+    let axios;
+
+    const loadService = async () => {
+        jest.resetModules();
+        cacheRepository = require('../../src/repositories/cache.repository');
+        axios = require('axios');
+        return require('../../src/services/skip-service');
+    };
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        skipService = await loadService();
+    });
+
+    const notFound = async () => {
+        const err = new Error('not found');
+        err.response = { status: 404 };
+        throw err;
+    };
+
+    // Wires the axios mock for one fallback chain: IntroLookup and
+    // MediaLookup miss (404), Cinemeta answers with the given meta,
+    // Jikan with the given entries, AniSkip with one OP interval.
+    const wireChain = ({ meta, jikanEntries }) => {
+        axios.get.mockImplementation(async (url) => {
+            if (url.includes('/intro?') || url.includes('/media?')) return notFound();
+            if (url.includes('v3-cinemeta.strem.io')) return { data: { meta } };
+            if (url.includes('api.jikan.moe')) return { data: { data: jikanEntries } };
+            if (url.includes('api.aniskip.com')) {
+                return {
+                    data: {
+                        found: true,
+                        results: [{ skipType: 'op', interval: { startTime: 95.5, endTime: 185.5 } }]
+                    }
+                };
+            }
+            return notFound();
+        });
+    };
+
+    const calledUrls = () => axios.get.mock.calls.map(c => String(c[0]));
+
+    itImpl('non-anime show: no Jikan or AniSkip call, negative mapping cached', async () => {
+        wireChain({
+            meta: { name: 'Tulsa King', genre: ['Action', 'Crime', 'Drama'], genres: ['Action', 'Crime', 'Drama'] },
+            jikanEntries: [{ mal_id: 12345, title: 'Tulsa King', title_english: 'Tulsa King' }]
+        });
+
+        const result = await skipService.fetchFallbackSegments('tt16358384:4:11');
+        expect(result).toEqual([]);
+        const urls = calledUrls();
+        expect(urls.some(u => u.includes('api.jikan.moe'))).toBe(false);
+        expect(urls.some(u => u.includes('api.aniskip.com'))).toBe(false);
+        expect(cacheRepository.setCache).toHaveBeenCalledWith('mal:tt16358384', null, expect.any(Number));
+    });
+
+    itImpl('animated show with no title match: Jikan consulted, AniSkip never called', async () => {
+        wireChain({
+            meta: { name: 'Some Anime', genre: ['Animation', 'Action'], genres: ['Animation', 'Action'] },
+            jikanEntries: [{ mal_id: 555, title: 'Totally Different', title_english: 'Unrelated Show' }]
+        });
+
+        const result = await skipService.fetchFallbackSegments('tt9999999:1:1');
+        expect(result).toEqual([]);
+        const urls = calledUrls();
+        expect(urls.some(u => u.includes('api.jikan.moe'))).toBe(true);
+        expect(urls.some(u => u.includes('api.aniskip.com'))).toBe(false);
+        expect(cacheRepository.setCache).toHaveBeenCalledWith('mal:tt9999999', null, expect.any(Number));
+    });
+
+    itImpl('genuine anime: a later exact title match wins over the first search hit', async () => {
+        wireChain({
+            meta: { name: 'Bleach', genre: ['Animation', 'Action', 'Adventure'], genres: ['Animation', 'Action', 'Adventure'] },
+            jikanEntries: [
+                { mal_id: 999, title: 'Bleach: The Movie', title_english: null },
+                { mal_id: 269, title: 'Bleach', title_english: 'Bleach' }
+            ]
+        });
+
+        const result = await skipService.fetchFallbackSegments('tt0434665:1:1');
+        expect(result.length).toBe(1);
+        expect(result[0].label).toBe('Intro');
+        expect(result[0].start).toBe(95.5);
+        expect(result[0].end).toBe(185.5);
+        const urls = calledUrls();
+        expect(urls.some(u => u.includes('api.aniskip.com/v2/skip-times/269/1'))).toBe(true);
+        expect(cacheRepository.setCache).toHaveBeenCalledWith('mal:tt0434665', 269);
+    });
+});

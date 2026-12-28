@@ -461,6 +461,47 @@ async function getRecentSegments(limit = 20) {
 const malFailureMemo = new Map();
 const MAL_FAILURE_RETRY_MS = 10 * 60 * 1000;
 
+// Title comparison for the MAL mapping. The Jikan search below used
+// to take the first hit for the show's name, which attached an
+// unrelated anime's timings to live-action shows (AniSkip is an anime
+// database; a name collision is all it took). A mapping is only
+// accepted when a result's canonical or English title matches the
+// Cinemeta show name exactly after normalization (case, punctuation,
+// parenthesized qualifiers and diacritics ignored).
+function normalizeTitleForMatch(value) {
+    if (!value) return '';
+    return String(value)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function malEntryMatchesName(entry, normalizedName) {
+    if (!entry || !normalizedName) return false;
+    const candidates = [];
+    if (entry.title) candidates.push(entry.title);
+    if (entry.title_english) candidates.push(entry.title_english);
+    if (Array.isArray(entry.titles)) {
+        for (const t of entry.titles) {
+            if (t && t.title && (t.type === 'Default' || t.type === 'English')) {
+                candidates.push(t.title);
+            }
+        }
+    }
+    return candidates.some(c => normalizeTitleForMatch(c) === normalizedName);
+}
+
+function findMalMatch(jikanData, name) {
+    const entries = Array.isArray(jikanData?.data) ? jikanData.data : [];
+    const normalizedName = normalizeTitleForMatch(name);
+    if (!normalizedName) return null;
+    return entries.find(e => e && e.mal_id && malEntryMatchesName(e, normalizedName)) || null;
+}
+
 async function getMalId(imdbId) {
     const cleanId = String(imdbId).trim();
 
@@ -477,7 +518,8 @@ async function getMalId(imdbId) {
 
     try {
         const metaRes = await axios.get(`https://v3-cinemeta.strem.io/meta/series/${imdbId}.json`, { timeout: 5000 });
-        const name = metaRes.data?.meta?.name;
+        const meta = metaRes.data?.meta;
+        const name = meta?.name;
         if (!name) {
             // Definitive "no such show": cache the miss so the mapping
             // is not re-attempted on every chain. A failed request
@@ -486,15 +528,33 @@ async function getMalId(imdbId) {
             return null;
         }
 
-        log.debug({ name }, 'Searching MAL ID');
-        const jikanRes = await axios.get(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(name)}&type=tv&limit=1`, { timeout: 5000 });
+        // AniSkip only catalogues anime, so the MAL mapping is only
+        // legitimate for animated series. Cinemeta carries the genre
+        // list; without Animation the show cannot be an AniSkip title
+        // and any Jikan name hit would be a collision with an
+        // unrelated anime. Cache the negative so non-anime shows do
+        // not re-derive this on every read.
+        const genres = meta.genres || meta.genre || [];
+        const isAnimated = Array.isArray(genres)
+            && genres.some(g => String(g).trim().toLowerCase() === 'animation');
+        if (!isAnimated) {
+            await cacheRepository.setCache(`mal:${cleanId}`, null, NEGATIVE_CACHE_TTL_MS);
+            return null;
+        }
 
-        if (jikanRes.data?.data?.[0]?.mal_id) {
-            const malId = jikanRes.data.data[0].mal_id;
+        log.debug({ name }, 'Searching MAL ID');
+        const jikanRes = await axios.get(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(name)}&type=tv&limit=10`, { timeout: 5000 });
+
+        const match = findMalMatch(jikanRes.data, name);
+        if (match) {
+            const malId = match.mal_id;
             log.debug({ imdbId, name, malId }, 'Mapped to MAL ID');
-            await cacheRepository.setCache(`mal:${imdbId}`, malId);
+            await cacheRepository.setCache(`mal:${cleanId}`, malId);
             return malId;
         }
+        // No result title matched the show name: not an AniSkip title
+        // (or not under this name). Cache the negative the same way a
+        // confirmed mapping is cached.
         await cacheRepository.setCache(`mal:${cleanId}`, null, NEGATIVE_CACHE_TTL_MS);
     } catch (e) {
         if (malFailureMemo.size > 5000) malFailureMemo.clear();
@@ -529,11 +589,11 @@ async function getMalIdFromKitsu(kitsuId) {
         const name = metaRes.data?.meta?.name;
         if (name) {
             log.info({ name }, 'Searching MAL ID by anime name');
-            const jikanRes = await axios.get(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(name)}&type=tv&limit=1`, { timeout: 5000 });
-            if (jikanRes.data?.data?.[0]?.mal_id) {
-                const malId = jikanRes.data.data[0].mal_id;
-                await cacheRepository.setCache(`mal:${kitsuId}`, malId);
-                return malId;
+            const jikanRes = await axios.get(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(name)}&type=tv&limit=10`, { timeout: 5000 });
+            const match = findMalMatch(jikanRes.data, name);
+            if (match) {
+                await cacheRepository.setCache(`mal:${kitsuId}`, match.mal_id);
+                return match.mal_id;
             }
         }
     } catch (e) {
