@@ -379,6 +379,12 @@ export default function App() {
   const [panelB, setPanelB] = useState<{ text: string } | null>(null);
   const [panelC, setPanelC] = useState<{ count: number; ranked: RankedCandidate[]; kinds: string[]; tbPlan?: boolean; convertNote?: string; needsAuth?: 'addon' | 'connected' } | null>(null);
   const [convertUi, setConvertUi] = useState<{ label: string; fraction: number } | null>(null);
+  // Whether the current play has actually started (the video
+  // 'playing' event). Until it has, the overlay state layer on
+  // the video surface narrates what the player is doing, per
+  // the approved redesign: state lives on the player, not in
+  // panels under it.
+  const [videoStarted, setVideoStarted] = useState(false);
   const doorAuthRef = useRef<'addon' | 'connected' | null>(null);
   const [panelD, setPanelD] = useState<PanelDState | null>(null);
   const [bingeNote, setBingeNote] = useState('');
@@ -407,10 +413,24 @@ export default function App() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [activity]);
   const logActivity = (text: string) => {
+    // Self-heal the play clock: a play that enters through a
+    // path without a reset block still gets elapsed times.
+    if (!playStartedAtRef.current) playStartedAtRef.current = Date.now();
     const t0 = playStartedAtRef.current;
     const line = t0 ? Math.max(0, Math.round((Date.now() - t0) / 1000)) + 's · ' + text : text;
     setActivity((prev) => [...prev.slice(-29), line]);
   };
+  // The overlay state layer shows while a play is being
+  // prepared: the video surface itself says what is happening
+  // (the approved redesign), so the status line and the
+  // conversion card under the video stand down while it is up.
+  const overlayActive =
+    !videoStarted &&
+    !needsTap &&
+    !panelC &&
+    !blockedPlay &&
+    !!watchTarget &&
+    (activity.length > 0 || !!convertUi);
   const [chooser, setChooser] = useState<{
     filename: string;
     choices: ShowResult[];
@@ -2095,6 +2115,7 @@ export default function App() {
       if (v.videoWidth > 0) clearPlayTimers();
       setNeedsTap(false);
       setActivityOpen(false);
+      setVideoStarted(true);
     };
 
     v.addEventListener('timeupdate', onTime);
@@ -2395,14 +2416,34 @@ export default function App() {
                 setNeedsTap(false);
               }}
             >
-              <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
-              Tap to play
+              <span className="tapDisc">
+                <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
+              </span>
+              <span className="tapLabel">Tap to play</span>
             </button>
+          )}
+          {overlayActive && (
+            <div className="overlayState" aria-live="polite">
+              <div className="overlaySpinner" aria-hidden="true" />
+              <p className="overlayMain">
+                {convertUi
+                  ? 'Converting in your browser, playing as it converts'
+                  : 'Looking for a version your browser can play'}
+              </p>
+              {activity.length > 0 && (
+                <p className="overlaySub">{activity[activity.length - 1].replace(/^\d+s · /, '')}</p>
+              )}
+              {convertUi && (
+                <div className="overlayHairline" aria-hidden="true">
+                  <i style={{ width: Math.max(2, Math.round(convertUi.fraction * 100)) + '%' }} />
+                </div>
+              )}
+            </div>
           )}
         </div>
         {nowPlaying && <p className="nowPlaying">{nowPlaying}</p>}
-        <StatusLine status={watchStatus} />
-        {convertUi && (
+        {!overlayActive && <StatusLine status={watchStatus} />}
+        {!overlayActive && convertUi && (
           <div className="convertCard" role="status">
             <p className="convertTitle">
               Converting {convertUi.label} in your browser: {Math.max(1, Math.round(convertUi.fraction * 100))}%
