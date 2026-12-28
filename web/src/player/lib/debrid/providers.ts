@@ -25,7 +25,7 @@ import type { FetchFn } from '../resolver';
 // Extension on the runtime import so the node test suite can resolve
 // it directly (the build's bundler resolution accepts it too).
 import { baseName, fmtSize, formBody, isVideo, sleep } from './parse.ts';
-import { McpClient } from './mcp.ts';
+import { McpClient, McpAuthError } from './mcp.ts';
 import { TorBoxMcpAdapter } from './torboxMcp.ts';
 
 export type ProviderId = 'realdebrid' | 'torbox';
@@ -520,6 +520,13 @@ export interface TbTranscodeTarget {
    * downloading in the account and the caller moves on.
    */
   allowAdd?: boolean;
+  /**
+   * True when the credential in use was parsed out of an addon
+   * resolve URL rather than coming from the player's own TorBox
+   * connection. Only decides how an auth refusal is worded: the
+   * remedy differs (connect TorBox in the player).
+   */
+  credFromAddon?: boolean;
 }
 
 /**
@@ -633,7 +640,20 @@ export async function tbDownloadLinkForHash(
   try {
     adapter = await tbSession(token, fetchFn);
   } catch (e) {
-    say('TorBox connection failed: ' + doorErr(e));
+    if (e instanceof McpAuthError) {
+      // The credential itself was refused. Where it came from
+      // decides the remedy, so say that instead of the raw error:
+      // an addon-carried key can be stale or cut short in ways the
+      // player cannot repair, while a connected account's key is
+      // issued fresh by TorBox's own sign-in flow.
+      say(
+        target.credFromAddon
+          ? 'The TorBox key carried by this addon link was refused by TorBox. Connect TorBox from the player menu once, and the player will use your current key instead.'
+          : 'Your connected TorBox key was refused by TorBox. Reconnect TorBox from the player menu.',
+      );
+    } else {
+      say('TorBox connection failed: ' + doorErr(e));
+    }
     return null;
   }
   let torrentId = target.torrentId;
