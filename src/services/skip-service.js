@@ -914,15 +914,15 @@ const NEGATIVE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 // database with whatever it finds, and serve the freshly stored set
 // through the same shaping as any local read. With the flag off this
 // is exactly getSegments.
-const IMPORT_PROVENANCE = new Set(['external-source', 'external-source-b', 'external-source-c', 'external-source-f', 'external-source-d', 'external-source-e', 'auto-import', 'fallback', 'chapter-bot']);
+const EXTERNAL_DATASET_PROVENANCE = new Set(['external-source', 'external-source-b', 'external-source-c', 'external-source-d']);
 
-// The communityOnly read view: only segments submitted by our own
-// community (direct user, device, and API submissions) survive.
-// Anything whose provenance is one of the IMPORT_PROVENANCE classes
-// is dropped. Applied to the locally served set only; the upstream
-// fallback chain never runs for this view.
+// The communityOnly read view: segments whose provenance is one of
+// the external datasets are excluded; everything else (direct user,
+// device, and API submissions, plus our own enrichment) counts as
+// community data. Applied to the locally served set only; the
+// upstream fallback chain never runs for this view.
 function communitySubmittedOnly(segments) {
-    return (segments || []).filter(s => !IMPORT_PROVENANCE.has(String((s && s.source) || '').toLowerCase()));
+    return (segments || []).filter(s => !EXTERNAL_DATASET_PROVENANCE.has(String((s && s.source) || '').toLowerCase()));
 }
 
 async function getSegmentsWithFallback(fullId, opts = {}) {
