@@ -424,6 +424,8 @@ export default function App() {
   const tbPlanRef = useRef(false);
   const convertTriedRef = useRef(false);
   const convertFailRef = useRef<'read' | 'large' | null>(null);
+  const convertAttemptsRef = useRef(0);
+  const convertSweepRef = useRef(false);
   const hlsRef = useRef<Hls | null>(null);
   const tbTargetRef = useRef<{ key: string; infoHash: string; filename?: string } | null>(null);
   const panelDRef = useRef<PanelDState | null>(null);
@@ -937,6 +939,96 @@ export default function App() {
       // RD file tries the provider's converted renditions before
       // the ladder moves on. Presented honestly, never promised.
       const formatKinds: FailureKind[] = ['container', 'no-video', 'no-audio', 'media-error'];
+
+      // In-browser conversion helpers, shared by the conversion
+      // rung (the candidate that just failed) and the exhaustion
+      // sweep (other sources for the same episode). A conversion
+      // pulls the file into the device and repackages it: video
+      // copied untouched, only undecodable audio re-encoded,
+      // nothing uploaded anywhere.
+      const seqAtStart = playSeqRef.current;
+      const attemptConvert = async (u: string): Promise<boolean> => {
+        try {
+          const { convertToMp4 } = await import('./lib/player/convert.ts');
+          setWatchStatus({
+            msg: 'That file would not play directly, so your browser is converting it. Nothing is uploaded.',
+          });
+          const blobUrl = await convertToMp4(u, {
+            onProgress: (p) => {
+              setWatchStatus({
+                msg:
+                  'Converting this file in your browser so it can play: ' +
+                  Math.max(1, Math.round(p.fraction * 100)) +
+                  '%',
+              });
+            },
+          });
+          const v = videoRef.current;
+          if (
+            blobUrl &&
+            v &&
+            playSeqRef.current === seqAtStart &&
+            currentTargetRef.current === target
+          ) {
+            setWatchStatus({
+              msg: 'That file would not play directly, so this is the copy your browser converted.',
+            });
+            segmentsLoadedForRef.current = '';
+            attachSource(blobUrl);
+            const pr = v.play();
+            if (pr && pr.catch) pr.catch(() => {});
+            return true;
+          }
+          // The user moved on while it converted; the new play
+          // owns the player, so this ladder stops here either way.
+          return playSeqRef.current !== seqAtStart;
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : '';
+          if (msg === 'read-refused') convertFailRef.current = 'read';
+          else if (msg === 'too-large') convertFailRef.current = 'large';
+          return false;
+        }
+      };
+      // Two doors into a candidate's file, best first. A TorBox
+      // credential (the connected account, or the key the
+      // Torrentio URL itself carries) can mint a first-class
+      // download link through TorBox's own API, but only for
+      // torrents already in the account; the addon's resolve
+      // link is the other door. Some hosts will not let a web
+      // page read their bytes at all, so each door is tried.
+      const tryConvertCandidate = async (
+        c2: StreamCandidate,
+        tbIds?: { torrentId?: number; fileId?: number },
+      ): Promise<boolean> => {
+        const tbT = c2.url ? parseTorrentioTorbox(c2.url) : null;
+        const cred =
+          connect.provider === 'torbox' && connect.key
+            ? connect.key
+            : tbT
+              ? tbT.key
+              : null;
+        const infoHash = tbT ? tbT.infoHash : (c2.infoHash ?? undefined);
+        const filename = tbT ? tbT.filename : c2.filename;
+        let apiUrl: string | null = null;
+        if (cred && infoHash) {
+          apiUrl = await tbDownloadLinkForHash(cred, {
+            torrentId: tbIds?.torrentId,
+            fileId: tbIds?.fileId,
+            infoHash,
+            filename,
+          }).catch(() => null);
+        }
+        if (apiUrl && !/\.m3u8($|\?)/i.test(apiUrl)) {
+          if (await attemptConvert(apiUrl)) return true;
+        }
+        if (playSeqRef.current !== seqAtStart) return true;
+        const resolved = await resolveCandidate(c2).catch(() => null);
+        const srcUrl = resolved && resolved.url ? resolved.url : null;
+        if (srcUrl && srcUrl !== apiUrl && !/\.m3u8($|\?)/i.test(srcUrl)) {
+          if (await attemptConvert(srcUrl)) return true;
+        }
+        return playSeqRef.current !== seqAtStart;
+      };
       if (
         !transcodeTriedRef.current &&
         connect.provider === 'realdebrid' &&
@@ -1017,100 +1109,23 @@ export default function App() {
         }
       }
 
-      // In-browser conversion rung: the last resort before the
-      // ladder moves on. A format failure on a file the browser
-      // cannot decode (an MKV container, AC3/DTS/EAC3 audio) is
-      // converted right here on the device: the video is copied
-      // untouched, only the audio is re-encoded, and nothing is
-      // uploaded anywhere. One attempt per target; any failure
-      // (the source refuses range reads, the file is too large
-      // to hold in memory, the engine cannot load) falls through
-      // to the ladder unchanged.
+      // In-browser conversion rung: on a format failure, try
+      // converting the candidate that just failed before the
+      // ladder moves on. Any failure (the torrent is not in the
+      // account, the source refuses page reads, the file is too
+      // large to hold in memory) falls through unchanged; the
+      // exhaustion sweep below retries with other sources.
       if (!convertTriedRef.current && formatKinds.includes(kind)) {
         convertTriedRef.current = true;
-        const seqAtStart = playSeqRef.current;
-        const attemptConvert = async (u: string): Promise<boolean> => {
-          try {
-            const { convertToMp4 } = await import('./lib/player/convert.ts');
-            setWatchStatus({
-              msg: 'That file would not play directly, so your browser is converting it. Nothing is uploaded.',
-            });
-            const blobUrl = await convertToMp4(u, {
-              onProgress: (p) => {
-                setWatchStatus({
-                  msg:
-                    'Converting this file in your browser so it can play: ' +
-                    Math.max(1, Math.round(p.fraction * 100)) +
-                    '%',
-                });
-              },
-            });
-            const v = videoRef.current;
-            if (
-              blobUrl &&
-              v &&
-              playSeqRef.current === seqAtStart &&
-              currentTargetRef.current === target
-            ) {
-              setWatchStatus({
-                msg: 'That file would not play directly, so this is the copy your browser converted.',
-              });
-              segmentsLoadedForRef.current = '';
-              attachSource(blobUrl);
-              const pr = v.play();
-              if (pr && pr.catch) pr.catch(() => {});
-              return true;
-            }
-            // The user moved on while it converted; the new play
-            // owns the player, so this ladder stops here either way.
-            return playSeqRef.current !== seqAtStart;
-          } catch (e) {
-            const msg = e instanceof Error ? e.message : '';
-            if (msg === 'read-refused') convertFailRef.current = 'read';
-            else if (msg === 'too-large') convertFailRef.current = 'large';
-            return false;
-          }
-        };
+        convertAttemptsRef.current += 1;
         try {
-          // Two doors into the file, best first. A TorBox
-          // credential (the connected account, or the key the
-          // Torrentio URL itself carries) can mint a first-class
-          // download link through TorBox's own API; the addon's
-          // resolve link is the other door. Some hosts will not
-          // let a web page read their bytes at all, so each door
-          // is tried before the ladder moves on.
-          const tbT =
-            tbTargetRef.current ??
-            (cand.url ? parseTorrentioTorbox(cand.url) : null);
-          const cred =
-            connect.provider === 'torbox' && connect.key
-              ? connect.key
-              : tbT
-                ? tbT.key
-                : null;
-          const infoHash = tbT ? tbT.infoHash : (cand.infoHash ?? undefined);
-          const filename = tbT ? tbT.filename : cand.filename;
-          let converted = false;
-          let apiUrl: string | null = null;
-          if (cred && infoHash) {
-            apiUrl = await tbDownloadLinkForHash(cred, {
+          if (
+            await tryConvertCandidate(cand, {
               torrentId: lastResolveRef.current.tbItemId,
               fileId: lastResolveRef.current.tbFileId,
-              infoHash,
-              filename,
-            }).catch(() => null);
-          }
-          if (apiUrl && !/\.m3u8($|\?)/i.test(apiUrl)) {
-            converted = await attemptConvert(apiUrl);
-          }
-          if (!converted && playSeqRef.current === seqAtStart) {
-            const resolved = await resolveCandidate(cand).catch(() => null);
-            const srcUrl = resolved && resolved.url ? resolved.url : null;
-            if (srcUrl && srcUrl !== apiUrl && !/\.m3u8($|\?)/i.test(srcUrl)) {
-              converted = await attemptConvert(srcUrl);
-            }
-          }
-          if (converted) return;
+            })
+          )
+            return;
         } catch {
           /* fall through to the ladder */
         }
@@ -1123,6 +1138,38 @@ export default function App() {
       }
       const ranked = currentRankedRef.current;
       if (ranked.length && ladderRef.current.failures.length) {
+        // Conversion sweep: the rung only tried the candidate
+        // that failed first. A different source for the same
+        // episode may already sit in the user's TorBox cloud
+        // even when the first pick does not, and only a source
+        // in the account can be read for conversion. Before
+        // giving up, try a few more sources, confirmed-cached
+        // and smallest first (conversion time is download time).
+        if (!convertSweepRef.current) {
+          convertSweepRef.current = true;
+          const pool = ranked
+            .filter((r) => r.candidate !== cand)
+            .slice()
+            .sort((a, b) => {
+              const ca = a.candidate.cached === true ? 0 : 1;
+              const cb = b.candidate.cached === true ? 0 : 1;
+              if (ca !== cb) return ca - cb;
+              return (
+                (a.candidate.size ?? Number.MAX_SAFE_INTEGER) -
+                (b.candidate.size ?? Number.MAX_SAFE_INTEGER)
+              );
+            });
+          for (const entry of pool) {
+            if (convertAttemptsRef.current >= 3) break;
+            if (playSeqRef.current !== seqAtStart) return;
+            convertAttemptsRef.current += 1;
+            try {
+              if (await tryConvertCandidate(entry.candidate)) return;
+            } catch {
+              /* try the next source */
+            }
+          }
+        }
         setWatchStatus(EMPTY_STATUS);
         setPanelC({
           count: ranked.length,
@@ -1252,6 +1299,8 @@ export default function App() {
     tbPlanRef.current = false;
     convertTriedRef.current = false;
     convertFailRef.current = null;
+    convertAttemptsRef.current = 0;
+    convertSweepRef.current = false;
     probeChaptersRef.current = null;
     segmentsLoadedForRef.current = '';
     seekEvidenceRef.current = new SeekEvidence();
@@ -1334,6 +1383,8 @@ export default function App() {
     tbPlanRef.current = false;
     convertTriedRef.current = false;
     convertFailRef.current = null;
+    convertAttemptsRef.current = 0;
+    convertSweepRef.current = false;
     setPanelB(null);
     setPanelC(null);
     await startCandidate(target, entry, ranked.length ? ranked : [entry], carry);
