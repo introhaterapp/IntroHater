@@ -41,3 +41,6 @@ server_err.log
 # Test output and debug files
 test_output*.txt
 *.bak
+
+# Private deployment-only modules (loaded optionally at runtime)
+boxonly/
