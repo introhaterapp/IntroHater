@@ -19,6 +19,15 @@ jest.mock('../../src/services/mongodb', () => ({
     getCollection: jest.fn(async (name) => mockCollections[name] || null)
 }));
 
+jest.mock('../../src/config/upstream', () => {
+    const actual = jest.requireActual('../../src/config/upstream');
+    return {
+        ...actual,
+        SOURCE_TAXONOMY: ['alpha-source', 'gamma-source', 'auto-import', 'beta-source', 'omega-source', 'sigma-source', 'community', 'device', 'api'],
+        AUTOMATED_SOURCES: ['omega-source', 'importer', 'fallback', 'chapter', 'chapter-bot', 'sigma-source', 'dump', 'alpha-source'],
+        TRUSTED_SOURCES: ['alpha-source', 'gamma-source', 'auto-import', 'beta-source', 'omega-source', 'sigma-source']
+    };
+});
 const events = require('../../src/services/events');
 const visitorCounts = require('../../src/services/visitor-counts');
 const { hstDateKey } = require('../../src/services/daily-stats');
@@ -111,17 +120,17 @@ describe('events sanitizeEvent', () => {
     });
 
     it('stores whitelisted sources on lookup hits only — never on misses or other types', () => {
-        const hit = events.sanitizeEvent({ type: 'lookup', hit: true, sources: ['external-source', 'external-source-d', 'external-source'] });
-        expect(hit.sources).toEqual(['external-source-d', 'external-source']);
+        const hit = events.sanitizeEvent({ type: 'lookup', hit: true, sources: ['omega-source', 'alpha-source', 'omega-source'] });
+        expect(hit.sources).toEqual(['alpha-source', 'omega-source']);
         // A miss carries no sources field, even if a caller passes one.
-        expect(events.sanitizeEvent({ type: 'lookup', hit: false, sources: ['external-source-d'] }).sources).toBeUndefined();
-        expect(events.sanitizeEvent({ type: 'lookup', sources: ['external-source-d'] }).sources).toBeUndefined();
+        expect(events.sanitizeEvent({ type: 'lookup', hit: false, sources: ['alpha-source'] }).sources).toBeUndefined();
+        expect(events.sanitizeEvent({ type: 'lookup', sources: ['alpha-source'] }).sources).toBeUndefined();
         // Other event types never carry it.
-        expect(events.sanitizeEvent({ type: 'skip', sources: ['external-source-d'] }).sources).toBeUndefined();
+        expect(events.sanitizeEvent({ type: 'skip', sources: ['alpha-source'] }).sources).toBeUndefined();
         // Values outside the source-tag whitelist are dropped, so a
         // contributor identity can never land in the collection here.
         expect(events.sanitizeEvent({ type: 'lookup', hit: true, sources: ['rd:some-user', 'dev:0123abcd'] }).sources).toBeUndefined();
-        expect(events.sanitizeEvent({ type: 'lookup', hit: true, sources: ['external-source-c', 'rd:some-user'] }).sources).toEqual(['external-source-c']);
+        expect(events.sanitizeEvent({ type: 'lookup', hit: true, sources: ['sigma-source', 'rd:some-user'] }).sources).toEqual(['sigma-source']);
         expect(events.sanitizeEvent({ type: 'lookup', hit: true, sources: [] }).sources).toBeUndefined();
     });
 });
@@ -129,18 +138,18 @@ describe('events sanitizeEvent', () => {
 describe('events sourcesForSegments', () => {
     it('returns the distinct sorted source tags of the segments served', () => {
         const segments = [
-            { start: 0, end: 90, label: 'Intro', source: 'external-source' },
-            { start: 2500, end: 2580, label: 'Credits', source: 'external-source-d' },
-            { start: 100, end: 130, label: 'Recap', source: 'external-source' }
+            { start: 0, end: 90, label: 'Intro', source: 'omega-source' },
+            { start: 2500, end: 2580, label: 'Credits', source: 'alpha-source' },
+            { start: 100, end: 130, label: 'Recap', source: 'omega-source' }
         ];
-        expect(events.sourcesForSegments(segments)).toEqual(['external-source-d', 'external-source']);
+        expect(events.sourcesForSegments(segments)).toEqual(['alpha-source', 'omega-source']);
     });
 
     it('buckets contributor identities and missing sources as community', () => {
         expect(events.sourcesForSegments([{ source: 'rd:some-user' }])).toEqual(['community']);
         expect(events.sourcesForSegments([{ source: 'dev:0123abcd' }])).toEqual(['community']);
         expect(events.sourcesForSegments([{ start: 0, end: 10 }])).toEqual(['community']);
-        expect(events.sourcesForSegments([{ source: 'external-source-c' }, { source: 'someuser' }])).toEqual(['community', 'external-source-c']);
+        expect(events.sourcesForSegments([{ source: 'sigma-source' }, { source: 'someuser' }])).toEqual(['community', 'sigma-source']);
     });
 
     it('returns an empty array when nothing was served', () => {
@@ -173,7 +182,7 @@ describe('events record + flush', () => {
         events.recordFromRequest({
             type: 'lookup', videoId: 'tt0903747:1:1', endpoint: '/api/v1/segments', hit: true, status: 200,
             sources: events.sourcesForSegments([
-                { source: 'external-source' }, { source: 'external-source-d' }, { source: 'external-source' }, { source: 'rd:some-user' }
+                { source: 'omega-source' }, { source: 'alpha-source' }, { source: 'omega-source' }, { source: 'rd:some-user' }
             ])
         }, req, '/api/v1/segments');
         events.recordFromRequest({
@@ -183,7 +192,7 @@ describe('events record + flush', () => {
 
         const docs = await drainAndCollect();
         expect(docs).toHaveLength(2);
-        expect(docs[0].sources).toEqual(['external-source-d', 'community', 'external-source']);
+        expect(docs[0].sources).toEqual(['alpha-source', 'community', 'omega-source']);
         expect(docs[1].hit).toBe(false);
         expect(docs[1].sources).toBeUndefined();
     });
@@ -205,7 +214,7 @@ describe('events record + flush', () => {
 describe('events summarizeDay', () => {
     it('computes totals, hit rate, per-client splits, top misses, and error buckets', () => {
         const day = [
-            { type: 'lookup', videoId: 'tt1:1:1', client: 'stremio', hit: true, sources: ['external-source', 'external-source-d'] },
+            { type: 'lookup', videoId: 'tt1:1:1', client: 'stremio', hit: true, sources: ['omega-source', 'alpha-source'] },
             { type: 'lookup', videoId: 'tt2:1:1', client: 'stremio', hit: false },
             { type: 'lookup', videoId: 'tt2:1:1', client: 'jellyfin', hit: false },
             { type: 'lookup', videoId: 'tt3:1:1', client: 'jellyfin', hit: false },
@@ -239,7 +248,7 @@ describe('events summarizeDay', () => {
         ]);
         expect(s.byClient.stremio).toEqual({ lookups: 2, hits: 1, misses: 1, skips: 2, plays: 1 });
         // One credit per source per lookup served; misses credit none.
-        expect(s.bySource).toEqual({ external-source-d: 1, external-source: 1 });
+        expect(s.bySource).toEqual({ 'alpha-source': 1, 'omega-source': 1 });
         expect(s.errorsByEndpoint).toEqual([
             { endpoint: '/api/v1/segments', status: 500, count: 2 },
             { endpoint: '/api/search', status: 429, count: 1 }
@@ -248,14 +257,14 @@ describe('events summarizeDay', () => {
 
     it('accumulates per-source served counts across the day', () => {
         const day = [
-            { type: 'lookup', videoId: 'tt1:1:1', client: 'stremio', hit: true, sources: ['external-source'] },
-            { type: 'lookup', videoId: 'tt2:1:1', client: 'jellyfin', hit: true, sources: ['external-source', 'external-source-c'] },
+            { type: 'lookup', videoId: 'tt1:1:1', client: 'stremio', hit: true, sources: ['omega-source'] },
+            { type: 'lookup', videoId: 'tt2:1:1', client: 'jellyfin', hit: true, sources: ['omega-source', 'sigma-source'] },
             { type: 'lookup', videoId: 'tt3:1:1', client: 'jellyfin', hit: true, sources: ['community'] },
             { type: 'lookup', videoId: 'tt4:1:1', client: 'jellyfin', hit: true },
             { type: 'lookup', videoId: 'tt5:1:1', client: 'jellyfin', hit: false }
         ];
         const s = events.summarizeDay(day, '2026-12-20');
-        expect(s.bySource).toEqual({ external-source: 2, external-source-c: 1, community: 1 });
+        expect(s.bySource).toEqual({ 'omega-source': 2, 'sigma-source': 1, community: 1 });
     });
 });
 

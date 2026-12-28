@@ -29,6 +29,15 @@ jest.mock('../../src/services/mongodb', () => ({
     close: jest.fn().mockResolvedValue()
 }));
 
+jest.mock('../../src/config/upstream', () => {
+    const actual = jest.requireActual('../../src/config/upstream');
+    return {
+        ...actual,
+        SOURCE_TAXONOMY: ['alpha-source', 'gamma-source', 'auto-import', 'beta-source', 'omega-source', 'kappa-source', 'community', 'device', 'api'],
+        AUTOMATED_SOURCES: ['omega-source', 'importer', 'fallback', 'chapter', 'chapter-bot', 'kappa-source', 'dump', 'alpha-source'],
+        TRUSTED_SOURCES: ['alpha-source', 'gamma-source', 'auto-import', 'beta-source', 'omega-source', 'kappa-source']
+    };
+});
 const {
     trustedSources,
     decideConflict,
@@ -44,13 +53,13 @@ const cluster = (support, sources, medianStart, medianEnd) => ({
 describe('trustedSources', () => {
     test('keeps only sources at or above 85 percent agreement', () => {
         const trusted = trustedSources([
-            { source: 'external-source-c', agreement: 0.9308 },
-            { source: 'external-source', agreement: 0.85 },
-            { source: 'external-source-d', agreement: 0.8499 },
+            { source: 'kappa-source', agreement: 0.9308 },
+            { source: 'omega-source', agreement: 0.85 },
+            { source: 'alpha-source', agreement: 0.8499 },
             { source: 'empty', agreement: null },
             { source: 'user', agreement: 0.6795 }
         ]);
-        expect([...trusted].sort()).toEqual(['external-source-c', 'external-source']);
+        expect([...trusted].sort()).toEqual(['kappa-source', 'omega-source']);
     });
 
     test('empty report means no trusted sources', () => {
@@ -60,7 +69,7 @@ describe('trustedSources', () => {
 });
 
 describe('decideConflict', () => {
-    const trusted = new Set(['external-source-c', 'external-source', 'external-source-b', 'device']);
+    const trusted = new Set(['kappa-source', 'omega-source', 'beta-source', 'device']);
 
     test('support at exactly 2x the runner-up resolves for the winner', () => {
         const d = decideConflict([
@@ -75,7 +84,7 @@ describe('decideConflict', () => {
     test('support above 2x resolves even when the runner-up is trusted-backed', () => {
         const d = decideConflict([
             cluster(300, ['user'], 530, 590),
-            cluster(100, ['external-source-c'], 75, 165)
+            cluster(100, ['kappa-source'], 75, 165)
         ], trusted);
         expect(d.action).toBe('resolve');
         expect(d.rule).toBe('conflict-support-2x');
@@ -85,7 +94,7 @@ describe('decideConflict', () => {
     test('only the runner-up trusted-backed resolves for the runner-up', () => {
         const d = decideConflict([
             cluster(150, ['user'], 530, 590),
-            cluster(100, ['external-source-c'], 75, 165)
+            cluster(100, ['kappa-source'], 75, 165)
         ], trusted);
         expect(d.action).toBe('resolve');
         expect(d.rule).toBe('conflict-reputation');
@@ -94,7 +103,7 @@ describe('decideConflict', () => {
 
     test('only the winner trusted-backed resolves for the winner by reputation', () => {
         const d = decideConflict([
-            cluster(150, ['external-source'], 530, 590),
+            cluster(150, ['omega-source'], 530, 590),
             cluster(100, ['user'], 75, 165)
         ], trusted);
         expect(d.action).toBe('resolve');
@@ -104,8 +113,8 @@ describe('decideConflict', () => {
 
     test('both backed and far apart stays ambiguous', () => {
         const d = decideConflict([
-            cluster(150, ['external-source-c'], 530, 590),
-            cluster(100, ['external-source-b'], 75, 165)
+            cluster(150, ['kappa-source'], 530, 590),
+            cluster(100, ['beta-source'], 75, 165)
         ], trusted);
         expect(d.action).toBe('leave');
         expect(d.rule).toBe('conflict-ambiguous');
@@ -217,7 +226,7 @@ describe('formatLog', () => {
                 ts: new Date('2026-12-24T00:00:00Z'), dryRun: true,
                 resolvedConflicts: 1, heldApproved: 2, heldRejected: 3,
                 leftAmbiguous: 4, leftHeld: 5,
-                trustedSources: ['external-source-c'], warnings: []
+                trustedSources: ['kappa-source'], warnings: []
             },
             actions: [
                 { kind: 'conflict', fullId: 'tt1:1:1', label: 'Intro', action: 'resolve', rule: 'conflict-support-2x', keepStart: 530, keepEnd: 590 },

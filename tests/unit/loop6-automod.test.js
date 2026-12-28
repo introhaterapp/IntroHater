@@ -15,6 +15,15 @@ jest.mock('../../src/repositories/user.repository', () => mockUserRepo);
 jest.mock('../../src/repositories/cache.repository', () => mockCacheRepo);
 jest.mock('../../src/services/mongodb', () => mockMongo);
 
+jest.mock('../../src/config/upstream', () => {
+    const actual = jest.requireActual('../../src/config/upstream');
+    return {
+        ...actual,
+        SOURCE_TAXONOMY: ['external-source-d', 'external-source-e', 'auto-import', 'external-source-b', 'external-source', 'external-source-c', 'community', 'device', 'api'],
+        AUTOMATED_SOURCES: ['external-source', 'importer', 'fallback', 'chapter', 'chapter-bot', 'external-source-c', 'dump', 'external-source-d'],
+        TRUSTED_SOURCES: ['external-source-d', 'external-source-e', 'auto-import', 'external-source-b', 'external-source', 'external-source-c']
+    };
+});
 const automod = require('../../src/services/automod');
 
 const AGED = new Date(Date.now() - 30 * 86400000).toISOString();
