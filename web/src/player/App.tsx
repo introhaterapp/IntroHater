@@ -1597,6 +1597,7 @@ export default function App() {
     convertAttemptsRef.current = 0;
     convertAttemptedRef.current.clear();
     playStartedAtRef.current = Date.now();
+    setVideoStarted(false);
     convertSweepRef.current = false;
     setActivity([]);
     setActivityOpen(true);
@@ -1688,6 +1689,7 @@ export default function App() {
     convertAttemptsRef.current = 0;
     convertAttemptedRef.current.clear();
     playStartedAtRef.current = Date.now();
+    setVideoStarted(false);
     convertSweepRef.current = false;
     setActivity([]);
     setActivityOpen(true);
