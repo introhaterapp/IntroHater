@@ -397,6 +397,10 @@ export default function App() {
   // fails, this is the difference between a dead end and a story
   // the user can act on or send us.
   const [activity, setActivity] = useState<string[]>([]);
+  // The activity log is open while a play is loading (that is
+  // when it matters) and closes itself once playback starts;
+  // the user can reopen it any time.
+  const [activityOpen, setActivityOpen] = useState(true);
   const activityListRef = useRef<HTMLOListElement | null>(null);
   useEffect(() => {
     const el = activityListRef.current;
@@ -459,6 +463,11 @@ export default function App() {
   const convertTriedRef = useRef(false);
   const convertFailRef = useRef<'read' | 'large' | 'stalled' | null>(null);
   const streamHandleRef = useRef<{ detach(): void } | null>(null);
+  // True while a streaming conversion owns the video element:
+  // its duration is only the part converted so far, so the
+  // metadata verdict and the usual segment setup must not run
+  // against it (the conversion path sets segments up itself).
+  const streamingRef = useRef(false);
   const convertAttemptsRef = useRef(0);
   const convertSweepRef = useRef(false);
   const hlsRef = useRef<Hls | null>(null);
@@ -795,6 +804,7 @@ export default function App() {
   function attachSource(url: string) {
     const v = videoRef.current;
     if (!v) return;
+    streamingRef.current = false;
     if (streamHandleRef.current) {
       streamHandleRef.current.detach();
       streamHandleRef.current = null;
@@ -839,6 +849,24 @@ export default function App() {
     ) {
       // iOS WebKit cannot load these containers at all; do
       // not even spend a resolve on them.
+      await failAndAdvance('container');
+      return;
+    }
+    if (
+      isIOSPlatform() &&
+      c.meta.audioCodec &&
+      ['ac3', 'eac3', 'dts', 'truehd', 'flac'].includes(c.meta.audioCodec)
+    ) {
+      // iOS WebKit cannot decode this audio either; a direct
+      // attempt would only burn the metadata and first-frame
+      // timers before failing the same way. Go straight to
+      // the rungs, which convert this same file.
+      logActivity(
+        shortName(c.filename) +
+          ': its ' +
+          c.meta.audioCodec.toUpperCase() +
+          ' audio cannot play in this browser, going straight to conversion',
+      );
       await failAndAdvance('container');
       return;
     }
@@ -1011,8 +1039,11 @@ export default function App() {
             });
             setConvertUi({ label, fraction: 0 });
             destroyHls();
+            streamingRef.current = true;
+            let streamPlaying = false;
             const handle = await convertToMp4Stream(u, vEl, {
               onProgress: (p) => {
+                if (streamPlaying) return;
                 setConvertUi({ label, fraction: p.fraction });
                 setWatchStatus({
                   msg:
@@ -1022,13 +1053,28 @@ export default function App() {
                 });
               },
               onFirstFrame: () => {
+                streamPlaying = true;
                 logActivity('The converted copy of ' + label + ' is playing, the rest is still converting');
                 setWatchStatus({
                   msg: 'That file would not play directly, so this is the copy your browser converted.',
                 });
                 setConvertUi(null);
+                // Segments belong to the episode's real length,
+                // not the element's partial duration: set them
+                // up against the reference duration.
+                segmentsLoadedForRef.current = '';
+                void setupSegments(videoRef.current?.duration || 0, { streaming: true });
+                // Autoplay can be refused without a tap. If the
+                // converted copy is sitting paused, offer the
+                // big tap target, not just the small controls
+                // button.
+                setTimeout(() => {
+                  const vv = videoRef.current;
+                  if (vv && vv.paused && streamHandleRef.current) setNeedsTap(true);
+                }, 900);
               },
               onError: () => {
+                streamingRef.current = false;
                 if (playSeqRef.current === seqAtStart && currentTargetRef.current === target) {
                   logActivity(label + ': the streaming conversion stopped early');
                   void failAndAdvance('media-error');
@@ -1037,10 +1083,10 @@ export default function App() {
             });
             if (playSeqRef.current !== seqAtStart || currentTargetRef.current !== target) {
               handle.detach();
+              streamingRef.current = false;
               return playSeqRef.current !== seqAtStart;
             }
             streamHandleRef.current = handle;
-            segmentsLoadedForRef.current = '';
             return true;
           } catch (e) {
             const msg = e instanceof Error ? e.message : '';
@@ -1062,6 +1108,7 @@ export default function App() {
               setConvertUi(null);
               return false;
             }
+            streamingRef.current = false;
             logActivity('Streaming conversion is not available for ' + label + ', converting the whole file instead');
           }
         }
@@ -1395,7 +1442,7 @@ export default function App() {
   }
 
   /* ---------------- segments and confidence ---------------- */
-  async function setupSegments(duration: number): Promise<void> {
+  async function setupSegments(duration: number, opts?: { streaming?: boolean }): Promise<void> {
     const target = currentTargetRef.current;
     const v = videoRef.current;
     if (!target || !v) return;
@@ -1409,8 +1456,15 @@ export default function App() {
       epSegs = single.byEpisode.get(target.episode);
     }
     const segs = epSegs ? epSegs.segments : [];
-    // Duration observation for reference medians (Phase 0 write path).
-    void fetchSegments(vid, undefined, duration).catch(() => undefined);
+    // Duration observation for reference medians (Phase 0 write
+    // path). A streaming conversion's element duration is only
+    // the part converted so far: not an observation, and its
+    // segments must be classified against the episode's real
+    // (reference) length instead of the partial one.
+    if (!opts?.streaming) {
+      void fetchSegments(vid, undefined, duration).catch(() => undefined);
+    }
+    const classifyDur = opts?.streaming ? (epSegs?.referenceDuration ?? duration) : duration;
 
     const cand = currentCandidateRef.current;
     const fpKey = cand ? releaseFingerprintKey(fingerprintOf(cand)) : '';
@@ -1418,7 +1472,7 @@ export default function App() {
     const chapters = probeChaptersRef.current;
     const engine = engineRef.current!;
     const classified = segs.map((s) =>
-      classifySegment(s, duration, {
+      classifySegment(s, classifyDur, {
         chapters,
         fpsConfirmed: fpsSet.has(fpKey),
         seekOffset: seekEvidenceRef.current.confirmed(s),
@@ -1434,7 +1488,7 @@ export default function App() {
     if (held && !eShownRef.current.has(vid)) {
       eShownRef.current.add(vid);
       const pub = engine.getSegments().find((g) => g.label === held.label && g.start === held.start);
-      setEToast({ seg: pub || (held as EngineSegment), fileSec: duration, refSec: held.referenceDuration! });
+      setEToast({ seg: pub || (held as EngineSegment), fileSec: classifyDur, refSec: held.referenceDuration! });
     }
 
     // Sticky release memory: a clean play records its fingerprint
@@ -1474,10 +1528,12 @@ export default function App() {
     convertTriedRef.current = false;
     convertFailRef.current = null;
     doorAuthRef.current = null;
+    streamingRef.current = false;
     if (streamHandleRef.current) { streamHandleRef.current.detach(); streamHandleRef.current = null; }
     convertAttemptsRef.current = 0;
     convertSweepRef.current = false;
     setActivity([]);
+    setActivityOpen(true);
     probeChaptersRef.current = null;
     segmentsLoadedForRef.current = '';
     seekEvidenceRef.current = new SeekEvidence();
@@ -1561,10 +1617,12 @@ export default function App() {
     convertTriedRef.current = false;
     convertFailRef.current = null;
     doorAuthRef.current = null;
+    streamingRef.current = false;
     if (streamHandleRef.current) { streamHandleRef.current.detach(); streamHandleRef.current = null; }
     convertAttemptsRef.current = 0;
     convertSweepRef.current = false;
     setActivity([]);
+    setActivityOpen(true);
     setPanelB(null);
     setPanelC(null);
     await startCandidate(target, entry, ranked.length ? ranked : [entry], carry);
@@ -1913,7 +1971,7 @@ export default function App() {
       // duration, so judge it here: out of band against the
       // expected length, or under a minute with no reference at
       // all, is a failure like any other.
-      if (currentCandidateRef.current && isFinite(v.duration) && v.duration > 0) {
+      if (!streamingRef.current && currentCandidateRef.current && isFinite(v.duration) && v.duration > 0) {
         const exp = expectedRef.current;
         if ((exp && !durationInBand(v.duration, exp)) || (!exp && v.duration < 60)) {
           void failAndAdvance('duration-band');
@@ -1927,7 +1985,7 @@ export default function App() {
       }
       if (v.paused) setNeedsTap(true);
       const target = currentTargetRef.current;
-      if (target && v.duration) {
+      if (target && v.duration && !streamingRef.current) {
         void setupSegments(v.duration);
         void nextEpisodeOf(target).then((n) => {
           nextTargetRef.current = n;
@@ -1994,6 +2052,7 @@ export default function App() {
       // missing picture and advance the ladder.
       if (v.videoWidth > 0) clearPlayTimers();
       setNeedsTap(false);
+      setActivityOpen(false);
     };
 
     v.addEventListener('timeupdate', onTime);
@@ -2318,7 +2377,11 @@ export default function App() {
           </div>
         )}
         {activity.length > 0 && (
-          <details className="activityPanel">
+          <details
+            className="activityPanel"
+            open={activityOpen}
+            onToggle={(e) => setActivityOpen((e.target as HTMLDetailsElement).open)}
+          >
             <summary>What the player is doing</summary>
             <ol ref={activityListRef}>
               {activity.map((a, i) => (
