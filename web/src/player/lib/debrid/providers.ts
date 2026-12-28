@@ -460,7 +460,7 @@ export function findStreamUrl(data: unknown): string | null {
 }
 
 const TORRENTIO_TB =
-  /\/(?:resolve\/)?torbox(?:=|\/)([^/]+)\/([a-fA-F0-9]{40})(?:\/([^/]+))?(?:\/([^/]+))?\/?$/;
+  /\/(?:resolve\/)?torbox(?:=|\/)([^/]+)\/([a-fA-F0-9]{40})((?:\/[^/]+)*)\/?$/;
 
 /**
  * Parse a Torrentio TorBox resolve URL into the credential, info
@@ -480,7 +480,7 @@ export function parseTorrentioTorbox(
   }
   const m = path.match(TORRENTIO_TB);
   if (!m) return null;
-  const [, key, hash, first, second] = m;
+  const [, key, hash, rest] = m;
   if (!key || key.length < 8) return null;
   const dec = (s?: string): string | undefined => {
     if (!s || s === 'null' || s === 'undefined') return undefined;
@@ -490,11 +490,17 @@ export function parseTorrentioTorbox(
       return s;
     }
   };
+  // Trailing segments after the hash vary by Torrentio
+  // generation: the classic format carries just the filename;
+  // the current one carries filename / file index / filename.
+  // The filename is the last segment that is not a bare index.
+  const segs = rest ? rest.split('/').filter(Boolean) : [];
   let filename: string | undefined;
-  if (second !== undefined) {
-    filename = /^\d+$/.test(second) ? dec(first) : dec(second);
-  } else if (first !== undefined && !/^\d+$/.test(first)) {
-    filename = dec(first);
+  for (let i = segs.length - 1; i >= 0; i--) {
+    if (!/^\d+$/.test(segs[i])) {
+      filename = dec(segs[i]);
+      if (filename) break;
+    }
   }
   return { key, infoHash: hash.toLowerCase(), filename };
 }
