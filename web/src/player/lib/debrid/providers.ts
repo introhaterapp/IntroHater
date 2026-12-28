@@ -504,6 +504,16 @@ export interface TbTranscodeTarget {
   fileId?: number;
   infoHash?: string;
   filename?: string;
+  /**
+   * When the torrent is not in the account yet, add it by magnet
+   * and wait briefly for it to register as ready. Torrentio's
+   * "cached" is TorBox's global cache, not the account's list:
+   * a globally cached torrent is not in the list until something
+   * adds it, and only listed torrents can mint download links.
+   * A cached add lands almost immediately; an uncached one keeps
+   * downloading in the account and the caller moves on.
+   */
+  allowAdd?: boolean;
 }
 
 /**
@@ -522,7 +532,20 @@ export async function tbTranscodeStream(
   let torrentId = target.torrentId;
   let fileId = target.fileId;
   if (torrentId == null && target.infoHash) {
-    const torrent = await adapter.findTorrentByHash(target.infoHash).catch(() => null);
+    let torrent = await adapter.findTorrentByHash(target.infoHash).catch(() => null);
+    if (!torrent && target.allowAdd) {
+      const magnet =
+        'magnet:?xt=urn:btih:' +
+        target.infoHash +
+        (target.filename ? '&dn=' + encodeURIComponent(target.filename) : '');
+      await adapter.createTorrent(magnet).catch(() => null);
+      for (let i = 0; i < 8 && !torrent; i++) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const t = await adapter.findTorrentByHash(target.infoHash).catch(() => null);
+        if (t && (t.download_finished || t.cached)) torrent = t;
+        else if (t && i >= 2) break; // present but still downloading
+      }
+    }
     if (!torrent) return null;
     torrentId = Number(torrent.id);
     const files = await adapter.getTorrentFiles(torrentId).catch(() => [] as TbFile[]);
@@ -571,7 +594,8 @@ export async function tbTranscodeStream(
  * The conversion rung feeds this link to the in-browser
  * converter when the addon's own resolve link cannot be read by
  * the page. Returns null when the torrent is not in the account
- * or no file matches.
+ * (and could not be added, see TbTranscodeTarget.allowAdd) or no
+ * file matches.
  */
 export async function tbDownloadLinkForHash(
   token: string,
@@ -582,7 +606,20 @@ export async function tbDownloadLinkForHash(
   let torrentId = target.torrentId;
   let fileId = target.fileId;
   if (torrentId == null && target.infoHash) {
-    const torrent = await adapter.findTorrentByHash(target.infoHash).catch(() => null);
+    let torrent = await adapter.findTorrentByHash(target.infoHash).catch(() => null);
+    if (!torrent && target.allowAdd) {
+      const magnet =
+        'magnet:?xt=urn:btih:' +
+        target.infoHash +
+        (target.filename ? '&dn=' + encodeURIComponent(target.filename) : '');
+      await adapter.createTorrent(magnet).catch(() => null);
+      for (let i = 0; i < 8 && !torrent; i++) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const t = await adapter.findTorrentByHash(target.infoHash).catch(() => null);
+        if (t && (t.download_finished || t.cached)) torrent = t;
+        else if (t && i >= 2) break; // present but still downloading
+      }
+    }
     if (!torrent) return null;
     torrentId = Number(torrent.id);
     const files = await adapter.getTorrentFiles(torrentId).catch(() => [] as TbFile[]);

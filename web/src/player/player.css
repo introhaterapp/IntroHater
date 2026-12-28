@@ -949,3 +949,23 @@
   cursor: pointer;
   box-shadow: 0 6px 24px rgba(30, 20, 5, 0.45);
 }
+
+.ihp .activityPanel {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted, #8a8f98);
+}
+.ihp .activityPanel summary {
+  cursor: pointer;
+  user-select: none;
+}
+.ihp .activityPanel ol {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.ihp .activityPanel li {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
