@@ -216,40 +216,7 @@ const TMDB = {
     BASE_URL: 'https://api.themoviedb.org/3'
 };
 
-const ANIME_TS = {
-    // B-3: env only — the client ID must never be committed to source.
-    // When unset, ExternalSourceE features degrade gracefully (callers check).
-    CLIENT_ID: process.env.ANIME_TS_CLIENT_ID || null,
-    BASE_URL: 'https://upstream.invalid/graphql'
-};
-
-const INTRO_LOOKUP = {
-    BASE_URL: 'https://upstream.invalid'
-};
-
-const MEDIA_LOOKUP = {
-    // Per-episode media lookup service. It is a different service from
-    // INTRO_LOOKUP above, with a different response shape. This used to
-    // point at the other service's host, so every lookup silently hit
-    // the wrong service.
-    BASE_URL: 'https://upstream.invalid/v4',
-    // Optional. Env only, never committed. Without a key the API allows
-    // 5,000 lookups/day per IP; with one it allows 100,000/day.
-    API_KEY: process.env.MEDIA_LOOKUP_API_KEY || null
-};
-
-const DUMP_IMPORT = {
-    // A public segment catalog publishes its whole database as a daily
-    // JSON dump. The importer is opt-in: it only runs when the env flag
-    // is set to 'true', so a deploy never starts an import on its own.
-    DUMP_URL: 'https://upstream.invalid/api/dump',
-    // The dump is also published as a daily GitHub release asset; the
-    // importer resolves the current asset URL from the Releases API
-    // and only falls back to DUMP_URL when that lookup fails.
-    RELEASES_API_URL: 'https://api.github.com/repos/ExternalSourceC-TV/external-source-c/releases/latest',
-    DUMP_ASSET_NAME: 'external-source-c-dump.json',
-    ENABLED: process.env.DUMP_IMPORT_ENABLED === 'true'
-};
+const { ANIME_TS, INTRO_LOOKUP, MEDIA_LOOKUP, DUMP_IMPORT } = require('./upstream');
 
 const SERVER = {
     PORT: process.env.PORT || 7005,

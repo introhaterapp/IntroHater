@@ -11,6 +11,7 @@ const userService = require('../services/user-service');
 const cacheService = require('../services/cache-service');
 const { requireDebridAuth: requireRdAuth, sessionOrDebridAuth } = require('../middleware/debridAuth');
 const { STATS, ANIME_TS } = require('../config/constants');
+const UPSTREAM = require('../config/upstream');
 
 
 
@@ -92,8 +93,7 @@ setInterval(refreshGlobalStats, STATS.REFRESH_INTERVAL_MS).unref();
 // background work). Definitions, kept honest:
 // - episodesTracked: distinct episodes we hold any lookup data for:
 //   episodes in the segment database plus every episode key in the
-//   ExternalSource and ExternalSourceB provider caches, plus ExternalSourceD cache entries
-//   (one per anime episode, keyed by MAL id).
+//   Provider caches, plus per-episode anime cache entries.
 // - mediaTracked: distinct shows we hold segments for or have walked
 //   with the mirror indexer, plus movies with segments.
 // (generousStats itself is declared next to globalStats above.)
@@ -105,26 +105,36 @@ async function refreshGenerousStats() {
         const caches = cacheRepository.collection;
         const skips = skipRepository.collection;
 
-        const epAgg = await caches.aggregate([
-            { $match: { key: /^(external-source|external-source-b):/ } },
-            { $project: { _id: { $substrCP: ['$key', { $add: [{ $indexOfCP: ['$key', ':'] }, 1] }, 64] } } },
-            {
-                $unionWith: {
-                    coll: 'skips',
-                    pipeline: [
-                        { $match: { fullId: /^tt\d+:\d+:\d+$/ } },
-                        { $project: { _id: '$fullId' } }
-                    ]
-                }
-            },
-            { $group: { _id: '$_id' } },
-            { $count: 'n' }
-        ], { allowDiskUse: true }).toArray();
-        const external-source-dEntries = await caches.countDocuments({ key: /^external-source-d:/ });
+        let epAgg;
+        let external-source-dEntries = 0;
+        if (UPSTREAM.TRACKING) {
+            epAgg = await caches.aggregate([
+                { $match: { key: UPSTREAM.TRACKING.SEGMENT_CACHE_KEY } },
+                { $project: { _id: { $substrCP: ['$key', { $add: [{ $indexOfCP: ['$key', ':'] }, 1] }, 64] } } },
+                {
+                    $unionWith: {
+                        coll: 'skips',
+                        pipeline: [
+                            { $match: { fullId: /^tt\d+:\d+:\d+$/ } },
+                            { $project: { _id: '$fullId' } }
+                        ]
+                    }
+                },
+                { $group: { _id: '$_id' } },
+                { $count: 'n' }
+            ], { allowDiskUse: true }).toArray();
+            external-source-dEntries = await caches.countDocuments({ key: UPSTREAM.TRACKING.ANISKIP_CACHE_KEY });
+        } else {
+            epAgg = await skips.aggregate([
+                { $match: { fullId: /^tt\d+:\d+:\d+$/ } },
+                { $group: { _id: '$fullId' } },
+                { $count: 'n' }
+            ]).toArray();
+        }
         const episodesTracked = (epAgg[0]?.n || 0) + external-source-dEntries;
 
         const series = new Set(await skips.distinct('seriesId'));
-        const stateDocs = await caches.find({ key: /^indexer:external-source_v3_state_[0-9]$/ }).toArray();
+        const stateDocs = UPSTREAM.TRACKING ? await caches.find({ key: UPSTREAM.TRACKING.INDEXER_STATE_KEY }).toArray() : [];
         for (const d of stateDocs) {
             try {
                 const v = typeof d.value === 'string' ? JSON.parse(d.value) : d.value;

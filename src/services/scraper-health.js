@@ -9,7 +9,7 @@ const SERVICE_CHECKS = [
     { key: 'torrentio', name: 'Torrentio', url: 'https://torrentio.strem.fun/manifest.json', timeout: 8000 },
     { key: 'comet', name: 'Comet', url: 'https://comet.elfhosted.com/manifest.json', timeout: 12000 },
     { key: 'mediafusion', name: 'MediaFusion', url: 'https://mediafusion.elfhosted.com/manifest.json', timeout: 8000 },
-    { key: 'intro-lookup', name: 'Intro lookup', url: 'https://upstream.invalid/intro?imdb_id=tt0944947&season=1&episode=1', timeout: 8000, isIntroLookup: true }
+    ...require('../config/upstream').EXTRA_HEALTH_CHECKS
 ];
 
 function evaluateManifestResponse(data) {
