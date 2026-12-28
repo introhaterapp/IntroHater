@@ -106,7 +106,7 @@ async function refreshGenerousStats() {
         const skips = skipRepository.collection;
 
         let epAgg;
-        let external-source-dEntries = 0;
+        let providerEntries = 0;
         if (UPSTREAM.TRACKING) {
             epAgg = await caches.aggregate([
                 { $match: { key: UPSTREAM.TRACKING.SEGMENT_CACHE_KEY } },
@@ -123,7 +123,7 @@ async function refreshGenerousStats() {
                 { $group: { _id: '$_id' } },
                 { $count: 'n' }
             ], { allowDiskUse: true }).toArray();
-            external-source-dEntries = await caches.countDocuments({ key: UPSTREAM.TRACKING.ANISKIP_CACHE_KEY });
+            providerEntries = await caches.countDocuments({ key: UPSTREAM.TRACKING.ANISKIP_CACHE_KEY });
         } else {
             epAgg = await skips.aggregate([
                 { $match: { fullId: /^tt\d+:\d+:\d+$/ } },
@@ -131,7 +131,7 @@ async function refreshGenerousStats() {
                 { $count: 'n' }
             ]).toArray();
         }
-        const episodesTracked = (epAgg[0]?.n || 0) + external-source-dEntries;
+        const episodesTracked = (epAgg[0]?.n || 0) + providerEntries;
 
         const series = new Set(await skips.distinct('seriesId'));
         const stateDocs = UPSTREAM.TRACKING ? await caches.find({ key: UPSTREAM.TRACKING.INDEXER_STATE_KEY }).toArray() : [];
