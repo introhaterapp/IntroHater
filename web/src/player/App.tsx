@@ -395,6 +395,11 @@ export default function App() {
   // fails, this is the difference between a dead end and a story
   // the user can act on or send us.
   const [activity, setActivity] = useState<string[]>([]);
+  const activityListRef = useRef<HTMLOListElement | null>(null);
+  useEffect(() => {
+    const el = activityListRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [activity]);
   const logActivity = (text: string) => {
     setActivity((prev) => [...prev.slice(-29), text]);
   };
@@ -976,10 +981,10 @@ export default function App() {
       // copied untouched, only undecodable audio re-encoded,
       // nothing uploaded anywhere.
       const seqAtStart = playSeqRef.current;
-      const attemptConvert = async (u: string, label: string): Promise<boolean> => {
+      const attemptConvert = async (u: string, label: string, door: string): Promise<boolean> => {
         try {
           const { convertToMp4 } = await import('./lib/player/convert.ts');
-          logActivity('Converting ' + label + ' in your browser');
+          logActivity('Converting ' + label + ' in your browser (' + door + ')');
           setWatchStatus({
             msg: 'That file would not play directly, so your browser is converting it. Nothing is uploaded.',
           });
@@ -1057,14 +1062,17 @@ export default function App() {
             allowAdd: true,
           }).catch(() => null);
         }
+        if (apiUrl) logActivity('Got a TorBox link for ' + shortName(c2.filename));
+        else if (cred && infoHash)
+          logActivity('No TorBox link for ' + shortName(c2.filename) + ' (not in your TorBox cloud, or still downloading)');
         if (apiUrl && !/\.m3u8($|\?)/i.test(apiUrl)) {
-          if (await attemptConvert(apiUrl, shortName(c2.filename))) return true;
+          if (await attemptConvert(apiUrl, shortName(c2.filename), 'TorBox link')) return true;
         }
         if (playSeqRef.current !== seqAtStart) return true;
         const resolved = await resolveCandidate(c2).catch(() => null);
         const srcUrl = resolved && resolved.url ? resolved.url : null;
         if (srcUrl && srcUrl !== apiUrl && !/\.m3u8($|\?)/i.test(srcUrl)) {
-          if (await attemptConvert(srcUrl, shortName(c2.filename))) return true;
+          if (await attemptConvert(srcUrl, shortName(c2.filename), 'addon link')) return true;
         }
         return playSeqRef.current !== seqAtStart;
       };
@@ -2166,7 +2174,7 @@ export default function App() {
         {activity.length > 0 && (
           <details className="activityPanel">
             <summary>What the player is doing</summary>
-            <ol>
+            <ol ref={activityListRef}>
               {activity.map((a, i) => (
                 <li key={i}>{a}</li>
               ))}
