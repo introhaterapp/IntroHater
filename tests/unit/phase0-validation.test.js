@@ -37,6 +37,17 @@ jest.mock('../../src/services/catalog', () => ({
     getShowByImdbId: jest.fn().mockResolvedValue(null),
     fetchMetadata: jest.fn().mockResolvedValue(null)
 }));
+jest.mock('../../src/config/upstream', () => {
+    const actual = jest.requireActual('../../src/config/upstream');
+    return {
+        ...actual,
+        // The flag-off legacy path trusts segments by source name; the
+        // suite's fixture source must be in the trusted list for that
+        // path to be exercised. (The flag-on path ignores names and
+        // trusts origins only, as the neighboring test asserts.)
+        TRUSTED_SOURCES: ['external-source-c']
+    };
+});
 
 describe('Phase 0 WS3 — validation service, origin trust, series hold', () => {
     let skipService;

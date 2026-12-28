@@ -8,6 +8,22 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # Suites that use the real repositories need a database; suites
+      # that sign session tokens need a secret. The token secret is a
+      # throwaway test value, never used outside CI.
+      MONGODB_URI: mongodb://127.0.0.1:27017/introhater-test
+      TOKEN_SECRET: <redacted>
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,6 +31,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci --ignore-scripts
+      # Page-serving suites (CSP, static pages) exercise the built site.
+      - run: npm run build
       - run: npm run test:unit
       - run: npm run test:integration
 

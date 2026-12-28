@@ -569,15 +569,15 @@ const fallbackImpl = (() => {
 })();
 
 async function fetchFallbackSegments(fullId) {
-    if (!fallbackImpl || typeof fallbackImpl.fetchFallbackSegments !== 'function') return null;
-    return fallbackImpl.fetchFallbackSegments(fullId, { parseEpisodeId });
+    if (!fallbackImpl || typeof fallbackImpl.fetchFallbackSegments !== 'function') return [];
+    return fallbackImpl.fetchFallbackSegments(fullId, { parseEpisodeId, getMalId, cacheRepository, axios, config: { ANIME_TS, INTRO_LOOKUP, MEDIA_LOOKUP } });
 }
 
 async function fetchMediaLookupDetailed(imdbId, season, episode) {
     if (!fallbackImpl || typeof fallbackImpl.fetchMediaLookupDetailed !== 'function') {
         return { segments: null, skippedNullEnd: 0, mismatch: false };
     }
-    return fallbackImpl.fetchMediaLookupDetailed(imdbId, season, episode);
+    return fallbackImpl.fetchMediaLookupDetailed(imdbId, season, episode, { cacheRepository, axios, config: { ANIME_TS, INTRO_LOOKUP, MEDIA_LOOKUP } });
 }
 
 async function fetchMediaLookup(imdbId, season, episode) {

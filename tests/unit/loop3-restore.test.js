@@ -7,6 +7,7 @@ jest.mock('../../src/services/events', () => ({
     recordFromRequest: jest.fn(),
     record: jest.fn(),
     sourcesForSegments: jest.fn(() => []),
+    clientFor: jest.fn(() => 'unknown'),
     CLIENT_TYPES: ['stremio', 'jellyfin', 'emby', 'extension', 'kodi', 'mpv', 'api-direct', 'web', 'unknown'],
     visitorHashForActor: jest.fn(() => 'hash')
 }));

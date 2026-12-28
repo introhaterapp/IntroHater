@@ -29,6 +29,16 @@ jest.mock('../../src/repositories/banner.repository', () => ({
 }));
 jest.mock('axios');
 
+const fs = require('fs');
+const path = require('path');
+// The indexer admin routes live in a private module
+// (src/routes/private/moderation-indexer.impl.js), which is not part
+// of the public repository. The test for them runs only where the
+// module is present; in public CI it is skipped and the skip shows
+// in the suite output.
+const INDEXER_ROUTES_PRESENT = fs.existsSync(path.join(__dirname, '../../src/routes/private/moderation-indexer.impl.js'));
+const itImpl = INDEXER_ROUTES_PRESENT ? it : it.skip;
+
 function buildApp() {
     jest.resetModules();
     const moderationRouter = require('../../src/routes/moderation');
@@ -120,6 +130,14 @@ describe('admin session auth (moderation routes)', () => {
         const pending = await request(app).post('/api/admin/pending').set('Cookie', cookie).send({});
         expect(pending.statusCode).toBe(200);
         expect(pending.body).toEqual({ pending: [], reported: [] });
+    });
+
+    itImpl('session cookie unlocks the private indexer admin routes', async () => {
+        process.env.ADMIN_PASSWORD = 's3cret-admin';
+        const app = buildApp();
+        const login = await request(app).post('/api/admin/login').send({ password: 's3cret-admin' });
+        const cookie = sessionCookieFrom(login);
+        expect(cookie).toBeTruthy();
 
         const indexer = await request(app).post('/api/admin/indexer/status').set('Cookie', cookie).send({});
         expect(indexer.statusCode).toBe(200);

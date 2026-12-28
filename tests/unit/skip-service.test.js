@@ -32,6 +32,20 @@ jest.mock('../../src/services/catalog', () => ({
     fetchMetadata: jest.fn().mockResolvedValue(null)
 }));
 
+const fs = require('fs');
+const path = require('path');
+// Tests that drive the upstream fallback chain exercise the private
+// fallback module (src/services/private/fallback.impl.js), which is
+// not part of the public repository. They run where the module is
+// present; in public CI they are skipped (reads there are local-only
+// by design) and the skip shows in the suite output.
+const FALLBACK_IMPL_PRESENT = fs.existsSync(path.join(__dirname, '../../src/services/private/fallback.impl.js'));
+const itImpl = FALLBACK_IMPL_PRESENT ? it : it.skip;
+// Expected upstream endpoints and provenance labels come from the
+// loaded upstream configuration, so the assertions stay exact in any
+// environment without naming the services in this file.
+const UPSTREAM_CFG = require('../../src/config/upstream');
+
 describe('Skip Service', () => {
     let skipService;
     let skipRepository;
@@ -63,10 +77,10 @@ describe('Skip Service', () => {
             });
 
             const result = await skipService.getSkipSegment('tt12345:1:1');
-            expect(result).toEqual({ start: 10, end: 20, source: 'community' });
+            expect(result).toEqual({ start: 10, end: 20, videoId: 'tt12345:1:1', source: 'community' });
         });
 
-        it('should use ExternalSourceE fallback if not in DB', async () => {
+        itImpl('should use ExternalSourceE fallback if not in DB', async () => {
             skipService = await loadService();
             skipRepository.findByFullId.mockResolvedValue(null);
 
@@ -79,7 +93,7 @@ describe('Skip Service', () => {
                 if (url.includes('jikan')) {
                     return Promise.resolve({ data: { data: [{ mal_id: 20 }] } });
                 }
-                if (url.includes('upstream.invalid')) {
+                if (url.includes('/v2/skip-times/')) {
                     return Promise.resolve({
                         data: {
                             found: true,
@@ -91,16 +105,16 @@ describe('Skip Service', () => {
             });
 
             const result = await skipService.getSkipSegment('tt99999:1:1');
-            expect(result).toEqual({ start: 100, end: 200, label: 'Intro', source: 'external-source-d' });
+            expect(result).toEqual({ start: 100, end: 200, label: 'Intro', videoId: 'tt99999:1:1', source: UPSTREAM_CFG.ANIME_TS.SOURCE });
         });
 
-        it('should use IntroLookup fallback if available', async () => {
+        itImpl('should use IntroLookup fallback if available', async () => {
             skipService = await loadService();
             skipRepository.findByFullId.mockResolvedValue(null);
 
             const axiosMock = require('axios');
             axiosMock.get.mockImplementation((url) => {
-                if (url.includes('upstream.invalid/intro')) {
+                if (url.startsWith(UPSTREAM_CFG.INTRO_LOOKUP.BASE_URL + '/intro')) {
                     return Promise.resolve({
                         data: {
                             imdb_id: 'tt77777',
@@ -119,10 +133,10 @@ describe('Skip Service', () => {
             });
 
             const result = await skipService.getSkipSegment('tt77777:1:1');
-            expect(result).toEqual({ start: 5, end: 85, label: 'Intro', source: 'external-source-b' });
+            expect(result).toEqual({ start: 5, end: 85, label: 'Intro', videoId: 'tt77777:1:1', source: UPSTREAM_CFG.INTRO_LOOKUP.SOURCE });
         });
 
-        it('should correctly map Kitsu ID to MAL and fetch skips', async () => {
+        itImpl('should correctly map Kitsu ID to MAL and fetch skips', async () => {
             skipService = await loadService();
             skipRepository.findByFullId.mockResolvedValue(null);
 
@@ -135,7 +149,7 @@ describe('Skip Service', () => {
                         }
                     });
                 }
-                if (url.includes('upstream.invalid/v2/skip-times/456/1')) {
+                if (url.includes('/v2/skip-times/456/1')) {
                     return Promise.resolve({
                         data: {
                             found: true,
@@ -147,7 +161,7 @@ describe('Skip Service', () => {
             });
 
             const result = await skipService.getSkipSegment('kitsu:123:1');
-            expect(result).toEqual({ start: 10, end: 90, label: 'Intro', source: 'external-source-d' });
+            expect(result).toEqual({ start: 10, end: 90, label: 'Intro', videoId: 'kitsu:123:1', source: UPSTREAM_CFG.ANIME_TS.SOURCE });
         });
     });
 

@@ -110,7 +110,7 @@ describe('serving selection', () => {
         expect(served).toHaveLength(1);
     });
 
-    test('several unverified clusters: top support serves, conflict is flagged', () => {
+    test('several unverified clusters: nothing serves, conflict is flagged', () => {
         const group = [
             seg(10, 60, { source: 'user-a', votes: 2 }),
             seg(12, 62, { source: 'user-a', votes: 1 }),
@@ -120,7 +120,11 @@ describe('serving selection', () => {
         const analysis = consensus.analyzeGroup(group);
         expect(analysis.conflict).toBe(true);
         const { served } = consensus.selectServedForGroup(group);
-        expect(served.length).toBeGreaterThan(0);
+        // Spec section 1 (see consensus.js): with several clusters and
+        // none verified there is no consensus to trust, so nothing
+        // serves; the conflict flag routes the group to the
+        // exceptions queue instead of a top-support guess being served.
+        expect(served).toHaveLength(0);
     });
 
     test('groups are keyed by label: an intro cluster never eats a credits cluster', () => {
@@ -173,10 +177,10 @@ describe('source reputation tally', () => {
         }];
         const tally = consensus.tallyReputation(docs);
         const bySource = Object.fromEntries(tally.map(t => [t.source, t]));
-        expect(bySource.external-source.agreement).toBe(1);
-        expect(bySource.external-source-c.agreement).toBe(1);
-        expect(bySource.external-source-d.agreement).toBe(0);
-        expect(bySource.external-source-d.total).toBe(1);
+        expect(bySource['external-source'].agreement).toBe(1);
+        expect(bySource['external-source-c'].agreement).toBe(1);
+        expect(bySource['external-source-d'].agreement).toBe(0);
+        expect(bySource['external-source-d'].total).toBe(1);
     });
 
     test('deleted and quarantined segments do not count', () => {

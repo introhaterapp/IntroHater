@@ -32,6 +32,16 @@ jest.mock('../../src/services/catalog', () => ({
     fetchMetadata: jest.fn().mockResolvedValue(null)
 }));
 
+const fs = require('fs');
+const path = require('path');
+// The hydration tests drive the upstream fallback chain, which lives
+// in the private fallback module
+// (src/services/private/fallback.impl.js), not part of the public
+// repository. They run where the module is present; in public CI
+// they are skipped and the skip shows in the suite output.
+const FALLBACK_IMPL_PRESENT = fs.existsSync(path.join(__dirname, '../../src/services/private/fallback.impl.js'));
+const itImpl = FALLBACK_IMPL_PRESENT ? it : it.skip;
+
 describe('Read-path fallback (FALLBACK_ON_READ)', () => {
     let skipService;
     let skipRepository;
@@ -76,7 +86,7 @@ describe('Read-path fallback (FALLBACK_ON_READ)', () => {
         expect(axios.get).not.toHaveBeenCalled();
     });
 
-    it('flag on: an episode miss hydrates from IntroLookup and serves the stored set', async () => {
+    itImpl('flag on: an episode miss hydrates from IntroLookup and serves the stored set', async () => {
         process.env.FALLBACK_ON_READ = 'true';
         // First getSegments: episode doc and series doc both absent.
         // After that the episode doc exists (addSkipSegment also
@@ -109,7 +119,7 @@ describe('Read-path fallback (FALLBACK_ON_READ)', () => {
         expect(skipRepository.addSegment).toHaveBeenCalled();
     });
 
-    it('a cached negative result is honored: no source is re-fetched', async () => {
+    itImpl('a cached negative result is honored: no source is re-fetched', async () => {
         process.env.FALLBACK_ON_READ = 'true';
         cacheRepository.getCacheEntry.mockResolvedValue({ key: 'x', value: null });
         axios.get.mockRejectedValue(new Error('must not be called'));

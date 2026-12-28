@@ -470,6 +470,7 @@ const voteLimiter = createRateLimiter({
 const dailyAnonReadLimiter = createRateLimiter({
     windowMs: 24 * 60 * 60 * 1000,
     max: 6000,
+    standardHeaders: false,
     message: { error: "Daily anonymous read limit reached for this network. Reads resume tomorrow, or use a free API key for higher limits." }
 });
 function dailyAnonReadCap(req, res, next) {

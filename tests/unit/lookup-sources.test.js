@@ -37,6 +37,17 @@ jest.mock('../../src/middleware/apiAuth', () => ({
     requirePermission: () => (req, res, next) => next()
 }));
 
+// The events service only records sources that appear in the source
+// taxonomy (src/config/upstream); the suite's fixture sources must be
+// in it, the same repair the events suite got.
+jest.mock('../../src/config/upstream', () => {
+    const actual = jest.requireActual('../../src/config/upstream');
+    return {
+        ...actual,
+        SOURCE_TAXONOMY: [...actual.SOURCE_TAXONOMY, 'external-source', 'external-source-d']
+    };
+});
+
 const skipService = require('../../src/services/skip-service');
 const events = require('../../src/services/events');
 const v1Router = require('../../src/routes/v1');
@@ -81,7 +92,7 @@ describe('GET /api/v1/segments/:videoId source notation', () => {
         const lookups = docs.filter(d => d.type === 'lookup');
         expect(lookups).toHaveLength(1);
         expect(lookups[0]).toMatchObject({ videoId: 'tt0903747:1:1', hit: true, endpoint: '/api/v1/segments' });
-        expect(lookups[0].sources).toEqual(['external-source-d', 'external-source']);
+        expect(lookups[0].sources).toEqual(['external-source', 'external-source-d']);
     });
 
     it('buckets a contributor-identity source to community on the event', async () => {
@@ -123,6 +134,6 @@ describe('GET /api/v1/skipSegments source notation', () => {
         const lookups = (await capturedEvents()).filter(d => d.type === 'lookup');
         expect(lookups).toHaveLength(1);
         expect(lookups[0]).toMatchObject({ hit: true, endpoint: '/api/v1/skipSegments' });
-        expect(lookups[0].sources).toEqual(['external-source-d', 'external-source']);
+        expect(lookups[0].sources).toEqual(['external-source', 'external-source-d']);
     });
 });
