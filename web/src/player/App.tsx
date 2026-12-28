@@ -475,6 +475,9 @@ export default function App() {
   // picker or replaying an episode inside the window skips the
   // addon round trip entirely.
   const streamsCacheRef = useRef(new Map<string, { at: number; candidates: StreamCandidate[] }>());
+  // Episodes we have already started a next-episode warm-up
+  // from, so it fires once per episode, not per resume.
+  const warmedFromRef = useRef(new Set<string>());
   const searchCacheRef = useRef(new Map<string, Promise<ShowResult[]>>());
   const pendingPlayRef = useRef<{ target: PlayTarget; opts?: { seekTo?: number } } | null>(null);
   const pendingCandidateRef = useRef<{ target: PlayTarget; ranked: RankedCandidate[] } | null>(null);
@@ -802,6 +805,44 @@ export default function App() {
     }
     const { rows } = await tbAddMagnetTracked(connect.key, magnet, () => {});
     return pick(rows).play(() => {});
+  }
+
+  /**
+   * Next-episode warm-up: while an episode plays, quietly add
+   * the next episode's best release to the viewer's debrid
+   * account so a cold torrent is already downloaded (or well
+   * into it) by the time they get there. Best effort and
+   * silent: it never blocks, never errors to the viewer, and
+   * fires once per episode. Adding is the same account action
+   * as pressing play on that file later; the add call returning
+   * is enough, TorBox keeps downloading server-side either way.
+   */
+  async function warmNextEpisode(fromTarget: PlayTarget): Promise<void> {
+    try {
+      if (!connect.key) return;
+      const fromId = videoIdOf(fromTarget);
+      if (warmedFromRef.current.has(fromId)) return;
+      warmedFromRef.current.add(fromId);
+      const next = await nextEpisodeOf(fromTarget);
+      if (!next) return;
+      if (!currentTargetRef.current || videoIdOf(currentTargetRef.current) !== fromId) return;
+      const candidates = await gatherCandidates(next);
+      if (!candidates.length) return;
+      const ranked = await rankFor(next, candidates);
+      const pick = firstAutoPick(ranked);
+      if (!pick) return;
+      const c = pick.candidate;
+      if (!c.infoHash || c.cached === true) return;
+      logActivity('Warming up the next episode in the background (' + c.filename + ')');
+      const magnet = 'magnet:?xt=urn:btih:' + c.infoHash;
+      if (connect.provider === 'realdebrid') {
+        await rdAddMagnetTracked(connect.key, magnet);
+      } else {
+        await tbAddMagnetTracked(connect.key, magnet, () => {});
+      }
+    } catch {
+      /* warm-up is best effort */
+    }
   }
 
   async function resolveCandidate(
@@ -2157,6 +2198,7 @@ export default function App() {
       setNeedsTap(false);
       setActivityOpen(false);
       setVideoStarted(true);
+      if (currentTargetRef.current) void warmNextEpisode(currentTargetRef.current);
     };
 
     v.addEventListener('timeupdate', onTime);
