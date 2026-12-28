@@ -88,3 +88,30 @@
     window.setDebridConfig = setDebridConfig;
     window.clearDebridConfig = clearDebridConfig;
 })();
+
+/* Scroll reveal: flag the document first (CSS only hides .reveal
+   elements under .js-reveal, so no-JS views stay complete), then
+   reveal each element as it approaches the viewport. Reduced-motion
+   users get the content immediately, with no flag and no hiding. */
+(function () {
+    'use strict';
+    function init() {
+        if (!('IntersectionObserver' in window)) return;
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        var els = document.querySelectorAll('.reveal');
+        if (!els.length) return;
+        document.documentElement.classList.add('js-reveal');
+        var io = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('in');
+                    io.unobserve(entry.target);
+                }
+            });
+        }, { rootMargin: '0px 0px -8% 0px' });
+        els.forEach(function (el) { io.observe(el); });
+    }
+    /* site.js loads in the head, before the body exists. */
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+})();

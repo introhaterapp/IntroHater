@@ -125,7 +125,17 @@ export default function CatalogApp() {
                     Showing {page * pageSize + 1}–{Math.min(total, (page + 1) * pageSize)} of {total.toLocaleString('en-US')} shows
                 </p>
             )}
-            {loading && <div class="catalog-loading"><div class="spinner" /><p>Loading the catalog...</p></div>}
+            {loading && (
+                <div class="skeleton-rows" role="status" aria-label="Loading the catalog">
+                    {Array.from({ length: 8 }, (_, i) => (
+                        <div class="skeleton-row" key={i}>
+                            <div class="skl" style={{ width: `${34 + ((i * 13) % 26)}%`, height: '14px' }} />
+                            <div class="skl" style={{ width: '44px', height: '14px' }} />
+                            <div class="skl" style={{ width: '58px', height: '14px', marginLeft: 'auto' }} />
+                        </div>
+                    ))}
+                </div>
+            )}
             {error && (
                 <div>
                     <p class="text-danger">{error}</p>

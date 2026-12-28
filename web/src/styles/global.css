@@ -20,6 +20,9 @@
     --header-h: 64px;
     --container: 1080px;
     --shadow: 0 12px 40px rgba(29, 26, 22, 0.12);
+    --shadow-card: 0 1px 2px rgba(29, 26, 22, 0.05), 0 10px 30px rgba(29, 26, 22, 0.05);
+    --ease: cubic-bezier(0.22, 0.61, 0.21, 1);
+    --dur: 0.18s;
 
     /* Legacy aliases used by migrated page markup */
     --surface-elevated: var(--surface);
@@ -67,7 +70,22 @@ p { margin: 0 0 1em; }
 .skip-link:focus { transform: translateY(12px); }
 
 .container { width: min(100% - 40px, var(--container)); margin-inline: auto; }
-.section { padding: 48px 0 72px; }
+.section { padding: 64px 0 88px; }
+
+/* Page entrance: a short fade, no shift, so fixed-position children
+   (modals, drawers) are never affected by a lingering transform. */
+.page-main { animation: page-in 0.35s var(--ease) both; }
+@keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Scroll reveal (homepage): elements start hidden only when JS has
+   flagged the document, so no-JS and crawler views stay complete.
+   The observer lives in site.js; --d staggers siblings. */
+.js-reveal .reveal { opacity: 0; transform: translateY(12px); }
+.js-reveal .reveal.in {
+    opacity: 1; transform: none;
+    transition: opacity 0.6s var(--ease), transform 0.6s var(--ease);
+    transition-delay: var(--d, 0s);
+}
 .text-center { text-align: center; }
 .text-muted, .text-dim { color: var(--muted); }
 .text-danger { color: var(--danger); }
@@ -124,7 +142,19 @@ p { margin: 0 0 1em; }
 .nav-desktop a, .nav-drop > button {
     color: var(--muted); background: none; border: 0;
     padding: 8px 10px; border-radius: 8px; font-weight: 600; font-size: 0.95rem;
+    position: relative;
+    transition: color var(--dur) var(--ease), background-color var(--dur) var(--ease);
 }
+/* Underline that grows from the left: the one piece of motion in the
+   chrome, so the header stays calm and still feels made. */
+.nav-desktop > a:not(.header-cta)::after, .nav-drop > button::after {
+    content: ''; position: absolute; left: 10px; right: 10px; bottom: 3px; height: 2px;
+    background: var(--accent); border-radius: 2px;
+    transform: scaleX(0); transform-origin: left;
+    transition: transform var(--dur) var(--ease);
+}
+.nav-desktop > a:not(.header-cta):hover::after, .nav-drop > button:hover::after,
+.nav-desktop > a[aria-current="page"]::after { transform: scaleX(1); }
 .nav-desktop a:hover, .nav-drop > button:hover, .nav-desktop a[aria-current="page"] {
     color: var(--text); background: var(--surface);
 }
@@ -196,9 +226,14 @@ p { margin: 0 0 1em; }
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     min-height: 42px; padding: 0 16px; border-radius: 10px; border: 1px solid transparent;
     font-weight: 700; text-decoration: none;
+    transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+        box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
-.btn-primary { background: var(--accent); color: var(--accent-ink) !important; }
-.btn-primary:hover { background: var(--accent-hover); }
+.btn:active { transform: translateY(1px); }
+.btn .arr { transition: transform var(--dur) var(--ease); }
+.btn:hover .arr { transform: translateX(2px); }
+.btn-primary { background: var(--accent); color: var(--accent-ink) !important; box-shadow: 0 1px 2px rgba(29, 26, 22, 0.14); }
+.btn-primary:hover { background: var(--accent-hover); box-shadow: 0 4px 14px rgba(185, 127, 20, 0.3); }
 .btn-secondary, .btn-danger-outline {
     background: transparent; color: var(--text) !important; border-color: var(--border);
 }
@@ -221,15 +256,25 @@ p { margin: 0 0 1em; }
 .eyebrow {
     color: var(--accent-text); font-size: 0.78rem; font-weight: 700;
     letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 8px;
+    display: flex; align-items: center; gap: 10px;
+}
+.eyebrow::before {
+    content: ''; flex: none; width: 26px; height: 2px;
+    background: var(--accent); border-radius: 2px;
 }
 .page-hero { margin-bottom: 28px; }
-.page-hero-title, .hero-title { font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -0.03em; }
+.page-hero-title, .hero-title { font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -0.03em; font-weight: 800; }
 .page-hero-subtitle, .hero-subtitle { color: var(--muted); font-size: 1.1rem; }
 .section-head-left { margin-bottom: 24px; }
 .section-head-left p { color: var(--muted); }
-.install-ways { display: grid; gap: 14px; }
-.install-way { padding: 20px; }
-.install-group { font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 26px 0 4px; }
+/* Install ways read as an index, not a stack of cards: hairline
+   dividers, no boxes, the group label carries the structure. */
+.install-ways { display: grid; gap: 0; }
+.install-way {
+    background: transparent; border: none; border-top: 1px solid var(--border);
+    border-radius: 0; padding: 22px 2px;
+}
+.install-group { font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 34px 0 2px; }
 .install-group:first-child { margin-top: 0; }
 .install-way h3 { margin-bottom: 6px; }
 .install-way p { color: var(--muted); }
@@ -278,7 +323,14 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .faq-page p { color: var(--muted); }
 .faq-page a { font-weight: 650; }
 
-.step-block { display: grid; grid-template-columns: 48px 1fr; gap: 16px; margin: 28px 0; }
+.step-block { display: grid; grid-template-columns: 48px 1fr; gap: 16px; margin: 28px 0; position: relative; }
+/* Timeline thread under the step number: runs to the block's own
+   bottom edge, so it can never overshoot into whatever follows. */
+.step-block::before {
+    content: ''; position: absolute; left: 19px; top: 48px; bottom: 0; width: 2px;
+    background: var(--border); border-radius: 2px;
+}
+.install-stepper-seg { transition: background-color 0.4s var(--ease); }
 .step-num-lg {
     width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
     display: grid; place-items: center; font-weight: 800;
@@ -327,29 +379,39 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 
 /* Homepage */
 .home-hero {
-    display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 48px;
-    align-items: center; padding: 56px 0 28px;
+    display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 56px;
+    align-items: center; padding: 72px 0 44px;
 }
-.home-hero h1 { font-size: clamp(2.4rem, 5vw, 4rem); letter-spacing: -0.04em; margin-bottom: 16px; }
-.home-hero .lede { color: var(--muted); font-size: 1.15rem; max-width: 38ch; }
-.hero-demo video { width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid var(--border); background: #1d1a16; }
-.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 16px; }
-.stats-line { color: var(--muted); font-size: 0.95rem; }
+.home-hero h1 { font-size: clamp(2.75rem, 5.6vw, 4.4rem); font-weight: 800; letter-spacing: -0.045em; line-height: 1.03; margin-bottom: 18px; }
+.home-hero .lede { color: var(--muted); font-size: 1.18rem; line-height: 1.55; max-width: 40ch; }
+.hero-demo video { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid var(--border); background: #1d1a16; box-shadow: var(--shadow); }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 18px; }
+.hero-actions .btn { min-height: 48px; padding: 0 22px; font-size: 1rem; }
+.stats-line { color: var(--muted); font-size: 0.95rem; border-top: 1px solid var(--border); padding-top: 14px; margin-top: 22px; }
 .stats-line strong { color: var(--text); font-variant-numeric: tabular-nums; }
 .player-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .player-chip {
     display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px;
     border: 1px solid var(--border); border-radius: 999px; color: var(--text); background: var(--surface);
     font-weight: 650; font-size: 0.9rem;
+    transition: border-color var(--dur) var(--ease), color var(--dur) var(--ease), background-color var(--dur) var(--ease);
 }
-.player-chip.prominent { border-color: var(--accent); color: var(--accent-text); }
+.player-chip:hover { border-color: var(--accent); color: var(--accent-text); }
+.player-chip.prominent { border-color: var(--accent); color: var(--accent-text); background: rgba(227, 169, 60, 0.12); }
+/* Editorial steps: no boxes. A heavy top rule, a big mono numeral,
+   and air. The same treatment carries the integrations list, so the
+   homepage reads as one composed page instead of two card grids. */
 .steps {
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 24px 0 64px;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; padding: 16px 0 88px;
 }
-.step-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px; }
-.step-card span { color: var(--accent-text); font-family: var(--mono); font-size: 0.85rem; }
-.step-card h2 { font-size: 1.2rem; margin-top: 8px; }
+.steps-4 { grid-template-columns: repeat(2, 1fr); }
+.step-card { background: transparent; border: none; border-top: 2px solid var(--text); border-radius: 0; padding: 18px 2px 0; }
+.step-card span { color: var(--accent-text); font-family: var(--mono); font-size: 1.7rem; font-weight: 600; line-height: 1; }
+.step-card h2 { font-size: 1.2rem; margin-top: 12px; }
 .step-card p { color: var(--muted); margin: 0; }
+.step-card p a { font-weight: 650; white-space: nowrap; }
+.step-card p a::after { content: ' \2192'; transition: margin-left var(--dur) var(--ease); }
+.home-section { border-top: 1px solid var(--border); padding: 64px 0 8px; }
 
 .skip-demo {
     background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px;
@@ -390,6 +452,28 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .catalog-sort select { min-height: 40px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); padding: 0 10px; font: inherit; }
 .catalog-count { color: var(--muted); font-size: 0.9rem; margin: 0 0 10px; }
 .catalog-table { width: 100%; }
+.catalog-table th {
+    font-family: var(--mono); font-size: 0.72rem; font-weight: 600;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+    background: #f3efe6; padding: 10px 12px;
+}
+.catalog-table td { padding: 10px 12px; }
+.catalog-table tbody tr { transition: background-color var(--dur) var(--ease); }
+.catalog-table tbody tr:hover { background: #fbf9f4; }
+.catalog-count { font-variant-numeric: tabular-nums; }
+/* Skeleton rows while the catalog loads: the table's own rhythm,
+   swept by a slow shimmer, instead of a lone spinner. */
+.skeleton-row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 13px 4px; border-bottom: 1px solid var(--border);
+}
+.skl {
+    border-radius: 6px; flex: none;
+    background: linear-gradient(100deg, #ece7db 40%, #f6f2e9 50%, #ece7db 60%);
+    background-size: 200% 100%;
+    animation: skl-sweep 1.3s linear infinite;
+}
+@keyframes skl-sweep { to { background-position: -200% 0; } }
 .catalog-title-link { background: none; border: none; padding: 0; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; text-align: left; }
 .catalog-title-link:hover { color: var(--accent-text); text-decoration: underline; }
 .catalog-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; color: var(--muted); flex-wrap: wrap; gap: 10px; }
@@ -490,7 +574,7 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 
 /* Copy-link rows on the install page: the URL is the product, the button copies it. */
 .copy-link { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.copy-link code { background: #ffffff; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; word-break: break-all; }
+.copy-link code { background: #ffffff; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
 
 /* Hero without a demo panel: single column, copy runs wider. */
 .home-hero.solo { grid-template-columns: 1fr; max-width: 860px; }

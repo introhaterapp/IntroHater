@@ -7,12 +7,12 @@ import LiveStats from '../islands/LiveStats.tsx';
     description="Skip intros, recaps, and credits in your favorite player. Free, open source, and powered by the people who watch."
     canonical="https://introhater.com/"
 >
-    <section class="container home-hero">
+    <section class="container home-hero reveal">
         <div>
             <h1>Skip the intro. Get to the show.</h1>
             <p class="lede">IntroHater jumps past intros, recaps, and credits in the player you already use. Free, quiet, and timed by the people who watch.</p>
             <div class="hero-actions">
-                <a class="btn btn-primary" href="/play.html">Open the player</a>
+                <a class="btn btn-primary" href="/play.html">Try the web player <span class="arr" aria-hidden="true">→</span></a>
                 <a class="btn btn-secondary" href="/configure.html">Install free</a>
             </div>
             <LiveStats client:load />
@@ -29,7 +29,7 @@ import LiveStats from '../islands/LiveStats.tsx';
         <div class="hero-demo"><video src="/media/intro-skip-demo.mp4" poster="/media/intro-skip-demo-poster.jpg" autoplay muted loop playsinline preload="auto" aria-label="IntroHater skipping an intro"></video></div>
     </section>
 
-    <section class="container steps" aria-label="How to start">
+    <section class="container steps reveal" style="--d:.08s" aria-label="How to start">
         <article class="step-card">
             <span>01</span>
             <h2>Add IntroHater</h2>
@@ -46,13 +46,13 @@ import LiveStats from '../islands/LiveStats.tsx';
             <p>The intro jumps past itself. If a timing is missing, the episode plays as usual.</p>
         </article>
     </section>
-    <section class="container" aria-label="Integrations">
+    <section class="container home-section reveal" style="--d:.08s" aria-label="Integrations">
         <div class="section-head-left">
             <p class="eyebrow">Integrations</p>
             <h2>Other players skip with IntroHater</h2>
             <p>Third-party projects read IntroHater timings and skip with them in their own players.</p>
         </div>
-        <div class="steps">
+        <div class="steps steps-4">
             <article class="step-card">
                 <h2>Jacktook</h2>
                 <p>Kodi add-on that uses IntroHater as a skip source for intros, recaps, and endings during playback. <a href="https://github.com/Sam-Max/plugin.video.jacktook">View the project</a>.</p>

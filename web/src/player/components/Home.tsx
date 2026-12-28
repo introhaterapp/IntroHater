@@ -127,7 +127,16 @@ export default function Home(props: HomeProps) {
           </button>
         ))}
       </div>
-      {!grid.length && <p className="muted">Loading the catalog ...</p>}
+      {!grid.length && (
+        <div className="sklGrid" role="status" aria-label="Loading the catalog">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i}>
+              <div className="skl sklPoster" />
+              <div className="skl sklLine" style={{ width: '80%' }} />
+            </div>
+          ))}
+        </div>
+      )}
 
       <section style={{ marginTop: 22 }}>
         <h2>

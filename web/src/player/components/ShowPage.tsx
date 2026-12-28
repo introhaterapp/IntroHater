@@ -107,7 +107,22 @@ export default function ShowPage(props: ShowPageProps) {
       </div>
     );
   }
-  if (!show) return <p className="muted">Loading the show ...</p>;
+  if (!show)
+    return (
+      <div role="status" aria-label="Loading the show">
+        <div className="showHead">
+          <div className="skl sklPoster" style={{ width: 92 }} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="skl sklLine" style={{ width: '55%' }} />
+            <div className="skl sklLine" style={{ width: '38%' }} />
+            <div className="skl sklLine" style={{ width: '46%' }} />
+          </div>
+        </div>
+        <div className="skl sklLine" style={{ width: '100%', marginTop: 22 }} />
+        <div className="skl sklLine" style={{ width: '92%' }} />
+        <div className="skl sklLine" style={{ width: '96%' }} />
+      </div>
+    );
 
   if (!show.episodes.length) {
     return (
