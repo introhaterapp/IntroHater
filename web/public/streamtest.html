@@ -19,7 +19,6 @@ plays, this device and browser support it. The verdict line above gives the
 final answer; screenshot this page when it settles.</p>
 <video id="v" controls playsinline muted></video>
 <pre id="log"></pre>
-<script src="/libav/libav-introhater-remux.js"></script>
 <script>
 'use strict';
 const qs = new URLSearchParams(location.search);
@@ -78,18 +77,48 @@ async function inputSize(url) {
 }
 
 let libav = null;
+function loadEngineScript() {
+  // Mirror the player's loader exactly: a dynamically inserted
+  // async script element, not a static tag.
+  return new Promise((resolve, reject) => {
+    if (window.LibAV) return resolve();
+    const s = document.createElement('script');
+    s.src = '/libav/libav-introhater-remux.js';
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('engine-script-failed'));
+    document.head.appendChild(s);
+  });
+}
+async function tryLibavOnce(ms) {
+  return Promise.race([
+    LibAV.LibAV(),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('engine-load-timeout')), ms)),
+  ]);
+}
 async function getLibav() {
   if (libav) return libav;
   const t0 = performance.now();
-  log('loading the conversion engine (this is the step the player also does before converting)...');
+  log('ua: ' + navigator.userAgent);
+  log('crossOriginIsolated=' + String(window.crossOriginIsolated) + ' hardwareConcurrency=' + String(navigator.hardwareConcurrency));
+  if (document.readyState !== 'complete') {
+    log('waiting for the page to finish loading before starting the engine...');
+    await new Promise((r) => window.addEventListener('load', r, { once: true }));
+  }
+  log('loading the engine script the same way the player does...');
+  await loadEngineScript();
+  log('engine script loaded, starting the engine...');
   const heartbeat = setInterval(() => {
-    log('still loading the engine, ' + Math.round((performance.now() - t0) / 1000) + 's elapsed');
+    const res = performance.getEntriesByType('resource').filter((e) => e.name.includes('libav')).map((e) => e.name.split('/').pop());
+    log('still starting the engine, ' + Math.round((performance.now() - t0) / 1000) + 's elapsed, engine files seen: ' + res.join(', '));
   }, 10000);
   try {
-    libav = await Promise.race([
-      LibAV.LibAV(),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('engine-load-timeout-90s')), 90000)),
-    ]);
+    try {
+      libav = await tryLibavOnce(60000);
+    } catch (e) {
+      log('first engine start did not finish (' + e.message + '), trying once more...');
+      libav = await tryLibavOnce(60000);
+    }
   } finally {
     clearInterval(heartbeat);
   }
@@ -443,8 +472,8 @@ video.addEventListener('error', () => { evt('video_error', { code: video.error &
   } catch (e) {
     M.error = String(e && e.message || e);
     log('ERROR ' + M.error);
-    document.getElementById('verdict').textContent = M.error === 'engine-load-timeout-90s'
-      ? 'VERDICT: The conversion engine itself did not finish loading in 90 seconds on this connection. That is an engine load problem, not a streaming verdict yet. Screenshot this and send it.'
+    document.getElementById('verdict').textContent = M.error === 'engine-load-timeout'
+      ? 'VERDICT: The conversion engine did not finish starting even on the retry. That is an engine start problem in this browser, not a streaming verdict yet. Screenshot this and send it.'
       : 'VERDICT: FAIL. The streaming test stopped with: ' + M.error;
     window.__status = 'error';
   } finally {
