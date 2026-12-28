@@ -268,6 +268,20 @@ export function rankCandidates(
       quality: qualityRank(c, ctx.allow4k),
       notWebReady: c.notWebReady ? 1 : 0,
     };
+    // Fully native: a container, video codec and audio codec
+    // this browser plays exactly as served, no conversion and
+    // no provider transcode. A native candidate wins its tier
+    // outright (-30 outweighs every quality, container and
+    // bitrate delta inside a tier, but never crosses a tier):
+    // an instant start beats a paper quality edge that costs
+    // minutes of conversion. The picker still lists the rest
+    // for anyone who wants them.
+    parts.native =
+      (c.meta.container === 'mp4' || c.meta.container === 'webm') &&
+      videoRank(c.meta.videoCodec) <= 1 &&
+      audioRank(c.meta.audioCodec) <= 1
+        ? -30
+        : 0;
     // Bitrate sanity: estimate from size over runtime.
     if (c.size && ctx.runtimeSec && ctx.runtimeSec > 0) {
       const mbps = (c.size * 8) / ctx.runtimeSec / 1e6;
@@ -285,6 +299,7 @@ export function rankCandidates(
     const score =
       parts.tier * 100 +
       parts.sticky +
+      parts.native +
       parts.audio * 10 +
       parts.video * 5 +
       parts.container * 3 +

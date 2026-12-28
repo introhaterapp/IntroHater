@@ -660,6 +660,9 @@ export default function App() {
         return (codec: string | null): number => {
           if (codec === 'hevc') return hevc ? 1 : 3;
           if (codec === 'av1') return av1 ? 1 : 3;
+          // Safari has no VP9 in a plain file pipeline; without
+          // this the default rank would call VP9 native on iOS.
+          if (codec === 'vp9' && isIOSPlatform()) return 3;
           return defaultVideoRank(codec);
         };
       })();
