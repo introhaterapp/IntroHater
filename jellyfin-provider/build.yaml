@@ -1,14 +1,17 @@
 # Jellyfin plugin build metadata (used by jellyfin's plugin-repo tooling
 # and `jprm`). The GUID must stay in sync with Plugin.Id and the
-# configuration page's pluginUniqueId.
+# configuration page's pluginUniqueId. This file tracks the LATEST
+# published build (currently the Jellyfin 12.4 build, 1.0.3.0); the
+# 10.x build line (1.0.2.0) stays in the repository manifest for
+# 10.10/10.11 servers.
 name: "IntroHater"
 guid: "7282a021-47b7-4d7e-a32e-93b6efcf85cc"
-version: "1.0.0.0"
-targetAbi: "10.10.7.0"
-framework: "net8.0"
+version: "1.0.3.0"
+targetAbi: "12.4.0.0"
+framework: "net10.0"
 overview: "Media segment provider that supplies intro/outro/recap/preview segments from the IntroHater community database."
 description: >
-  IntroHater is a community skip-segment database (160k+ segments, keyed by
+  IntroHater is a community skip-segment database (350k+ segments, keyed by
   IMDb id). This plugin implements Jellyfin's IMediaSegmentProvider: for each
   episode or movie it looks up the item's segments in IntroHater (live, or
   from a locally synced copy of the database) and returns them as native
@@ -19,6 +22,23 @@ owner: "IntroHater"
 artifacts:
   - "Jellyfin.Plugin.IntroHater.dll"
 changelog: >
+  1.0.3.0: Jellyfin 12.4 build. The plugin is now compiled against Jellyfin
+  12.4 (.NET 10), fixing the startup load failure on Jellyfin 12.x servers
+  (the plugin was disabled with a ReflectionTypeLoadException because the
+  10.x-compiled assembly no longer matches the 12.x plugin API). All
+  1.0.2.0 features unchanged. Jellyfin 10.10/10.11 servers should stay on
+  1.0.2.0.
+
+  1.0.2.0: Playback reports now carry a random anonymous install ID
+  (generated on the server, stored only in the plugin configuration) so
+  IntroHater can count installs and active installs. No user, device or
+  session data is sent. Everything else unchanged.
+
+  1.0.1.0: Adds anonymous playback-start reporting (video id only - no
+  user, device or session data) so IntroHater can measure real usage and
+  grow coverage. Package is now served from introhater.com. Per-item live
+  lookup, local sync cache and configuration page unchanged.
+
   1.0.0.0: Initial release. Per-item live lookup with in-memory caching,
   optional scheduled full-export/delta sync into a persisted local cache,
   configuration page for base URL / API key / live-lookup toggle.

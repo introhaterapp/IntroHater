@@ -18,8 +18,18 @@ segments the provider returns, and clients (web, Android TV, …) render their
 
 ## Requirements
 
-- Jellyfin server **≥ 10.10** (developed and compiled against **10.10.7**;
-  .NET 8 runtime, `net8.0` plugin assembly)
+- Jellyfin server **≥ 10.10**. Two build lines are published from the
+  same sources, and the plugin repository manifest serves the right one
+  per server version:
+  - **1.0.2.0** for Jellyfin **10.10 / 10.11** (compiled against 10.10.7;
+    .NET 8 runtime, `net8.0` plugin assembly)
+  - **1.0.3.0** for Jellyfin **12.x** (compiled against **12.4.0**;
+    .NET 10 runtime, `net10.0` plugin assembly). A 10.x-compiled build
+    cannot load on 12.x: Jellyfin 12 reorganised the plugin API
+    (`IMediaSegmentProvider` moved to `MediaBrowser.Controller.MediaSegments`
+    and gained `CleanupExtractedData`; `MediaSegmentType` moved to
+    `Jellyfin.Database.Implementations.Enums`), so the old assembly fails
+    with a `ReflectionTypeLoadException` at startup.
 - Items must carry **IMDb provider ids** (episodes: the *series* must have
   one) and, for episodes, season/episode numbers — i.e. metadata from any
   standard provider (TheMovieDb, TheTVDB, …) is enough
@@ -116,7 +126,9 @@ points at the latest published build.
 
 ```bash
 dotnet build -c Release
-# output: src/Jellyfin.Plugin.IntroHater/bin/Release/net8.0/Jellyfin.Plugin.IntroHater.dll
+# output (10.x build): src/Jellyfin.Plugin.IntroHater/bin/Release/net8.0/Jellyfin.Plugin.IntroHater.dll
+dotnet build src/Jellyfin.Plugin.IntroHater.12 -c Release
+# output (12.x build): src/Jellyfin.Plugin.IntroHater.12/bin/Release/net10.0/Jellyfin.Plugin.IntroHater.dll
 ```
 
 Copy `Jellyfin.Plugin.IntroHater.dll` into a folder under your Jellyfin
@@ -148,6 +160,12 @@ dotnet test  -c Release   # unit tests (pure logic: video-id construction,
 Layout:
 
 ```
+src/Jellyfin.Plugin.IntroHater.12/
+  Jellyfin.Plugin.IntroHater.12.csproj
+                                the Jellyfin 12.4 build (net10.0, Jellyfin
+                                12.4.0 packages); compiles the same sources
+                                as the project below, version-specific API
+                                surface isolated behind #if NET10_0
 src/Jellyfin.Plugin.IntroHater/
   Plugin.cs                     entry point (BasePlugin<PluginConfiguration>, config page)
   PluginServiceRegistrator.cs   DI: provider + sync task + named HttpClient
@@ -237,6 +255,21 @@ tests/Jellyfin.Plugin.IntroHater.Tests/   xUnit tests for Core + Api
   restarting left the plugin **Active**, and the same library/segment
   pass above returned the same segment through the catalog-installed
   copy.
+- ✅ **Jellyfin 12.4 build (1.0.3.0, 2026-12-28)**: compiles clean
+  against the real Jellyfin 12.4.0 assemblies (0 errors, 0 warnings),
+  unit tests 65/65, and a reflection load test against the 12.4.0
+  assemblies passes: `GetTypes()` (the exact call that threw for
+  1.0.2.0) returns all 33 types, the provider resolves against
+  `MediaBrowser.Controller.MediaSegments.IMediaSegmentProvider`
+  (12.4.0.0) and implements the new `CleanupExtractedData` member.
+  The same harness run against the shipped 1.0.2.0 DLL reproduces the
+  reported failure verbatim (`TypeLoadException: Could not load type
+  'MediaBrowser.Controller.IMediaSegmentProvider' from assembly
+  'MediaBrowser.Controller, Version=12.4.0.0'`), and the merged 10.x
+  build still loads clean against the 10.10.7 assemblies.
+- ❌ **Not yet load-tested inside a live Jellyfin 12.4 server** — the
+  12.4 verification above is at the assembly/reflection level (plus the
+  10.10.7 live-server verification of the same code from 2026-12-15).
 - ❌ **Not visually verified** — the Dashboard config page rendering and
   the on-screen Skip button in a client app. Configuration in the tests
   above was set through the same plugin-configuration API the config

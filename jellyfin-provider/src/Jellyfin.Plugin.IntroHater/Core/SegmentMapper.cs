@@ -1,4 +1,8 @@
+#if NET10_0
+using Jellyfin.Database.Implementations.Enums;
+#else
 using Jellyfin.Data.Enums;
+#endif
 using MediaBrowser.Model.MediaSegments;
 
 namespace Jellyfin.Plugin.IntroHater.Core;

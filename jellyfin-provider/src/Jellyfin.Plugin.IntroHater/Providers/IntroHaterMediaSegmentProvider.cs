@@ -2,6 +2,9 @@ using Jellyfin.Plugin.IntroHater.Api;
 using Jellyfin.Plugin.IntroHater.Configuration;
 using Jellyfin.Plugin.IntroHater.Core;
 using MediaBrowser.Controller;
+#if NET10_0
+using MediaBrowser.Controller.MediaSegments;
+#endif
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -120,6 +123,19 @@ public sealed class IntroHaterMediaSegmentProvider : IMediaSegmentProvider
         }
     }
 
+#if NET10_0
+    /// <inheritdoc />
+    public Task CleanupExtractedData(Guid itemId, CancellationToken cancellationToken)
+    {
+        // Jellyfin 12 added this hook for providers that extract and cache
+        // per-item data on disk (e.g. audio fingerprints) so it can be
+        // removed when the item goes away. IntroHater extracts nothing:
+        // segments come from the IntroHater API or the synced local cache,
+        // neither of which is keyed to extracted per-item files. No-op.
+        return Task.CompletedTask;
+    }
+
+#endif
     /// <summary>
     /// Builds the IntroHater video id for a Jellyfin item, or null when the
     /// item cannot be keyed. Internal (not private) so the mapping from

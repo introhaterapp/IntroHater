@@ -1,7 +1,11 @@
 using Jellyfin.Plugin.IntroHater.Core;
+using Jellyfin.Plugin.IntroHater.Playback;
 using Jellyfin.Plugin.IntroHater.Providers;
 using Jellyfin.Plugin.IntroHater.ScheduledTasks;
 using MediaBrowser.Controller;
+#if NET10_0
+using MediaBrowser.Controller.MediaSegments;
+#endif
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,5 +31,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<SegmentStore>();
         serviceCollection.AddSingleton<IMediaSegmentProvider, IntroHaterMediaSegmentProvider>();
         serviceCollection.AddSingleton<IScheduledTask, SyncSegmentsTask>();
+        serviceCollection.AddHostedService<PlaybackReporter>();
     }
 }

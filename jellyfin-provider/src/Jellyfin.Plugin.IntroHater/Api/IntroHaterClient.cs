@@ -1,4 +1,6 @@
 using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json.Serialization;
 using System.Text.Json;
 using Jellyfin.Plugin.IntroHater.Core;
 using Microsoft.Extensions.Logging;
@@ -84,6 +86,7 @@ public sealed class IntroHaterClient
     /// </summary>
     /// <param name="videoId">IntroHater video id, e.g. <c>tt0903747:1:1</c>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="fileDurationSec">Optional runtime of the item's file in seconds (duration capture, Phase 0); sent as a header when known.</param>
     /// <returns>The segments (empty when the item has none).</returns>
     /// <exception cref="HttpRequestException">The server returned a non-success status.</exception>
     /// <exception cref="JsonException">The response was not valid segment JSON.</exception>
@@ -97,6 +100,66 @@ public sealed class IntroHaterClient
             .ConfigureAwait(false);
         return segments ?? (IReadOnlyList<IntroHaterSegment>)Array.Empty<IntroHaterSegment>();
     }
+
+    /// <summary>
+    /// Reports a playback start to the events endpoint
+    /// (<c>POST /api/v1/events</c>, server: <c>src/routes/events.js</c>).
+    /// Auth matches the public read routes, so the configured key (or
+    /// the built-in public key) is accepted. The payload is only the
+    /// event kind, the IntroHater video id, the client family
+    /// (<c>jellyfin</c> — the one value the server accepts for this
+    /// plugin), this plugin's version and — since 1.0.2 — the
+    /// anonymous install token: no user, device or session data ever
+    /// leaves the server.
+    ///
+    /// Failure contract: this method <b>never throws</b>. Telemetry is
+    /// best-effort; any network error or non-success status is logged
+    /// at debug and reported as <c>false</c>.
+    /// </summary>
+    /// <param name="videoId">IntroHater video id of the item starting playback.</param>
+    /// <param name="clientVersion">Plugin version string (e.g. <c>1.0.0</c>).</param>
+    /// <param name="installToken">
+    /// Anonymous install token (see <see cref="InstallToken"/>), or
+    /// null to send the pre-1.0.2 payload shape unchanged.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>True when the server accepted the event (2xx).</returns>
+    public async Task<bool> ReportPlayAsync(string videoId, string clientVersion, string? installToken = null, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var url = $"{BaseUrl}/api/v1/events";
+            var payload = new PlayEventPayload("play", videoId, "jellyfin", clientVersion, installToken);
+            var json = JsonSerializer.Serialize(payload, JsonOptions);
+            using var request = new HttpRequestMessage(HttpMethod.Post, url);
+            request.Headers.TryAddWithoutValidation(ApiKeyHeader, ApiKey);
+            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            using var response = await _httpClient
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                return true;
+            }
+
+            _logger?.LogDebug("IntroHater event report to {Url} answered HTTP {Status}", url, (int)response.StatusCode);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogDebug(ex, "IntroHater event report for {VideoId} failed; dropping it", videoId);
+            return false;
+        }
+    }
+
+    /// <summary>Wire shape for <c>POST /api/v1/events</c> (play events only).</summary>
+    private sealed record PlayEventPayload(
+        [property: JsonPropertyName("type")] string Type,
+        [property: JsonPropertyName("videoId")] string VideoId,
+        [property: JsonPropertyName("client")] string Client,
+        [property: JsonPropertyName("clientVersion")] string ClientVersion,
+        [property: JsonPropertyName("installToken"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InstallToken);
 
     /// <summary>
     /// Fetches one page of the bulk export.

@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Jellyfin 12.x build of the IntroHater plugin (version 1.0.3.0).
+
+       Jellyfin 12 moved to .NET 10 and reorganised the plugin API surface
+       (IMediaSegmentProvider moved to MediaBrowser.Controller.MediaSegments
+       and gained CleanupExtractedData; MediaSegmentType moved to
+       Jellyfin.Database.Implementations.Enums), so a 10.x-compiled plugin
+       assembly fails to load on 12.x servers with a
+       ReflectionTypeLoadException. This project compiles the exact same
+       sources as the 10.x project (../Jellyfin.Plugin.IntroHater) against
+       the Jellyfin 12.4 assemblies; the version-specific surface is
+       isolated behind #if NET10_0 blocks in the shared sources.
+
+       The output assembly name matches the 10.x build so the packaged
+       plugin layout (Jellyfin.Plugin.IntroHater.dll + meta.json) is
+       identical. Keep the two projects' sources shared: do not fork. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <AssemblyName>Jellyfin.Plugin.IntroHater</AssemblyName>
+    <RootNamespace>Jellyfin.Plugin.IntroHater</RootNamespace>
+    <AssemblyVersion>1.0.3.0</AssemblyVersion>
+    <FileVersion>1.0.3.0</FileVersion>
+    <Version>1.0.3</Version>
+    <Authors>IntroHater</Authors>
+    <Description>IntroHater media segment provider for Jellyfin. Supplies intro/outro/recap/preview segments from the IntroHater community database instead of audio fingerprinting.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Jellyfin.Common" Version="12.4.0" />
+    <PackageReference Include="Jellyfin.Controller" Version="12.4.0" />
+    <PackageReference Include="Jellyfin.Model" Version="12.4.0" />
+    <PackageReference Include="Jellyfin.Database.Implementations" Version="12.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Jellyfin.Plugin.IntroHater\**\*.cs" Exclude="..\Jellyfin.Plugin.IntroHater\obj\**\*.cs;..\Jellyfin.Plugin.IntroHater\bin\**\*.cs" LinkBase="Shared" />
+    <EmbeddedResource Include="..\Jellyfin.Plugin.IntroHater\Configuration\configPage.html" LogicalName="Jellyfin.Plugin.IntroHater.Configuration.configPage.html" />
+  </ItemGroup>
+
+</Project>

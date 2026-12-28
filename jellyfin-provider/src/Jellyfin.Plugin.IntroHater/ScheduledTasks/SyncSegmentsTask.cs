@@ -70,7 +70,13 @@ public sealed class SyncSegmentsTask : IScheduledTask
         {
             new TaskTriggerInfo
             {
+#if NET10_0
+                // Jellyfin 12 replaced the string trigger constants with
+                // the TaskTriggerInfoType enum.
+                Type = TaskTriggerInfoType.DailyTrigger,
+#else
                 Type = TaskTriggerInfo.TriggerDaily,
+#endif
                 TimeOfDayTicks = TimeSpan.FromHours(3).Ticks,
             },
         };

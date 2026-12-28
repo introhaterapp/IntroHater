@@ -8,6 +8,14 @@
         "category": "Metadata",
         "versions": [
             {
+                "version": "1.0.3.0",
+                "changelog": "1.0.3.0: Jellyfin 12.4 build. The plugin is now compiled against Jellyfin 12.4 (.NET 10), fixing the startup load failure on Jellyfin 12.x servers (the plugin was disabled with a ReflectionTypeLoadException because the 10.x-compiled assembly no longer matches the 12.x plugin API). All 1.0.2.0 features unchanged. Jellyfin 10.10/10.11 servers should stay on 1.0.2.0.\n",
+                "targetAbi": "12.4.0.0",
+                "sourceUrl": "https://introhater.com/downloads/introhater_1.0.3.0.zip",
+                "checksum": "c6fb08040c5fb12aefad183337482d6e",
+                "timestamp": "2026-12-28T21:51:25Z"
+            },
+            {
                 "version": "1.0.2.0",
                 "changelog": "1.0.2.0: Playback reports now carry a random anonymous install ID (generated on the server, stored only in the plugin configuration) so IntroHater can count installs and active installs. No user, device or session data is sent. Everything else unchanged.\n",
                 "targetAbi": "10.10.7.0",

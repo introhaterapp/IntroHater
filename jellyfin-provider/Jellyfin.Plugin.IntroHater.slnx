@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Jellyfin.Plugin.IntroHater/Jellyfin.Plugin.IntroHater.csproj" />
+    <Project Path="src/Jellyfin.Plugin.IntroHater.12/Jellyfin.Plugin.IntroHater.12.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Jellyfin.Plugin.IntroHater.Tests/Jellyfin.Plugin.IntroHater.Tests.csproj" />
