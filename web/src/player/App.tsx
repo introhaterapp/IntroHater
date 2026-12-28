@@ -137,6 +137,25 @@ interface PanelDState {
  * jumps, volume, picture-in-picture and fullscreen. The bar
  * fades out while playing and returns on any pointer activity.
  */
+/** Shorten a release filename for status and activity lines. */
+function shortName(name: string): string {
+  return name.length > 52 ? name.slice(0, 49) + '...' : name;
+}
+
+/** Plain-language reason per ladder failure kind, for the activity log. */
+const FAILURE_REASON: Partial<Record<FailureKind, string>> = {
+  container: 'the browser cannot open this format',
+  'no-video': 'loaded, but no picture ever appeared',
+  'no-audio': 'no audio the browser can play',
+  'media-error': 'the player gave up on this file',
+  'duration-band': 'wrong length, looks like a placeholder file',
+  'resolve-timeout': 'the link took too long to arrive',
+  'metadata-timeout': 'took too long to load',
+  'first-frame': 'never showed a first frame',
+  declined: 'skipped',
+  unknown: 'did not play',
+};
+
 function PlayerControls(props: {
   videoRef: { current: HTMLVideoElement | null };
   wrapRef: { current: HTMLDivElement | null };
@@ -371,6 +390,14 @@ export default function App() {
   // episode: the same three options stay on screen.
   const [blockedPlay, setBlockedPlay] = useState<PlayTarget | null>(null);
   const [needsTap, setNeedsTap] = useState(false);
+  // Plain-language log of everything the player tries, shown
+  // under the video ("What the player is doing"). When playback
+  // fails, this is the difference between a dead end and a story
+  // the user can act on or send us.
+  const [activity, setActivity] = useState<string[]>([]);
+  const logActivity = (text: string) => {
+    setActivity((prev) => [...prev.slice(-29), text]);
+  };
   const [chooser, setChooser] = useState<{
     filename: string;
     choices: ShowResult[];
@@ -785,6 +812,7 @@ export default function App() {
     currentCandidateRef.current = c;
     currentRankedRef.current = ranked;
     setWatchStatus({ msg: 'Loading ' + c.filename + ' ...' });
+    logActivity('Trying ' + shortName(c.filename));
     // Parse the TorBox target BEFORE the iOS fast-fail below:
     // the failure rungs (transcode, conversion) read this ref,
     // and a fast-failed first candidate must not leave it unset.
@@ -934,6 +962,7 @@ export default function App() {
       await recordFailure(kv, key, kind);
       failuresRef.current.set(key, kind);
       setPickerFailures(new Map(failuresRef.current));
+      logActivity(shortName(cand.filename) + ': ' + (FAILURE_REASON[kind] ?? 'did not play'));
 
       // Real-Debrid transcode rung: a format failure on a streamable
       // RD file tries the provider's converted renditions before
@@ -947,9 +976,10 @@ export default function App() {
       // copied untouched, only undecodable audio re-encoded,
       // nothing uploaded anywhere.
       const seqAtStart = playSeqRef.current;
-      const attemptConvert = async (u: string): Promise<boolean> => {
+      const attemptConvert = async (u: string, label: string): Promise<boolean> => {
         try {
           const { convertToMp4 } = await import('./lib/player/convert.ts');
+          logActivity('Converting ' + label + ' in your browser');
           setWatchStatus({
             msg: 'That file would not play directly, so your browser is converting it. Nothing is uploaded.',
           });
@@ -970,6 +1000,7 @@ export default function App() {
             playSeqRef.current === seqAtStart &&
             currentTargetRef.current === target
           ) {
+            logActivity('Converted ' + label + ', playing the converted copy');
             setWatchStatus({
               msg: 'That file would not play directly, so this is the copy your browser converted.',
             });
@@ -984,8 +1015,15 @@ export default function App() {
           return playSeqRef.current !== seqAtStart;
         } catch (e) {
           const msg = e instanceof Error ? e.message : '';
-          if (msg === 'read-refused') convertFailRef.current = 'read';
-          else if (msg === 'too-large') convertFailRef.current = 'large';
+          if (msg === 'read-refused') {
+            convertFailRef.current = 'read';
+            logActivity(label + ': the source would not let the player read the file');
+          } else if (msg === 'too-large') {
+            convertFailRef.current = 'large';
+            logActivity(label + ': too large to convert on this device');
+          } else {
+            logActivity(label + ': conversion failed');
+          }
           return false;
         }
       };
@@ -1016,16 +1054,17 @@ export default function App() {
             fileId: tbIds?.fileId,
             infoHash,
             filename,
+            allowAdd: true,
           }).catch(() => null);
         }
         if (apiUrl && !/\.m3u8($|\?)/i.test(apiUrl)) {
-          if (await attemptConvert(apiUrl)) return true;
+          if (await attemptConvert(apiUrl, shortName(c2.filename))) return true;
         }
         if (playSeqRef.current !== seqAtStart) return true;
         const resolved = await resolveCandidate(c2).catch(() => null);
         const srcUrl = resolved && resolved.url ? resolved.url : null;
         if (srcUrl && srcUrl !== apiUrl && !/\.m3u8($|\?)/i.test(srcUrl)) {
-          if (await attemptConvert(srcUrl)) return true;
+          if (await attemptConvert(srcUrl, shortName(c2.filename))) return true;
         }
         return playSeqRef.current !== seqAtStart;
       };
@@ -1147,6 +1186,7 @@ export default function App() {
         // and smallest first (conversion time is download time).
         if (!convertSweepRef.current) {
           convertSweepRef.current = true;
+          logActivity('No source played directly. Checking the other sources for one your browser can convert.');
           const pool = ranked
             .filter((r) => r.candidate !== cand)
             .slice()
@@ -1301,6 +1341,7 @@ export default function App() {
     convertFailRef.current = null;
     convertAttemptsRef.current = 0;
     convertSweepRef.current = false;
+    setActivity([]);
     probeChaptersRef.current = null;
     segmentsLoadedForRef.current = '';
     seekEvidenceRef.current = new SeekEvidence();
@@ -1385,6 +1426,7 @@ export default function App() {
     convertFailRef.current = null;
     convertAttemptsRef.current = 0;
     convertSweepRef.current = false;
+    setActivity([]);
     setPanelB(null);
     setPanelC(null);
     await startCandidate(target, entry, ranked.length ? ranked : [entry], carry);
@@ -2121,6 +2163,16 @@ export default function App() {
         </div>
         {nowPlaying && <p className="nowPlaying">{nowPlaying}</p>}
         <StatusLine status={watchStatus} />
+        {activity.length > 0 && (
+          <details className="activityPanel">
+            <summary>What the player is doing</summary>
+            <ol>
+              {activity.map((a, i) => (
+                <li key={i}>{a}</li>
+              ))}
+            </ol>
+          </details>
+        )}
 
         {eToast && (
           <div className="panelNote warn">
