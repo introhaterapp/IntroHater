@@ -937,17 +937,102 @@
   transform: translate(-50%, -50%);
   z-index: 6;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 14px 26px;
+  padding: 10px;
   border: none;
-  border-radius: 999px;
-  background: var(--gold, #b97f16);
-  color: #fff8ea;
-  font-size: 17px;
-  font-weight: 700;
+  background: none;
   cursor: pointer;
-  box-shadow: 0 6px 24px rgba(30, 20, 5, 0.45);
+}
+.ihp .tapDisc {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, var(--gold-bright, #f2c14e), var(--gold, #d99a16));
+  color: #20180c;
+  display: grid;
+  place-items: center;
+  box-shadow:
+    0 10px 28px rgba(10, 6, 0, 0.5),
+    0 0 0 10px rgba(217, 154, 22, 0.16);
+}
+.ihp .tapDisc svg {
+  margin-left: 4px;
+}
+.ihp .tapLabel {
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+}
+
+/* Overlay state layer (redesign): while a play is being
+   prepared, the video surface itself narrates what is
+   happening, spinner, plain status line, latest step as the
+   sub-line, and the conversion hairline when converting. */
+.ihp .overlayState {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 24px 68px;
+  text-align: center;
+  color: #fff;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(64, 46, 10, 0.25), rgba(0, 0, 0, 0) 60%),
+    linear-gradient(180deg, rgba(10, 8, 4, 0.62), rgba(10, 8, 4, 0.78));
+}
+.ihp .overlaySpinner {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.16);
+  border-top-color: var(--gold, #d99a16);
+  animation: ihp-spin 0.9s linear infinite;
+}
+@keyframes ihp-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ihp .overlaySpinner { animation: none; }
+}
+.ihp .overlayMain {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6);
+}
+.ihp .overlaySub {
+  margin: -6px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.62);
+  max-width: 88%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ihp .overlayHairline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 52px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.ihp .overlayHairline i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold, #d99a16), var(--gold-bright, #f2c14e));
+  border-radius: 0 999px 999px 0;
+  transition: width 0.3s ease;
 }
 
 .ihp .convertCard {
