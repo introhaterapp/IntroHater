@@ -950,6 +950,47 @@
   box-shadow: 0 6px 24px rgba(30, 20, 5, 0.45);
 }
 
+.ihp .convertCard {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel2);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.ihp .convertTitle {
+  margin: 0 0 8px;
+  font-size: 0.92rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.ihp .convertBar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(30, 20, 5, 0.12);
+  overflow: hidden;
+}
+.ihp .convertBarFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--gold, #b97f16);
+  transition: width 0.3s ease;
+}
+.ihp .convertHint {
+  margin: 8px 0 0;
+  font-size: 0.82rem;
+  color: var(--muted, #8a8f98);
+}
+.ihp .needsCard {
+  margin: 10px 0;
+  border: 1px solid var(--gold, #b97f16);
+  background: #fff8ea;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.ihp .needsCard p {
+  margin: 0 0 10px;
+}
+
 .ihp .activityPanel {
   margin-top: 10px;
   font-size: 13px;

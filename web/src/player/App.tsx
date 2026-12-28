@@ -377,7 +377,9 @@ export default function App() {
   const [promptSeg, setPromptSeg] = useState<{ seg: EngineSegment; target: number } | null>(null);
   const [eToast, setEToast] = useState<{ seg: EngineSegment; fileSec: number; refSec: number } | null>(null);
   const [panelB, setPanelB] = useState<{ text: string } | null>(null);
-  const [panelC, setPanelC] = useState<{ count: number; ranked: RankedCandidate[]; kinds: string[]; tbPlan?: boolean; convertNote?: string } | null>(null);
+  const [panelC, setPanelC] = useState<{ count: number; ranked: RankedCandidate[]; kinds: string[]; tbPlan?: boolean; convertNote?: string; needsAuth?: 'addon' | 'connected' } | null>(null);
+  const [convertUi, setConvertUi] = useState<{ label: string; fraction: number } | null>(null);
+  const doorAuthRef = useRef<'addon' | 'connected' | null>(null);
   const [panelD, setPanelD] = useState<PanelDState | null>(null);
   const [bingeNote, setBingeNote] = useState('');
   const [nextReady, setNextReady] = useState(false);
@@ -988,8 +990,10 @@ export default function App() {
           setWatchStatus({
             msg: 'That file would not play directly, so your browser is converting it. Nothing is uploaded.',
           });
+          setConvertUi({ label, fraction: 0 });
           const blobUrl = await convertToMp4(u, {
             onProgress: (p) => {
+              setConvertUi({ label, fraction: p.fraction });
               setWatchStatus({
                 msg:
                   'Converting this file in your browser so it can play: ' +
@@ -1013,10 +1017,12 @@ export default function App() {
             attachSource(blobUrl);
             const pr = v.play();
             if (pr && pr.catch) pr.catch(() => {});
+            setConvertUi(null);
             return true;
           }
           // The user moved on while it converted; the new play
           // owns the player, so this ladder stops here either way.
+          setConvertUi(null);
           return playSeqRef.current !== seqAtStart;
         } catch (e) {
           const msg = e instanceof Error ? e.message : '';
@@ -1029,6 +1035,7 @@ export default function App() {
           } else {
             logActivity(label + ': conversion failed');
           }
+          setConvertUi(null);
           return false;
         }
       };
@@ -1069,6 +1076,8 @@ export default function App() {
             undefined,
             (m) => {
               doorNoted = true;
+              if (m.indexOf('key carried by this addon link was refused') >= 0) doorAuthRef.current = 'addon';
+              else if (m.indexOf('connected TorBox key was refused') >= 0) doorAuthRef.current = 'connected';
               logActivity(m);
             },
           ).catch(() => null);
@@ -1235,6 +1244,7 @@ export default function App() {
           ranked,
           kinds: [...new Set(ladderRef.current.failures.map((f) => f.kind as string))],
           tbPlan: tbPlanRef.current || undefined,
+          needsAuth: doorAuthRef.current ?? undefined,
           convertNote:
             convertFailRef.current === 'read'
               ? 'The player also tried converting the file in your browser, but the source would not let it read the file.'
@@ -1358,6 +1368,7 @@ export default function App() {
     tbPlanRef.current = false;
     convertTriedRef.current = false;
     convertFailRef.current = null;
+    doorAuthRef.current = null;
     convertAttemptsRef.current = 0;
     convertSweepRef.current = false;
     setActivity([]);
@@ -1443,6 +1454,7 @@ export default function App() {
     tbPlanRef.current = false;
     convertTriedRef.current = false;
     convertFailRef.current = null;
+    doorAuthRef.current = null;
     convertAttemptsRef.current = 0;
     convertSweepRef.current = false;
     setActivity([]);
@@ -2182,6 +2194,22 @@ export default function App() {
         </div>
         {nowPlaying && <p className="nowPlaying">{nowPlaying}</p>}
         <StatusLine status={watchStatus} />
+        {convertUi && (
+          <div className="convertCard" role="status">
+            <p className="convertTitle">
+              Converting {convertUi.label} in your browser: {Math.max(1, Math.round(convertUi.fraction * 100))}%
+            </p>
+            <div className="convertBar">
+              <div
+                className="convertBarFill"
+                style={{ width: Math.max(2, Math.round(convertUi.fraction * 100)) + '%' }}
+              />
+            </div>
+            <p className="convertHint">
+              The converted copy plays on its own when this finishes. Nothing is uploaded. Keep this page open while it works.
+            </p>
+          </div>
+        )}
         {activity.length > 0 && (
           <details className="activityPanel">
             <summary>What the player is doing</summary>
@@ -2262,6 +2290,21 @@ export default function App() {
               <p>TorBox can convert files like these into a stream this browser can play, but conversion needs a TorBox Pro plan.</p>
             )}
             {panelC.convertNote && <p>{panelC.convertNote}</p>}
+            {panelC.needsAuth && (
+              <div className="needsCard">
+                <p>
+                  <strong>What is needed:</strong>{' '}
+                  {panelC.needsAuth === 'addon'
+                    ? 'TorBox refused the key inside your addon link, so the player could not fetch a readable copy of any stream. Connect TorBox once and the player will use your current key instead.'
+                    : 'TorBox refused your connected key, so the player could not fetch a readable copy of any stream. Reconnect TorBox and try again.'}
+                </p>
+                <div className="row">
+                  <button className="btn" onClick={() => setConnectOpen(true)}>
+                    Connect TorBox
+                  </button>
+                </div>
+              </div>
+            )}
             <p className="note">{COPY_C_LINK_WARNING}</p>
             <div className="row">
               <button
