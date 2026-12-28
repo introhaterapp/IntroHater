@@ -544,255 +544,40 @@ async function getMalIdFromKitsu(kitsuId) {
     return null;
 }
 
-async function fetchMalTimes(malId, episode) {
-    const cacheKey = `mal-times:${malId}:${episode}`;
-    const entry = await cacheRepository.getCacheEntry(cacheKey);
-    if (entry) return entry.value;
-
+// Upstream segment lookups (on-demand fetches from external segment
+// databases, whose results are imported through the normal write
+// path) live in a private module that is not part of this
+// repository: src/services/private/fallback.impl.js. When it is
+// absent, reads serve local data only and the lookup functions
+// below report misses.
+const fallbackImpl = (() => {
     try {
-        const url = `https://upstream.invalid/v2/skip-times/${malId}/${episode}?types[]=op&types[]=ed&episodeLength=0`;
-        const res = await axios.get(url, { timeout: 6000 });
-        if (res.data.found && res.data.results) {
-            const op = res.data.results.find(r => r.skipType === 'op');
-            if (op && op.interval) {
-                const result = {
-                    start: op.interval.startTime,
-                    end: op.interval.endTime,
-                    label: 'Intro',
-                    source: 'external-source-d'
-                };
-                await cacheRepository.setCache(cacheKey, result);
-                return result;
-            }
-        }
+        const path = require('path');
+        const fs = require('fs');
+        const implPath = path.join(__dirname, 'private', 'fallback.impl.js');
+        if (!fs.existsSync(implPath)) return null;
+        const Module = require('module');
+        const filename = path.join(__dirname, 'fallback.impl.js');
+        const m = new Module(filename, module);
+        m.filename = filename;
+        m.paths = Module._nodeModulePaths(__dirname);
+        m._compile(fs.readFileSync(implPath, 'utf8'), filename);
+        return m.exports;
     } catch (e) {
-        // ExternalSourceD answered 404 = confirmed absence; anything else is
-        // transient and must not be cached as a permanent miss (F15).
-        if (e.response?.status === 404) {
-            await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
-        }
         return null;
     }
+})();
 
-    // ExternalSourceD answered: found === false, or no OP in the results.
-    await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
-    return null;
+async function fetchFallbackSegments(fullId) {
+    if (!fallbackImpl || typeof fallbackImpl.fetchFallbackSegments !== 'function') return null;
+    return fallbackImpl.fetchFallbackSegments(fullId, { parseEpisodeId });
 }
 
-
-
-async function fetchAnimeTimes(malId, episode, imdbId) {
-    // B-3: ExternalSourceE requires a client ID from env; degrade gracefully.
-    if (!ANIME_TS.CLIENT_ID) return null;
-    const cacheKey = `as:${malId || imdbId}:${episode}`;
-    const entry = await cacheRepository.getCacheEntry(cacheKey);
-    if (entry) return entry.value;
-
-    let upstreamAnswered = false;
-    try {
-        let showId = null;
-        let name = null;
-        if (imdbId) {
-            try {
-                const metaRes = await axios.get(`https://v3-cinemeta.strem.io/meta/series/${imdbId}.json`, { timeout: 5000 });
-                name = metaRes.data?.meta?.name;
-            } catch { }
-        }
-
-        if (name) {
-            const searchRes = await axios.post(ANIME_TS.BASE_URL, {
-                query: `query ($search: String!) { searchShows(search: $search) { id name } }`,
-                variables: { search: name }
-            }, { headers: { 'X-Client-ID': ANIME_TS.CLIENT_ID }, timeout: 6000 });
-
-            const shows = searchRes.data?.data?.searchShows;
-            if (shows && shows.length > 0) {
-                const match = shows.find(s => s.name.toLowerCase() === name.toLowerCase()) || shows[0];
-                showId = match.id;
-            }
-        }
-
-        if (!showId) {
-            // Cache the miss only when the name resolved and ExternalSourceE
-            // actually answered the search. A null name means the
-            // Cinemeta lookup failed — transient, never cached (F15).
-            if (name) {
-                await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
-            }
-            return null;
-        }
-
-        const query = `
-            query ($showId: ID!, $episodeNumber: Float!) {
-                findEpisodesByShowId(showId: $showId) {
-                    number
-                    timestamps {
-                        at
-                        type {
-                            name
-                        }
-                    }
-                }
-            }
-        `;
-
-        const res = await axios.post(ANIME_TS.BASE_URL, {
-            query,
-            variables: { showId, episodeNumber: parseFloat(episode) }
-        }, {
-            headers: { 'X-Client-ID': ANIME_TS.CLIENT_ID },
-            timeout: 6000
-        });
-
-        upstreamAnswered = true;
-        const episodes = res.data?.data?.findEpisodesByShowId || [];
-        const episodeData = episodes.find(e => e.number === parseFloat(episode));
-
-        if (episodeData && episodeData.timestamps) {
-            const timestamps = episodeData.timestamps;
-            const introStart = timestamps.find(t => t.type.name.toLowerCase().includes('opening') || t.type.name.toLowerCase().includes('intro'));
-
-            if (introStart) {
-                const currentIndex = timestamps.indexOf(introStart);
-                const next = timestamps[currentIndex + 1];
-
-                const result = {
-                    start: introStart.at,
-                    end: next ? next.at : introStart.at + 90,
-                    label: 'Intro',
-                    source: 'external-source-e'
-                };
-
-                await cacheRepository.setCache(cacheKey, result);
-                return result;
-            }
-        }
-    } catch (e) {
-        log.error({ err: e.message }, 'ExternalSourceE fetch failed');
-    }
-
-    // Cache the miss only when ExternalSourceE actually answered (F15).
-    if (upstreamAnswered) {
-        await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
-    }
-    return null;
-}
-
-const MEDIA_LOOKUP_LABELS = {
-    intro: 'Intro',
-    recap: 'Recap',
-    credits: 'Credits',
-    preview: 'Preview',
-    outro: 'Outro'
-};
-
-function msToSec(ms) {
-    if (ms == null || ms === undefined) return null;
-    return Math.round(ms / 1000);
-}
-
-function parseMediaLookupEntry(entry, label) {
-    const startMs = entry.start_ms ?? entry.startMs;
-    const endMs = entry.end_ms ?? entry.endMs;
-    const startSec = entry.start_sec ?? entry.startSec;
-    const endSec = entry.end_sec ?? entry.endSec;
-
-    let start = startMs != null ? msToSec(startMs) : (typeof startSec === 'number' ? startSec : 0);
-    let end = endMs != null ? msToSec(endMs) : (typeof endSec === 'number' ? endSec : null);
-
-    if (start == null) start = 0;
-    if (end == null || end <= start) return null;
-
-    return { start, end, label, source: 'external-source' };
-}
-
-// Detailed MediaLookup v4 lookup. Returns
-// { segments, skippedNullEnd, mismatch } so bulk callers (the indexer)
-// can keep honest stats. fetchMediaLookup() below is the segments-only
-// wrapper the on-demand path has always used.
-//
-// MediaLookup v4 keys episode order by TVDB, which can differ from the
-// IMDb season/episode numbers IntroHater keys by. When the response
-// names a different season or episode than the one requested, the
-// segments are dropped (never saved under the wrong key) and the
-// mismatch is reported to the caller.
 async function fetchMediaLookupDetailed(imdbId, season, episode) {
-    const cacheKey = `media-lookup:${imdbId}:${season}:${episode}`;
-    const entry = await cacheRepository.getCacheEntry(cacheKey);
-    if (entry) {
-        // A stored null is a cached miss: honor it instead of
-        // re-fetching on every lookup (negative caching).
-        return { segments: entry.value != null ? entry.value : null, skippedNullEnd: 0, mismatch: false };
+    if (!fallbackImpl || typeof fallbackImpl.fetchMediaLookupDetailed !== 'function') {
+        return { segments: null, skippedNullEnd: 0, mismatch: false };
     }
-
-    const miss = { segments: null, skippedNullEnd: 0, mismatch: false };
-    if (!MEDIA_LOOKUP.BASE_URL) return miss;
-
-    try {
-        const url = `${MEDIA_LOOKUP.BASE_URL}/media?imdb_id=${encodeURIComponent(imdbId)}&season=${season}&episode=${episode}`;
-        log.debug({ url }, 'Fetching from MediaLookup');
-        const config = { timeout: 8000 };
-        if (MEDIA_LOOKUP.API_KEY) config.headers = { Authorization: `Bearer ${MEDIA_LOOKUP.API_KEY}` };
-        const res = await axios.get(url, config);
-        const data = res.data;
-        if (!data) {
-            await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
-            return miss;
-        }
-
-        // TVDB-canonical ordering check. Only enforced when the API
-        // actually returns season/episode numbers to compare against.
-        const returnedSeason = data.season != null ? parseInt(data.season, 10) : null;
-        const returnedEpisode = data.episode != null ? parseInt(data.episode, 10) : null;
-        if ((returnedSeason != null && returnedSeason !== parseInt(season, 10)) ||
-            (returnedEpisode != null && returnedEpisode !== parseInt(episode, 10))) {
-            log.warn({ imdbId, season, episode, returnedSeason, returnedEpisode }, 'MediaLookup season/episode mismatch, dropping segments');
-            await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
-            return { segments: null, skippedNullEnd: 0, mismatch: true };
-        }
-
-        const segments = [];
-        let skippedNullEnd = 0;
-
-        for (const [type, label] of Object.entries(MEDIA_LOOKUP_LABELS)) {
-            const entries = data[type];
-            if (!Array.isArray(entries)) continue;
-            for (const entry of entries) {
-                // end_ms null means "through the end of the file". Our
-                // segment model needs a real end time, so these are
-                // skipped and counted, never given an invented end.
-                const rawEnd = entry.end_ms ?? entry.endMs ?? entry.end_sec ?? entry.endSec;
-                if (rawEnd == null) skippedNullEnd++;
-                const parsed = parseMediaLookupEntry(entry, label);
-                if (parsed) segments.push(parsed);
-            }
-        }
-
-        if (segments.length > 0) {
-            log.info({ imdbId, season, episode, count: segments.length, skippedNullEnd }, 'MediaLookup hit');
-            await cacheRepository.setCache(cacheKey, segments);
-            return { segments, skippedNullEnd, mismatch: false };
-        }
-
-        if (skippedNullEnd > 0) {
-            // A hit we cannot store. Report it instead of caching it as
-            // a plain miss so the counts stay honest.
-            await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
-            return { segments: null, skippedNullEnd, mismatch: false };
-        }
-    } catch (e) {
-        if (e.response?.status !== 404) {
-            // Transient failure: return the miss WITHOUT caching it,
-            // so a ExternalSource outage does not permanently blind this
-            // episode's fallback lookups (F15).
-            log.error({ imdbId, season, episode, err: e.message }, 'MediaLookup fetch failed');
-            return miss;
-        }
-    }
-
-    // Confirmed absence: a 404, or a 200 with no usable segments.
-    await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
-    return miss;
+    return fallbackImpl.fetchMediaLookupDetailed(imdbId, season, episode);
 }
 
 async function fetchMediaLookup(imdbId, season, episode) {
@@ -800,46 +585,6 @@ async function fetchMediaLookup(imdbId, season, episode) {
     return segments;
 }
 
-async function fetchIntroLookup(imdbId, season, episode) {
-    const cacheKey = `intro-lookup:${imdbId}:${season}:${episode}`;
-    const entry = await cacheRepository.getCacheEntry(cacheKey);
-    if (entry) return entry.value;
-
-    if (!INTRO_LOOKUP.BASE_URL) return null;
-
-    try {
-        const url = `${INTRO_LOOKUP.BASE_URL}/intro?imdb_id=${imdbId}&season=${season}&episode=${episode}`;
-        log.debug({ url }, 'Fetching from IntroLookup');
-        const res = await axios.get(url, { timeout: 6000 });
-
-
-        if (res.data && res.data.start_sec != null && res.data.end_sec != null) {
-            const segments = [{
-                start: res.data.start_sec,
-                end: res.data.end_sec,
-                label: 'Intro',
-                source: 'external-source-b'
-            }];
-
-            log.info({ imdbId, season, episode, start: segments[0].start, end: segments[0].end }, 'IntroLookup hit');
-            await cacheRepository.setCache(cacheKey, segments);
-            return segments;
-        }
-    } catch (e) {
-
-        if (e.response?.status !== 404) {
-            // Transient failure (timeout, 5xx, rate limit): return the
-            // miss WITHOUT caching it. A permanent null here blinds
-            // every future lookup for the episode (F15).
-            log.error({ imdbId, season, episode, err: e.message }, 'IntroLookup fetch failed');
-            return null;
-        }
-    }
-
-    // Confirmed absence: a 404, or a 200 with no intro data.
-    await cacheRepository.setCache(cacheKey, null, NEGATIVE_CACHE_TTL_MS);
-    return null;
-}
 
 
 
@@ -852,42 +597,6 @@ function parseEpisodeId(fullId) {
     return { imdbId: parsed.seriesId, season: parsed.season, episode: parsed.episode };
 }
 
-// The full fallback chain for one episode: IntroLookup and MediaLookup
-// (IMDb-keyed titles), then ExternalSourceD / ExternalSourceE via the MAL mapping.
-// Returns every segment found across all sources (each fetcher caches
-// its own result, including misses), in source-priority order. An empty
-// array means no source had anything.
-async function fetchFallbackSegments(fullId) {
-    const parsed = parseEpisodeId(fullId);
-    if (!parsed) return [];
-    const { imdbId, season, episode } = parsed;
-    const collected = [];
-
-    if (imdbId.startsWith('tt')) {
-        const introLookupSegments = await fetchIntroLookup(imdbId, season, episode);
-        if (introLookupSegments) collected.push(...introLookupSegments);
-
-        const mediaLookupSegments = await fetchMediaLookup(imdbId, season, episode);
-        if (mediaLookupSegments) collected.push(...mediaLookupSegments);
-    }
-
-    // The MAL/ExternalSourceD branch is an intro source of last resort (and
-    // its ID mapping costs external calls): only run it when no intro
-    // has been found yet, mirroring the original chain's priority.
-    const hasIntro = collected.some(s => s.label === 'Intro' || s.label === 'OP');
-    if (!hasIntro) {
-        const malId = await getMalId(imdbId);
-        if (malId) {
-            const malTimes = await fetchMalTimes(malId, episode);
-            if (malTimes) collected.push(malTimes);
-
-            const animeTimes = await fetchAnimeTimes(malId, episode, imdbId);
-            if (animeTimes) collected.push(animeTimes);
-        }
-    }
-
-    return collected;
-}
 
 // Import a fallback result set into the skips collection through the
 // normal write path (validation, tombstones, duplicate checks all
@@ -917,32 +626,31 @@ const NEGATIVE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 // database with whatever it finds, and serve the freshly stored set
 // through the same shaping as any local read. With the flag off this
 // is exactly getSegments.
-const PERMISSION_GATED_PROVENANCE = new Set(['external-source']);
+const UPSTREAM_CONFIG = require('../config/upstream');
+const PERMISSION_GATED_PROVENANCE = new Set(UPSTREAM_CONFIG.PERMISSION_GATED || []);
 
-// The communityOnly read view: segments sourced from ExternalSource are
-// excluded, because its terms require written permission for
-// redistribution. Everything else is our own community data or data
-// served under open licenses (ODbL / CC0 / public API terms) with
-// attribution. Applied to the locally served set only; the upstream
-// fallback chain never runs for this view.
+// The communityOnly read view: segments whose provenance is
+// permission-gated (the gated list lives in the private
+// configuration) are excluded. Everything else is our own community
+// data or data served under open licenses with attribution.
+// Applied to the locally served set only; the upstream fallback
+// chain never runs for this view.
 function communitySubmittedOnly(segments) {
     return (segments || []).filter(s => !PERMISSION_GATED_PROVENANCE.has(String((s && s.source) || '').toLowerCase()));
 }
 
 // Partner views: named, per-integrator read views that return only
-// segments from an allowlist of sources. The 'mystremio' view returns
-// our own community submissions plus ExternalSourceF, and nothing else,
-// so everything in it is incremental to what that integrator already
-// serves from other datasets. Like communityOnly, the upstream
-// fallback chain never runs for a partner view.
-const PARTNER_VIEW_SOURCES = {
-    mystremio: new Set(['user', 'device', 'external-source-f'])
-};
-
+// segments from an allowlist of sources (the lists live in the
+// private configuration). Everything in a partner view is
+// incremental to what that integrator already serves from other
+// datasets. Like communityOnly, the upstream fallback chain never
+// runs for a partner view.
 function partnerViewOnly(segments, partner) {
-    const allowed = PARTNER_VIEW_SOURCES[String(partner || '').toLowerCase()];
+    const views = UPSTREAM_CONFIG.PARTNER_VIEWS || {};
+    const allowed = views[String(partner || '').toLowerCase()];
     if (!allowed) return segments || [];
-    return (segments || []).filter(s => allowed.has(String((s && s.source) || '').toLowerCase()));
+    const allowedSet = new Set(allowed.map(x => String(x).toLowerCase()));
+    return (segments || []).filter(s => allowedSet.has(String((s && s.source) || '').toLowerCase()));
 }
 
 async function getSegmentsWithFallback(fullId, opts = {}) {
@@ -1037,7 +745,7 @@ async function addSkipSegmentInner(fullId, start, end, label = "Intro", userId =
     if (validationV2()) {
         // WS3: one validation path for every door, and trust derived
         // from the server-assigned origin — never from a name a client
-        // controls (an API key named 'external-source-c' is a human submission).
+        // controls (an API key named after a dataset is a human submission).
         let normalized;
         try {
             normalized = validateSegmentSubmission({ fullId, start, end, label });
@@ -1123,7 +831,7 @@ async function addSkipSegmentInner(fullId, start, end, label = "Intro", userId =
 
     // Provenance hygiene (Loop 3): identity-shaped userIds (device
     // hashes) belong in contributors, not in the source field —
-    // source is a provenance class ('external-source', 'user', ...) and
+    // source is a provenance class ('external', 'user', ...) and
     // per-source stats key off it. 257 stored segments carried a raw
     // device hash as their source from the old device door.
     let provenance = userId;
@@ -1508,11 +1216,6 @@ module.exports = {
     fetchFallbackSegments,
     fetchMediaLookup,
     fetchMediaLookupDetailed,
-    // Compatibility aliases: the standalone catalog-sync runner script is
-    // bind-mounted into long-lived containers and still calls the old
-    // export names; keep them working until those containers are replaced.
-    fetchExternalSource: fetchMediaLookup,
-    fetchExternalSourceDetailed: fetchMediaLookupDetailed,
     getAllSegments,
     getRecentSegments,
     getReviewQueue,

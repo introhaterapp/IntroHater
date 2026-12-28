@@ -6,7 +6,7 @@
 // the backfill, and the nightly job.
 //
 // The incident this exists for (Dec 23, 2026): Stranger Things S4E1
-// served a single bad ExternalSourceD import (intro 75-165, individually
+// served a single bad upstream import (intro 75-165, individually
 // flagged verified) while three correct verified imports agreeing at
 // 530-580 sat in the same episode document unserved, because the baked
 // catalog entry contained only the bad segment. Under these rules a

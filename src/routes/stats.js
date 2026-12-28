@@ -123,7 +123,7 @@ async function refreshGenerousStats() {
                 { $group: { _id: '$_id' } },
                 { $count: 'n' }
             ], { allowDiskUse: true }).toArray();
-            providerEntries = await caches.countDocuments({ key: UPSTREAM.TRACKING.ANISKIP_CACHE_KEY });
+            providerEntries = await caches.countDocuments({ key: UPSTREAM.TRACKING.ANIME_CACHE_KEY });
         } else {
             epAgg = await skips.aggregate([
                 { $match: { fullId: /^tt\d+:\d+:\d+$/ } },

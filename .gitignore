@@ -46,3 +46,4 @@ test_output*.txt
 src/services/private/
 src/config/private/
 data/indexer_state.json
+src/routes/private/

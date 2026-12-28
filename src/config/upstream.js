@@ -21,6 +21,8 @@ const INERT = {
     SOURCE_TAXONOMY: ['community', 'device', 'api'],
     AUTOMATED_SOURCES: [],
     TRUSTED_SOURCES: [],
+    PERMISSION_GATED: [],
+    PARTNER_VIEWS: {},
     TRACKING: null,
     EXTRA_HEALTH_CHECKS: []
 };
