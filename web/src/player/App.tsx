@@ -32,7 +32,7 @@ import {
   tbDownloadLinkForHash,
   type FileRow,
 } from './lib/debrid/providers';
-import { loadAutoskipPref, saveAutoskipPref } from './lib/debrid/store';
+import { loadAutoskipPref, saveAutoskipPref, loadDebridKey } from './lib/debrid/store';
 import { AddonStore } from './lib/player/addons';
 import {
   contributePageUrl,
@@ -1051,15 +1051,24 @@ export default function App() {
         tbIds?: { torrentId?: number; fileId?: number },
       ): Promise<boolean> => {
         const tbT = c2.url ? parseTorrentioTorbox(c2.url) : null;
-        const cred =
-          connect.provider === 'torbox' && connect.key
-            ? connect.key
-            : tbT
-              ? tbT.key
-              : null;
+        // The connect state hydrates asynchronously on page
+        // open. A play that starts before it lands must not
+        // fall back to the addon link's key while a connected
+        // TorBox token is already stored on this device, so
+        // read the stored token directly when the state has
+        // no key yet.
+        let connectedKey = connect.provider === 'torbox' && connect.key ? connect.key : '';
+        if (!connectedKey) {
+          try {
+            connectedKey = await loadDebridKey('torbox');
+          } catch {
+            connectedKey = '';
+          }
+        }
+        const cred = connectedKey ? connectedKey : tbT ? tbT.key : null;
         const infoHash = tbT ? tbT.infoHash : (c2.infoHash ?? undefined);
         const filename = tbT ? tbT.filename : c2.filename;
-        const credFromAddon = !(connect.provider === 'torbox' && connect.key) && !!tbT;
+        const credFromAddon = !connectedKey && !!tbT;
         let apiUrl: string | null = null;
         let doorNoted = false;
         if (cred && infoHash) {
@@ -1141,12 +1150,22 @@ export default function App() {
         formatKinds.includes(kind) &&
         (lastResolveRef.current.tbItemId != null || tbTargetRef.current)
       ) {
+        let storedKey = '';
+        if (!(connect.provider === 'torbox' && connect.key)) {
+          try {
+            storedKey = await loadDebridKey('torbox');
+          } catch {
+            storedKey = '';
+          }
+        }
         const cred =
           connect.provider === 'torbox' && connect.key
             ? connect.key
-            : tbTargetRef.current
-              ? tbTargetRef.current.key
-              : null;
+            : storedKey
+              ? storedKey
+              : tbTargetRef.current
+                ? tbTargetRef.current.key
+                : null;
         if (cred) {
           tbTranscodeTriedRef.current = true;
           try {
