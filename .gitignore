@@ -44,3 +44,5 @@ test_output*.txt
 
 # Private deployment-only modules (loaded optionally at runtime)
 src/services/private/
+src/config/private/
+data/indexer_state.json

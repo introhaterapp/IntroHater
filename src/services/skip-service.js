@@ -726,6 +726,7 @@ async function fetchMediaLookupDetailed(imdbId, season, episode) {
     }
 
     const miss = { segments: null, skippedNullEnd: 0, mismatch: false };
+    if (!MEDIA_LOOKUP.BASE_URL) return miss;
 
     try {
         const url = `${MEDIA_LOOKUP.BASE_URL}/media?imdb_id=${encodeURIComponent(imdbId)}&season=${season}&episode=${episode}`;
@@ -803,6 +804,8 @@ async function fetchIntroLookup(imdbId, season, episode) {
     const cacheKey = `intro-lookup:${imdbId}:${season}:${episode}`;
     const entry = await cacheRepository.getCacheEntry(cacheKey);
     if (entry) return entry.value;
+
+    if (!INTRO_LOOKUP.BASE_URL) return null;
 
     try {
         const url = `${INTRO_LOOKUP.BASE_URL}/intro?imdb_id=${imdbId}&season=${season}&episode=${episode}`;
@@ -1007,7 +1010,7 @@ async function addSkipSegment(fullId, start, end, label = "Intro", userId = "ano
 
 async function addSkipSegmentInner(fullId, start, end, label = "Intro", userId = "anonymous", applyToSeries = false, options = {}) {
     await ensureInit();
-    const TRUSTED_SOURCES = ['external-source-d', 'external-source-e', 'auto-import', 'external-source-b', 'external-source', 'external-source-c'];
+    const TRUSTED_SOURCES = require('../config/upstream').TRUSTED_SOURCES;
     let isTrusted = TRUSTED_SOURCES.includes(userId);
     const origin = (options && options.origin) || 'human';
 

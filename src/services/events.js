@@ -65,7 +65,7 @@ const SEGMENT_TYPES = ['Intro', 'Recap', 'Credits', 'Preview', 'Outro', 'Content
 // outside this set collapses to 'community' — the same convention
 // getSkipSegment uses for a missing source. Keep in step with
 // TRUSTED_SOURCES in skip-service.js.
-const SOURCE_TAGS = ['external-source-d', 'external-source-e', 'auto-import', 'external-source-b', 'external-source', 'external-source-c', 'community'];
+const SOURCE_TAGS = require('../config/upstream').SOURCE_TAXONOMY;
 
 // Distinct source tags for a set of served segments, sorted for
 // stable comparisons. Empty array when nothing was served.

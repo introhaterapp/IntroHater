@@ -26,7 +26,7 @@ const userRepository = require('../repositories/user.repository');
 const cacheRepository = require('../repositories/cache.repository');
 const mongoService = require('./mongodb');
 
-const AUTOMATED_SOURCES = new Set(['external-source', 'importer', 'fallback', 'chapter', 'chapter-bot', 'external-source-c', 'dump', 'external-source-d']);
+const AUTOMATED_SOURCES = new Set(require('../config/upstream').AUTOMATED_SOURCES);
 const MIN_REPORTER_AGE_DAYS = 7;
 const DEMOTE_RATE = 0.15;
 const HIDE_RATE = 0.30;
