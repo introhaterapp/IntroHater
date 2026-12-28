@@ -37,6 +37,55 @@ function loadEngineScript(): Promise<void> {
   return loaderPromise;
 }
 
+/* Engine start mode. libav.js defaults to a background worker,
+ * which starts in under a second on desktop browsers but, as
+ * proven on the owner's iPhone (Dec 27, 2026), never starts at
+ * all inside iOS WKWebView: LibAV() simply never resolves, and
+ * every conversion hung at the progress card's 1% floor. The
+ * direct (no-worker) mode starts fine there. Strategy: on the
+ * iOS signature (ManagedMediaSource present, MediaSource
+ * absent) go direct immediately; everywhere else race the
+ * worker start against a bounded timeout and fall back to
+ * direct. The winning mode is cached for the page session. */
+let engineOpts: Record<string, unknown> | null = null;
+
+async function createEngine(): Promise<LibAVInstance> {
+  const LibAV = (window as any).LibAV;
+  if (!LibAV) throw new Error('engine-missing');
+  if (engineOpts) return LibAV.LibAV(engineOpts);
+  const w = window as any;
+  if (!w.MediaSource && w.ManagedMediaSource) {
+    engineOpts = { noworker: true };
+    return LibAV.LibAV(engineOpts);
+  }
+  const workerAttempt: Promise<LibAVInstance> = LibAV.LibAV();
+  try {
+    const av = await Promise.race([
+      workerAttempt,
+      new Promise<never>((_resolve, reject) =>
+        setTimeout(() => reject(new Error('engine-start-timeout')), 12_000),
+      ),
+    ]);
+    engineOpts = {};
+    return av;
+  } catch {
+    // A late-resolving worker instance would leak; terminate
+    // it if it ever arrives.
+    workerAttempt.then(
+      (av) => {
+        try {
+          if (av && typeof av.terminate === 'function') av.terminate();
+        } catch {
+          /* nothing to clean */
+        }
+      },
+      () => {},
+    );
+    engineOpts = { noworker: true };
+    return LibAV.LibAV(engineOpts);
+  }
+}
+
 async function inputSize(url: string): Promise<number> {
   try {
     const head = await fetch(url, { method: 'HEAD' });
@@ -87,9 +136,7 @@ export async function convertToMp4(
   if (size > MAX_INPUT_BYTES) throw new Error('too-large');
 
   await loadEngineScript();
-  const LibAV = (window as any).LibAV;
-  if (!LibAV) throw new Error('engine-missing');
-  const av: LibAVInstance = await LibAV.LibAV();
+  const av: LibAVInstance = await createEngine();
   const ioState = { readFailed: false, stalled: false, lastProgressAt: Date.now() };
   try {
     return await runConversion(av, url, size, opts, ioState);
@@ -365,9 +412,7 @@ export async function convertToMp4Stream(
   if (size > MAX_INPUT_BYTES) throw new Error('too-large');
 
   await loadEngineScript();
-  const LibAV = (window as any).LibAV;
-  if (!LibAV) throw new Error('engine-missing');
-  const av: LibAVInstance = await LibAV.LibAV();
+  const av: LibAVInstance = await createEngine();
   const ioState = { readFailed: false, stalled: false, lastProgressAt: Date.now() };
 
   let objectUrl: string | null = null;
