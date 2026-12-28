@@ -318,6 +318,7 @@ interface TbTorrent {
   download_finished?: boolean;
   cached?: boolean;
   download_state?: string;
+  progress?: number;
   files?: TbFile[];
 }
 interface TbWebdl {
@@ -674,7 +675,7 @@ export async function tbDownloadLinkForHash(
         .then(() => null)
         .catch((e) => e);
       if (addErr) say('TorBox refused the add: ' + doorErr(addErr));
-      let seenNotReady: { download_state?: string } | null = null;
+      let seenNotReady: { download_state?: string; progress?: number } | null = null;
       for (let i = 0; i < 8 && !torrent; i++) {
         await new Promise((r) => setTimeout(r, 3000));
         const t = await adapter.findTorrentByHash(target.infoHash, true).catch(() => null);
@@ -689,6 +690,9 @@ export async function tbDownloadLinkForHash(
           say(
             'TorBox took the add but is still fetching it (state: ' +
               (seenNotReady.download_state || 'working') +
+              (typeof seenNotReady.progress === 'number'
+                ? ', ' + Math.round(seenNotReady.progress * 100) + '% downloaded'
+                : '') +
               '), too slow to convert from now',
           );
         } else if (!addErr) {

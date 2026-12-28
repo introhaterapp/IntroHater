@@ -1129,6 +1129,12 @@ export default function App() {
               setConvertUi(null);
               return false;
             }
+            if (msg === 'first-frame-timeout') {
+              convertFailRef.current = 'stalled';
+              logActivity(label + ': a minute passed with nothing playable from the conversion, moving on');
+              setConvertUi(null);
+              return false;
+            }
             if (msg === 'too-large') {
               convertFailRef.current = 'large';
               logActivity(label + ': too large to convert on this device');

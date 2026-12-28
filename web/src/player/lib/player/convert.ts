@@ -778,7 +778,16 @@ async function runStreamBody(
   // everything before writing anything, which defeats streaming.
   const READ_LIMIT = 512 * 1024;
   const pkt = await av.av_packet_alloc();
+  // First-append deadline: reads can keep trickling (a source
+  // that serves bytes slowly but never stalls the watchdog)
+  // while nothing playable is produced for minutes. If a full
+  // minute passes with no first fragment, give up so the
+  // player moves on instead of sitting on a black screen.
+  const streamStart = Date.now();
   for (;;) {
+    if (!firstAppendDone && Date.now() - streamStart > 60_000) {
+      throw new Error('first-frame-timeout');
+    }
     const [res, byStream] = await av.ff_read_frame_multi(fmtCtx, pkt, { limit: READ_LIMIT });
     const batch: any[] = [];
     let audioPkts: any[] | null = null;
