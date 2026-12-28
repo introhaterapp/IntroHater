@@ -783,6 +783,10 @@ export default function App() {
     currentCandidateRef.current = c;
     currentRankedRef.current = ranked;
     setWatchStatus({ msg: 'Loading ' + c.filename + ' ...' });
+    // Parse the TorBox target BEFORE the iOS fast-fail below:
+    // the failure rungs (transcode, conversion) read this ref,
+    // and a fast-failed first candidate must not leave it unset.
+    tbTargetRef.current = c.url ? parseTorrentioTorbox(c.url) : null;
     if (
       isIOSPlatform() &&
       c.meta.container &&
@@ -801,7 +805,6 @@ export default function App() {
       tbItemId?: number;
       tbFileId?: number;
     };
-    tbTargetRef.current = c.url ? parseTorrentioTorbox(c.url) : null;
     try {
       resolved = await resolveCandidate(c);
     } catch (e) {
@@ -1076,18 +1079,17 @@ export default function App() {
           // resolve link is the other door. Some hosts will not
           // let a web page read their bytes at all, so each door
           // is tried before the ladder moves on.
+          const tbT =
+            tbTargetRef.current ??
+            (cand.url ? parseTorrentioTorbox(cand.url) : null);
           const cred =
             connect.provider === 'torbox' && connect.key
               ? connect.key
-              : tbTargetRef.current
-                ? tbTargetRef.current.key
+              : tbT
+                ? tbT.key
                 : null;
-          const infoHash = tbTargetRef.current
-            ? tbTargetRef.current.infoHash
-            : (cand.infoHash ?? undefined);
-          const filename = tbTargetRef.current
-            ? tbTargetRef.current.filename
-            : cand.filename;
+          const infoHash = tbT ? tbT.infoHash : (cand.infoHash ?? undefined);
+          const filename = tbT ? tbT.filename : cand.filename;
           let converted = false;
           let apiUrl: string | null = null;
           if (cred && infoHash) {
