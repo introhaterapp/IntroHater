@@ -1052,6 +1052,7 @@ export default function App() {
               : null;
         const infoHash = tbT ? tbT.infoHash : (c2.infoHash ?? undefined);
         const filename = tbT ? tbT.filename : c2.filename;
+        const credFromAddon = !(connect.provider === 'torbox' && connect.key) && !!tbT;
         let apiUrl: string | null = null;
         let doorNoted = false;
         if (cred && infoHash) {
@@ -1063,6 +1064,7 @@ export default function App() {
               infoHash,
               filename,
               allowAdd: true,
+              credFromAddon,
             },
             undefined,
             (m) => {
