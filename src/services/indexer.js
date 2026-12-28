@@ -1,5 +1,5 @@
 // The background indexer is not part of the public build. When a
-// private implementation is present in the app's boxonly/ directory,
+// private implementation is present alongside it in private/,
 // it is loaded under this module's own path (so its relative
 // requires resolve as if it lived here) and re-exported. Otherwise
 // the entry points below are inert no-ops and the admin state
@@ -10,7 +10,7 @@ try {
     const fs = require('fs');
     const path = require('path');
     const Module = require('module');
-    const implFile = path.join(__dirname, '..', '..', 'boxonly', 'indexer.js');
+    const implFile = path.join(__dirname, 'private', 'indexer.impl.js');
     if (fs.existsSync(implFile)) {
         const m = new Module(__filename, module);
         m.filename = __filename;
