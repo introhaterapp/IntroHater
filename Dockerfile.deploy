@@ -20,6 +20,7 @@ COPY server.js .
 COPY src ./src
 COPY docs ./docs
 COPY web ./web
+COPY scripts ./scripts
 COPY run-dump-import.js .
 
 RUN npm run build && npm prune --omit=dev

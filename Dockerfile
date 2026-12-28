@@ -19,6 +19,7 @@ COPY src ./src
 COPY docs ./docs
 COPY web ./web
 COPY tests ./tests
+COPY scripts ./scripts
 COPY run-dump-import.js .
 
 # Build the Astro frontend into dist/, then run tests
