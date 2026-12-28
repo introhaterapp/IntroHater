@@ -387,6 +387,9 @@ export interface ConvertStreamCallbacks {
   onFirstFrame?: () => void;
   /** The stream failed after playback started. */
   onError?: (e: Error) => void;
+  /** Diagnostic stage notes (engine ready, file opened, first
+   * packets read), so a stuck conversion says where it stuck. */
+  onStage?: (stage: string) => void;
 }
 
 export interface ConvertStreamHandle {
@@ -413,6 +416,7 @@ export async function convertToMp4Stream(
 
   await loadEngineScript();
   const av: LibAVInstance = await createEngine();
+  if (opts.onStage) opts.onStage('conversion engine ready');
   const ioState = { readFailed: false, stalled: false, lastProgressAt: Date.now() };
 
   let objectUrl: string | null = null;
@@ -623,6 +627,18 @@ async function runStreamBody(
   const chosen: any[] = aStream ? [vStream, aStream] : [vStream];
   const outIndex = new Map(chosen.map((s: any, i: number) => [s.index, i]));
   const transcodeAudio = !!(aStream && aStream.codec_id !== AAC_CODEC_ID);
+  if (opts.onStage) {
+    const names: Record<number, string> = {
+      27: 'H.264', 172: 'HEVC', 86018: 'AAC', 86019: 'AC3', 86020: 'EAC3',
+      86021: 'DTS', 86017: 'MP3', 86076: 'TrueHD', 86028: 'FLAC',
+    };
+    const vn = names[vStream.codec_id] || 'codec ' + vStream.codec_id;
+    const an = aStream ? names[aStream.codec_id] || 'codec ' + aStream.codec_id : 'no';
+    opts.onStage(
+      'file opened: ' + vn + ' video, ' + an + ' audio' +
+        (transcodeAudio ? ', converting the audio' : ''),
+    );
+  }
 
   const codecs = await streamCodecString(av, vStream, aStream, transcodeAudio);
   if (!codecs) throw new Error('stream-unsupported');
@@ -704,49 +720,72 @@ async function runStreamBody(
   const sb = ms.addSourceBuffer(mime);
   sb.mode = 'sequence';
 
-  const stage = { buf: new Uint8Array(0), maxEnd: 0, flushed: 0 };
+  // The staging buffer holds only the un-appended tail: once
+  // 8 MB has been handed to the SourceBuffer, the flushed
+  // prefix is dropped (writes are sequential, so nothing ever
+  // patches it). Without this, the buffer grew to the whole
+  // output file in memory, which on a phone meant the
+  // conversion slowed to a crawl on large files.
+  const stage = { buf: new Uint8Array(0), base: 0, maxEnd: 0, flushed: 0 };
   let appendChain: Promise<void> = Promise.resolve();
   let firstAppendDone = false;
+  let appendFailed = false;
   const enqueueAppend = (endExclusive: number) => {
-    const bytes = stage.buf.slice(stage.flushed, endExclusive);
+    const bytes = stage.buf.slice(stage.flushed - stage.base, endExclusive - stage.base);
     stage.flushed = endExclusive;
-    appendChain = appendChain.then(async () => {
-      if (sb.updating) {
-        await new Promise((r) => sb.addEventListener('updateend', r, { once: true }));
-      }
-      sb.appendBuffer(bytes);
-      await new Promise((r) => sb.addEventListener('updateend', r, { once: true }));
-      if (!firstAppendDone) {
-        firstAppendDone = true;
-        hooks.onStarted(objectUrl);
-        try {
-          const pr = video.play();
-          if (pr && pr.catch) pr.catch(() => {});
-        } catch {
-          /* autoplay refusal surfaces as a tap prompt upstream */
+    appendChain = appendChain
+      .then(async () => {
+        if (appendFailed) return;
+        if (sb.updating) {
+          await new Promise((r) => sb.addEventListener('updateend', r, { once: true }));
         }
-        if (opts.onFirstFrame) opts.onFirstFrame();
-      }
-    });
+        sb.appendBuffer(bytes);
+        await new Promise((r) => sb.addEventListener('updateend', r, { once: true }));
+        if (!firstAppendDone) {
+          firstAppendDone = true;
+          hooks.onStarted(objectUrl);
+          try {
+            const pr = video.play();
+            if (pr && pr.catch) pr.catch(() => {});
+          } catch {
+            /* autoplay refusal surfaces as a tap prompt upstream */
+          }
+          if (opts.onFirstFrame) opts.onFirstFrame();
+        }
+      })
+      .catch((e) => {
+        // An append failure (for example the browser's media
+        // buffer quota) used to vanish into an unhandled
+        // rejection and the conversion silently stopped.
+        if (!appendFailed) {
+          appendFailed = true;
+          if (opts.onError) opts.onError(e instanceof Error ? e : new Error(String(e)));
+        }
+      });
     return appendChain;
   };
   const maybeFlush = (final: boolean) => {
-    const boxes = scanBoxes(stage.buf, stage.maxEnd);
+    if (stage.flushed - stage.base >= 8 * 1024 * 1024) {
+      stage.buf = stage.buf.slice(stage.flushed - stage.base);
+      stage.base = stage.flushed;
+    }
+    const boxes = scanBoxes(stage.buf, stage.maxEnd - stage.base);
     const moofs = boxes.filter((b) => b.type === 'moof');
     let target = 0;
     if (final) target = stage.maxEnd;
-    else if (moofs.length >= 1) target = moofs[moofs.length - 1].start;
+    else if (moofs.length >= 1) target = stage.base + moofs[moofs.length - 1].start;
     if (target > stage.flushed) void enqueueAppend(target);
   };
   av.onwrite = (_name: string, pos: number, chunk: Uint8Array) => {
-    const need = pos + chunk.length;
+    const idx = pos - stage.base;
+    const need = idx + chunk.length;
     if (need > stage.buf.length) {
       const nb = new Uint8Array(Math.max(need, stage.buf.length * 2, 1 << 16));
       nb.set(stage.buf);
       stage.buf = nb;
     }
-    stage.buf.set(chunk, pos);
-    if (need > stage.maxEnd) stage.maxEnd = need;
+    stage.buf.set(chunk, idx);
+    if (pos + chunk.length > stage.maxEnd) stage.maxEnd = pos + chunk.length;
     maybeFlush(false);
   };
 
@@ -784,11 +823,16 @@ async function runStreamBody(
   // minute passes with no first fragment, give up so the
   // player moves on instead of sitting on a black screen.
   const streamStart = Date.now();
+  let firstReadNoted = false;
   for (;;) {
-    if (!firstAppendDone && Date.now() - streamStart > 60_000) {
+    if (!firstAppendDone && Date.now() - streamStart > 30_000) {
       throw new Error('first-frame-timeout');
     }
     const [res, byStream] = await av.ff_read_frame_multi(fmtCtx, pkt, { limit: READ_LIMIT });
+    if (!firstReadNoted) {
+      firstReadNoted = true;
+      if (opts.onStage) opts.onStage('first packets read');
+    }
     const batch: any[] = [];
     let audioPkts: any[] | null = null;
     for (const key of Object.keys(byStream)) {
