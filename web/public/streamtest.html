@@ -90,9 +90,9 @@ function loadEngineScript() {
     document.head.appendChild(s);
   });
 }
-async function tryLibavOnce(ms) {
+async function tryLibavOnce(ms, opts) {
   return Promise.race([
-    LibAV.LibAV(),
+    LibAV.LibAV(opts || {}),
     new Promise((_, rej) => setTimeout(() => rej(new Error('engine-load-timeout')), ms)),
   ]);
 }
@@ -114,10 +114,12 @@ async function getLibav() {
   }, 10000);
   try {
     try {
-      libav = await tryLibavOnce(60000);
+      libav = await tryLibavOnce(45000);
+      log('engine started in its default (worker) mode');
     } catch (e) {
-      log('first engine start did not finish (' + e.message + '), trying once more...');
-      libav = await tryLibavOnce(60000);
+      log('worker mode did not start (' + e.message + '), trying no-worker mode, engine on the main thread...');
+      libav = await tryLibavOnce(45000, { noworker: true });
+      log('engine started in no-worker mode');
     }
   } finally {
     clearInterval(heartbeat);
@@ -473,7 +475,7 @@ video.addEventListener('error', () => { evt('video_error', { code: video.error &
     M.error = String(e && e.message || e);
     log('ERROR ' + M.error);
     document.getElementById('verdict').textContent = M.error === 'engine-load-timeout'
-      ? 'VERDICT: The conversion engine did not finish starting even on the retry. That is an engine start problem in this browser, not a streaming verdict yet. Screenshot this and send it.'
+      ? 'VERDICT: The conversion engine did not finish starting in worker mode or in no-worker mode. The engine cannot start in this browser as currently built. Screenshot this and send it.'
       : 'VERDICT: FAIL. The streaming test stopped with: ' + M.error;
     window.__status = 'error';
   } finally {
