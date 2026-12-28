@@ -47,3 +47,4 @@ src/services/private/
 src/config/private/
 data/indexer_state.json
 src/routes/private/
+web/src/player/lib/player/private/
