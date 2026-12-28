@@ -209,7 +209,12 @@ export class TorBoxMcpAdapter {
   }
 
   /** Find one of the account's torrents by its info hash. */
-  async findTorrentByHash(hash: string): Promise<TbTorrent | null> {
+  async findTorrentByHash(hash: string, bustCache = false): Promise<TbTorrent | null> {
+    // The files-enabled list is cached for the session, which is
+    // right for browsing but fatal after an add: a caller polling
+    // for a just-added torrent would read the pre-add snapshot
+    // forever. bustCache drops the snapshot so the poll re-fetches.
+    if (bustCache) this.torrentFilesCache = null;
     const items = await this.torrentsWithFiles();
     const want = hash.toLowerCase();
     const hit = items.find(

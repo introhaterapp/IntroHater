@@ -547,7 +547,7 @@ export async function tbTranscodeStream(
       await adapter.createTorrent(magnet).catch(() => null);
       for (let i = 0; i < 8 && !torrent; i++) {
         await new Promise((r) => setTimeout(r, 3000));
-        const t = await adapter.findTorrentByHash(target.infoHash).catch(() => null);
+        const t = await adapter.findTorrentByHash(target.infoHash, true).catch(() => null);
         if (t && (t.download_finished || t.cached)) torrent = t;
         else if (t && i >= 2) break; // present but still downloading
       }
@@ -621,7 +621,7 @@ export async function tbDownloadLinkForHash(
       await adapter.createTorrent(magnet).catch(() => null);
       for (let i = 0; i < 8 && !torrent; i++) {
         await new Promise((r) => setTimeout(r, 3000));
-        const t = await adapter.findTorrentByHash(target.infoHash).catch(() => null);
+        const t = await adapter.findTorrentByHash(target.infoHash, true).catch(() => null);
         if (t && (t.download_finished || t.cached)) torrent = t;
         else if (t && i >= 2) break; // present but still downloading
       }
