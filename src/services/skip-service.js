@@ -929,7 +929,27 @@ function communitySubmittedOnly(segments) {
     return (segments || []).filter(s => !PERMISSION_GATED_PROVENANCE.has(String((s && s.source) || '').toLowerCase()));
 }
 
+// Partner views: named, per-integrator read views that return only
+// segments from an allowlist of sources. The 'mystremio' view returns
+// our own community submissions plus ExternalSourceF, and nothing else,
+// so everything in it is incremental to what that integrator already
+// serves from other datasets. Like communityOnly, the upstream
+// fallback chain never runs for a partner view.
+const PARTNER_VIEW_SOURCES = {
+    mystremio: new Set(['user', 'device', 'external-source-f'])
+};
+
+function partnerViewOnly(segments, partner) {
+    const allowed = PARTNER_VIEW_SOURCES[String(partner || '').toLowerCase()];
+    if (!allowed) return segments || [];
+    return (segments || []).filter(s => allowed.has(String((s && s.source) || '').toLowerCase()));
+}
+
 async function getSegmentsWithFallback(fullId, opts = {}) {
+    if (opts && opts.partner) {
+        const localOnly = await getSegments(fullId);
+        return partnerViewOnly(localOnly, opts.partner);
+    }
     if (opts && opts.communityOnly) {
         const localOnly = await getSegments(fullId);
         return communitySubmittedOnly(localOnly);
