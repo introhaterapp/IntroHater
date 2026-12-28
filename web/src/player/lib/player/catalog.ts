@@ -333,6 +333,11 @@ export async function fetchShowEpisodes(
   imdbId: string,
   fetchFn?: FetchFn,
 ): Promise<ShowEpisodes | null> {
+  // The Cinemeta document is needed in two of the three
+  // outcomes (name enrichment, and the not-in-catalog
+  // fallback), so start it now and let it race the catalog
+  // call instead of paying both serially.
+  const metaP = fetchMetaShow(imdbId, fetchFn).catch(() => null);
   const { data, ok, status } = await getJsonDetailed(
     fetchFn,
     `${BASE}/api/v1/shows/${encodeURIComponent(imdbId)}/episodes`,
@@ -348,7 +353,7 @@ export async function fetchShowEpisodes(
       // names (and runtimes) from the same Cinemeta document the
       // fallback uses; a failed lookup just leaves the numbers.
       if (show.episodes.some((e) => !e.title)) {
-        const meta = await fetchMetaShow(imdbId, fetchFn).catch(() => null);
+        const meta = await metaP;
         if (meta) {
           const byKey = new Map(meta.episodes.map((e) => [e.season + ':' + e.episode, e]));
           for (const ep of show.episodes) {
@@ -372,7 +377,7 @@ export async function fetchShowEpisodes(
   // episode list from public metadata (Cinemeta, Stremio's official
   // metadata addon) so the show still opens and plays; every label
   // is missing, which is exactly what the page should say.
-  return fetchMetaShow(imdbId, fetchFn);
+  return metaP;
 }
 
 /* ------------------------------------------------------------------ */

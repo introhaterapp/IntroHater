@@ -471,6 +471,10 @@ export default function App() {
   const seasonSegsRef = useRef<{ key: string; set: SeasonSegmentSet } | null>(null);
   const probeChaptersRef = useRef<{ start: number }[] | null>(null);
   const episodesCacheRef = useRef(new Map<string, Awaited<ReturnType<typeof fetchShowEpisodes>>>());
+  // Stream lists per episode, cached briefly: reopening the
+  // picker or replaying an episode inside the window skips the
+  // addon round trip entirely.
+  const streamsCacheRef = useRef(new Map<string, { at: number; candidates: StreamCandidate[] }>());
   const searchCacheRef = useRef(new Map<string, Promise<ShowResult[]>>());
   const pendingPlayRef = useRef<{ target: PlayTarget; opts?: { seekTo?: number } } | null>(null);
   const pendingCandidateRef = useRef<{ target: PlayTarget; ranked: RankedCandidate[] } | null>(null);
@@ -707,12 +711,26 @@ export default function App() {
     return videoRankRef.current;
   }
 
-  async function rankFor(target: PlayTarget, candidates: StreamCandidate[]): Promise<RankedCandidate[]> {
+  // The ranking context (episode runtime, release memory,
+  // codec ranks) is independent of the candidate fetch, so a
+  // play can gather both at once instead of paying them
+  // serially.
+  async function rankPrep(target: PlayTarget) {
     const show = await episodesFor(target.imdbId);
     const ep = show
       ? show.episodes.find((e) => e.season === target.season && e.episode === target.episode)
       : undefined;
     const memory = await loadReleaseMemory(kv, target.imdbId, target.season);
+    const videoRank = await getVideoRank();
+    return { ep, memory, videoRank };
+  }
+
+  async function rankFor(
+    target: PlayTarget,
+    candidates: StreamCandidate[],
+    prep?: Awaited<ReturnType<typeof rankPrep>>,
+  ): Promise<RankedCandidate[]> {
+    const { ep, memory, videoRank } = prep ?? (await rankPrep(target));
     const segs =
       seasonSegsRef.current && seasonSegsRef.current.key === target.imdbId + ':' + target.season
         ? seasonSegsRef.current.set.byEpisode.get(target.episode)
@@ -722,7 +740,7 @@ export default function App() {
       ref: { season: target.season, episode: target.episode, type: 'series' },
       allow4k,
       memory,
-      videoRank: await getVideoRank(),
+      videoRank,
       throughputMbps: conn && typeof conn.downlink === 'number' ? conn.downlink : null,
       runtimeSec: ep && ep.runtime ? ep.runtime : null,
       referenceDuration: segs ? segs.referenceDuration : null,
@@ -734,6 +752,8 @@ export default function App() {
   /* ---------------- candidate gathering (lazy probes only) ---------------- */
   async function gatherCandidates(target: PlayTarget): Promise<StreamCandidate[]> {
     const vid = videoIdOf(target);
+    const hit = streamsCacheRef.current.get(vid);
+    if (hit && Date.now() - hit.at < 45_000) return hit.candidates;
     const out: StreamCandidate[] = [];
     const matches = cloudMatchesRef.current.filter((m) => m.videoId === vid);
     if (matches.length) {
@@ -761,6 +781,7 @@ export default function App() {
     void recordProbeBadge(kv, vid, out.length > 0).then(async () => {
       setProbeBadges(await loadProbeBadges(kv));
     });
+    streamsCacheRef.current.set(vid, { at: Date.now(), candidates: out });
     return out;
   }
 
@@ -1619,7 +1640,14 @@ export default function App() {
     setNowPlaying('');
     bingeRef.current?.episodeChanged();
     void seasonSegmentsFor(target);
+    // The overlay narrates from the first frame of the watch
+    // view: seed the phase lines before any await, and gather
+    // candidates and ranking context concurrently instead of
+    // paying both round trips serially.
+    logActivity('Finding sources for this episode');
+    const prepP = rankPrep(target);
     const candidates = await gatherCandidates(target);
+    logActivity('Checking ' + candidates.length + ' sources against this browser');
     if (!candidates.length) {
       const hasAddons = addonStore.list().length > 0;
       if (!connect.key && !hasAddons) {
@@ -1638,7 +1666,7 @@ export default function App() {
       await showNoStreams(target);
       return;
     }
-    const ranked = await rankFor(target, candidates);
+    const ranked = await rankFor(target, candidates, await prepP);
     currentRankedRef.current = ranked;
     logActivity(
       'Found ' + ranked.length + ' sources in ' + Math.max(0, Math.round((Date.now() - resolveStart) / 1000)) + 's',
@@ -2436,7 +2464,22 @@ export default function App() {
             </button>
           )}
           {overlayActive && (
-            <div className="overlayState" aria-live="polite">
+            <div
+              className="overlayState"
+              aria-live="polite"
+              style={
+                watchTarget?.poster
+                  ? {
+                      backgroundImage:
+                        'linear-gradient(180deg, rgba(10,8,4,0.80), rgba(10,8,4,0.90)), url(' +
+                        JSON.stringify(watchTarget.poster) +
+                        ')',
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center',
+                    }
+                  : undefined
+              }
+            >
               <div className="overlaySpinner" aria-hidden="true" />
               <p className="overlayMain">
                 {convertUi
