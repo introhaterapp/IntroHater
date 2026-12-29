@@ -40,4 +40,11 @@ Production baseline arm103, local base `736612a`, branch `chatgpt/player-audit-f
 
 The commit hook flagged a pre-existing unused catch binding at skip-service.js:628. Removed just that binding without changing the fallback.
 
+### 5. High, silent iOS audio and incorrect fallback property
+
+- Evidence. `web/src/player/lib/player/probe.ts` descended to stbl but skipped the stsd full-box header and sample entries. Standard ac-3 and ec-3 tags were missed. `App.tsx` only merged late audio metadata, and the known-audio rejection reported container, potentially excluding an AAC MP4. `ranker.ts` overwrote metadata hints and missed hyphenated tags and DD+. The private engine uses demuxed codec ids for audio conversion.
+- Fix. Walk bounded sample entries and distinguish mixed recognized audio. Preserve known codecs during ranking. Use no-audio for known and newly confirmed incompatible iOS audio, including preloaded episodes. Only the still-current candidate can act. No extra serialized probe and no reliance on browser AC3 support claims. A confirmed unsupported track can replace a silent picture.
+- Limits. With blocked range reads, a trailing moov outside the first 512 KiB, unknown entries, or mixed codecs, the selected audio may remain unknown. Avoid interrupting playback on ambiguous evidence. Standalone files without a ranked ladder still rely on native decoding.
+- Verification. `node node_modules/jest/bin/jest.js --runInBand player-media` passed 5 tests for nested AVC/AAC/AC3/E-AC3, mixed and truncated data, hints, filename parsing and an AAC fallback in the same container. Device audio was not tested.
+
 ## Final checks and local commits

@@ -81,6 +81,7 @@ import {
 } from './lib/player/convert-policy';
 import {
   defaultVideoRank,
+  needsIOSAudioConversion,
   rankCandidates,
   type FailureKind,
   type RankedCandidate,
@@ -1054,7 +1055,7 @@ export default function App() {
     if (
       isIOSPlatform() &&
       c.meta.audioCodec &&
-      ['ac3', 'eac3', 'dts', 'truehd', 'flac'].includes(c.meta.audioCodec)
+      needsIOSAudioConversion(c.meta.audioCodec)
     ) {
       // iOS WebKit cannot decode this audio either; a direct
       // attempt would only burn the metadata and first-frame
@@ -1066,7 +1067,7 @@ export default function App() {
           c.meta.audioCodec.toUpperCase() +
           ' audio cannot play in this browser, going straight to conversion',
       );
-      await failAndAdvance('container');
+      await failAndAdvance('no-audio');
       return;
     }
     let resolved: {
@@ -1156,7 +1157,15 @@ export default function App() {
       probeChaptersRef.current = bytes.chapters;
       if (bytes.container && !c.meta.container) c.meta = { ...c.meta, container: bytes.container };
       if (bytes.videoCodec && !c.meta.videoCodec) c.meta = { ...c.meta, videoCodec: bytes.videoCodec };
-      if (bytes.audioCodec && !c.meta.audioCodec) c.meta = { ...c.meta, audioCodec: bytes.audioCodec };
+      if (bytes.audioCodec && !bytes.mixedAudio) {
+        c.meta = { ...c.meta, audioCodec: bytes.audioCodec };
+        // A picture does not establish working audio on WebKit. A
+        // confirmed unsupported track belongs on the conversion rung.
+        if (isIOSPlatform() && needsIOSAudioConversion(bytes.audioCodec)) {
+          void failAndAdvance('no-audio');
+          return;
+        }
+      }
       const vv = videoRef.current;
       if (bytes.durationSec && vv && vv.readyState < 1) {
         const exp = expectedRef.current;
@@ -2223,6 +2232,7 @@ export default function App() {
             const resolved = await resolveCandidate(first.candidate);
             const probe = await probeUrl(resolved.url);
             if (!probe.ok) return null;
+            if (probe.audioCodec && !probe.mixedAudio) first.candidate.meta.audioCodec = probe.audioCodec;
             return {
               ...resolved,
               pick: { entry: first, ranked },

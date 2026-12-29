@@ -22,6 +22,7 @@ export interface ProbeResult {
   durationSec: number | null;
   videoCodec: string | null;
   audioCodec: string | null;
+  mixedAudio?: boolean;
   chapters: ChapterMark[] | null;
   error: string | null;
 }
@@ -92,8 +93,8 @@ export function parseMp4(bytes: Uint8Array): Omit<ProbeResult, 'ok' | 'error' | 
       } else if (size === 0) {
         size = end - off;
       }
-      if (size < 8) break;
-      const boxEnd = Math.min(off + size, bytes.length);
+      if (size < header) break;
+      const boxEnd = Math.min(off + size, bytes.length, end);
       if (type === 'mvhd' && off + header + 32 <= bytes.length) {
         const version = bytes[off + header];
         const tsOff = off + header + (version === 1 ? 28 : 16);
@@ -105,8 +106,12 @@ export function parseMp4(bytes: Uint8Array): Omit<ProbeResult, 'ok' | 'error' | 
         }
       } else if (VIDEO_BOXES[type] && !out.videoCodec) {
         out.videoCodec = VIDEO_BOXES[type];
-      } else if (AUDIO_BOXES[type] && !out.audioCodec) {
-        out.audioCodec = AUDIO_BOXES[type];
+      } else if (AUDIO_BOXES[type]) {
+        if (out.audioCodec && out.audioCodec !== AUDIO_BOXES[type]) out.mixedAudio = true;
+        out.audioCodec ??= AUDIO_BOXES[type];
+      } else if (type === 'stsd' && depth <= 5 && off + header + 8 <= boxEnd) {
+        // Sample entries follow the full-box flags and entry count.
+        if (u32(bytes, off + header + 4)) scan(off + header + 8, boxEnd, depth + 1);
       } else if (type === 'chpl') {
         out.chapters = parseChpl(bytes, off + header, boxEnd);
       }

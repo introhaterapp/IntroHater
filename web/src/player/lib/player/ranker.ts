@@ -44,8 +44,8 @@ export function parseRelease(text: string): ReleaseMeta {
   let audioCodec: string | null = null;
   if (/\b(truehd|atmos)\b/.test(t)) audioCodec = 'truehd';
   else if (/\bdts\b/.test(t)) audioCodec = 'dts';
-  else if (/\b(e ?ac ?3|dd\+)\b/.test(t) || /\bddp/.test(t) || /\bdolby digital plus\b/.test(t)) audioCodec = 'eac3';
-  else if (/\b(ac ?3|dolby digital)\b/.test(t)) audioCodec = 'ac3';
+  else if (/\b(e[ -]?ac[ -]?3|ec-3|dolby digital plus)\b|\bdd(?:\+|p)/.test(t)) audioCodec = 'eac3';
+  else if (/\b(ac[ -]?3|dolby digital)\b/.test(t)) audioCodec = 'ac3';
   else if (/\bflac\b/.test(t)) audioCodec = 'flac';
   else if (/\bopus\b/.test(t)) audioCodec = 'opus';
   else if (/\baac\b/.test(t)) audioCodec = 'aac';
@@ -89,7 +89,16 @@ export function parseRelease(text: string): ReleaseMeta {
 /** Fill a candidate's release meta from its effective file name (hints first). */
 export function withParsedMeta(c: StreamCandidate): StreamCandidate {
   const parsed = parseRelease(c.filename + '\n' + c.title);
-  return { ...c, meta: { ...parsed, container: parsed.container ?? c.meta.container } };
+  return { ...c, meta: {
+    ...parsed,
+    container: parsed.container ?? c.meta.container,
+    audioCodec: c.meta.audioCodec ?? parsed.audioCodec,
+    videoCodec: c.meta.videoCodec ?? parsed.videoCodec,
+  } };
+}
+
+export function needsIOSAudioConversion(codec: string | null): boolean {
+  return !!codec && ['ac3', 'eac3', 'dts', 'truehd', 'flac'].includes(codec);
 }
 
 /* ------------------------------------------------------------------ */
