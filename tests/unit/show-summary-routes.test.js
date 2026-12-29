@@ -196,6 +196,36 @@ describe('season route and segment summaries', () => {
 });
 
 describe('season route and the batched read', () => {
+    it.each([[3, false], [1101, false], [501, true]])(
+        'preserves response bytes across %i episodes with series skips %s',
+        async (count, hasSeriesSkip) => {
+            const imdbId = SHOW.imdbId;
+            const episodes = {};
+            const keys = {};
+            const rows = new Map();
+            const medians = new Map();
+            for (let ep = 1; ep <= count; ep++) {
+                const videoId = `${imdbId}:1:${ep}`;
+                keys[`1:${ep}`] = { Intro: { verified: true } };
+                const label = hasSeriesSkip && ep % 2 ? 'Recap' : 'Intro';
+                const segment = { videoId, start: 0, end: ep, label, sourceDuration: 1400 };
+                rows.set(ep, [{ ...segment, source: 'user', contributors: [] }]);
+                if (ep % 2) medians.set(videoId, 1401);
+                episodes[ep] = { [label]: [{
+                    ...segment, referenceDuration: 1400, durationObservations: ep % 2 ? 1401 : null
+                }] };
+            }
+            mockSkipService.getShowSegmentSummary.mockResolvedValue({ hasSeriesSkip, episodes: keys });
+            mockSkipService.getSeasonStoreEpisodes.mockResolvedValue([...rows.keys()].reverse());
+            mockSkipService.getSeasonSegmentsBatched.mockResolvedValue(rows);
+            mockDurationObs.getMedianDurations.mockResolvedValue(medians);
+            const res = await request(app).get(`/api/v1/segments/${imdbId}/1`);
+            expect(res.text).toBe(JSON.stringify({ imdbId, season: 1, episodes }));
+            expect(mockSkipService.getSeasonSegmentsBatched.mock.calls[0][2]).toEqual([...rows.keys()]);
+            expect(mockSkipService.getSeasonStoreEpisodes).toHaveBeenCalledTimes(hasSeriesSkip ? 1 : 0);
+        }
+    );
+
     beforeEach(() => {
         mockSkipService.getShowSegmentSummary.mockResolvedValue(SUMMARY);
         mockSkipService.getSegments.mockImplementation(async (videoId) => {

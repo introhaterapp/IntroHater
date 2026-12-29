@@ -26,4 +26,10 @@ Production baseline arm103, local base `736612a`, branch `chatgpt/player-audit-f
 - Fix. Teardown, reset and ended clear it. Only onPicture publishes a name, after playing with video dimensions. The direct listener captures the specific filename and the conversion paths carry the selected file's full name independently of the short log label. The first append log no longer claims playback.
 - Verification. `node node_modules/jest/bin/jest.js --runInBand direct-watch` passed 5 tests including replacing a pending file and waiting for a gesture. Checked every setNowPlaying site and both onPicture callers in the component.
 
+### 3. Medium, serial cold season reads
+
+- Evidence. `src/routes/v1.js` at base 759/776 and 802/831 awaited the slice before the summary and medians before the batch. Neither pair requires the other result. The brief reports roughly 11s for One Piece. No production access used.
+- Fix. Join each pair with allSettled, retaining independent failures, the live series-skip scan, sorted union, fallback fan-out and all existing serving, merge, and shaping logic. No change to the 500-ID chunks, summary content or caching. This removes two serial waits. It does not remove the cost of loading hundreds of whole documents.
+- Verification. Before and after, `node node_modules/jest/bin/jest.js --runInBand show-summary-routes season-batch-service` passed 25 tests. Adding player-v2-api exposed synchronous service failures in the first draft. Wrapped calls so synchronous errors also settle independently. All 40 tests then passed. `node node_modules/.audit-tools/compare.cjs season` (local ignored harness, MongoDB 7.0.24) compared JSON bytes from the 736612a and working route handlers using the real repositories, serving and merge, with cold app caches and synthetic baked and store-only data. Exact matches for 3 episodes (1,075 bytes), 1,101 (358,552) and 501 with series skips (162,860). Single local large run 114 to 65 ms, subject to database warming, no production latency claim.
+
 ## Final checks and local commits

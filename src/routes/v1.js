@@ -746,7 +746,13 @@ router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAn
         // season's episode numbers; it now reads only this season's
         // docs.
         const episodeNumbers = new Set();
-        let seasonShow;
+        // The catalog slice and summary are independent. Preserve each
+        // fallback separately, including undefined on a failed slice.
+        const [sliceRead, summaryRead] = await Promise.allSettled([
+            Promise.resolve().then(() => catalogService.getShowSeasonByImdbId(imdbId, season)),
+            Promise.resolve().then(() => skipService.getShowSegmentSummary(imdbId))
+        ]);
+        const seasonShow = sliceRead.status === 'fulfilled' ? sliceRead.value : undefined;
         try {
             // Season-sliced catalog read: only this season's
             // episode entries cross the wire. The enumeration
@@ -756,7 +762,6 @@ router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAn
             // unchanged; only the bytes moved are fewer. The
             // doc itself is kept: the batched read below serves
             // the bake from these same entries.
-            seasonShow = await catalogService.getShowSeasonByImdbId(imdbId, season);
             for (const key of Object.keys((seasonShow && seasonShow.episodes) || {})) {
                 const [s, e] = key.split(':').map(Number);
                 if (s === season && Number.isInteger(e)) episodeNumbers.add(e);
@@ -773,7 +778,7 @@ router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAn
         // into episodes the summary does not list on their own.
         let enumerated = false;
         try {
-            const summary = await skipService.getShowSegmentSummary(imdbId);
+            const summary = summaryRead.status === 'fulfilled' ? summaryRead.value : null;
             if (summary && !summary.hasSeriesSkip) {
                 for (const key of Object.keys(summary.episodes || {})) {
                     const [s, e] = key.split(':').map(Number);
@@ -783,7 +788,7 @@ router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAn
                     }
                 }
                 enumerated = true;
-            } else if (!summary) {
+            } else if (!summary && summaryRead.status === 'fulfilled') {
                 skipService.buildShowSegmentSummary(imdbId).catch(() => { });
             }
         } catch { /* the live scan below is the fallback */ }
@@ -796,10 +801,14 @@ router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAn
         const sortedEpisodes = [...episodeNumbers].sort((a, b) => a - b);
         // One batched median read for the whole season instead of
         // a round trip per episode.
-        let medians = new Map();
-        try {
-            medians = await durationObs.getMedianDurations(sortedEpisodes.map(ep => `${imdbId}:${season}:${ep}`));
-        } catch { medians = new Map(); }
+        // Both reads depend only on the sorted union. Join before
+        // shaping so an unavailable median never loses segments.
+        const [medianRead, batchRead] = await Promise.allSettled([
+            Promise.resolve().then(() => durationObs.getMedianDurations(sortedEpisodes.map(ep => `${imdbId}:${season}:${ep}`))),
+            Promise.resolve().then(() => skipService.getSeasonSegmentsBatched(imdbId, season, sortedEpisodes, seasonShow))
+        ]);
+        const medians = medianRead.status === 'fulfilled' ? medianRead.value : new Map();
+        const batched = batchRead.status === 'fulfilled' ? batchRead.value : null;
         const built = new Map();
         const shapeEpisode = (ep, raw) => {
             if (!raw.length) return;
@@ -826,10 +835,6 @@ router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAn
         // null whenever it cannot vouch for the season, and the
         // route then takes the per-episode fan-out below, so a
         // batch failure can never serve less than today.
-        let batched = null;
-        try {
-            batched = await skipService.getSeasonSegmentsBatched(imdbId, season, sortedEpisodes, seasonShow);
-        } catch { batched = null; }
         if (batched) {
             for (const ep of sortedEpisodes) {
                 shapeEpisode(ep, batched.get(ep) || []);
