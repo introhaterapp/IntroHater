@@ -19,7 +19,7 @@ jest.mock('../../src/repositories/skip.repository', () => ({
     findByFullId: jest.fn().mockResolvedValue(null),
     findBySeriesId: jest.fn().mockResolvedValue([]),
     getShowSegmentRows: jest.fn().mockResolvedValue([]),
-    getSeasonEpisodeDocs: jest.fn().mockResolvedValue([]),
+    getEpisodeDocs: jest.fn().mockResolvedValue([]),
     getRecentSegments: jest.fn().mockResolvedValue([]),
     getContributorBreakdown: jest.fn().mockResolvedValue([]),
     getGlobalStats: jest.fn().mockResolvedValue([{ total: 0 }]),
@@ -92,8 +92,8 @@ function makeWorld(id) {
 }
 
 function mockWorld(id, world) {
-    skipRepository.getSeasonEpisodeDocs.mockImplementation(async (imdbId) =>
-        imdbId === id ? world.docs : []);
+    skipRepository.getEpisodeDocs.mockImplementation(async (fullIds) =>
+        world.docs.filter(d => (fullIds || []).includes(d.fullId)));
     skipRepository.findByFullId.mockImplementation(async (fullId) => {
         if (fullId === id) return world.seriesDoc;
         return world.docs.find(d => d.fullId === fullId) || null;
@@ -178,7 +178,7 @@ describe('getSeasonSegmentsBatched', () => {
 
     it('returns null when the season holds no raw segment anywhere, so the route falls back', async () => {
         const id = 'tt0000015';
-        skipRepository.getSeasonEpisodeDocs.mockResolvedValue([]);
+        skipRepository.getEpisodeDocs.mockResolvedValue([]);
         skipRepository.findByFullId.mockResolvedValue(null);
         const out = await skipService.getSeasonSegmentsBatched(id, 1, [9], { imdbId: id, episodes: {} });
         expect(out).toBeNull();
@@ -188,7 +188,7 @@ describe('getSeasonSegmentsBatched', () => {
         const id = 'tt0000016';
         const world = makeWorld(id);
         mockWorld(id, world);
-        skipRepository.getSeasonEpisodeDocs.mockRejectedValue(new Error('atlas down'));
+        skipRepository.getEpisodeDocs.mockRejectedValue(new Error('atlas down'));
         const out = await skipService.getSeasonSegmentsBatched(id, 1, [1, 2], world.slice);
         expect(out).toBeNull();
     });
@@ -202,13 +202,25 @@ describe('getSeasonSegmentsBatched', () => {
         expect(out).toBeNull();
     });
 
+    it('fetches store docs only for the episodes the bake does not cover', async () => {
+        const id = 'tt0000022';
+        const world = makeWorld(id);
+        mockWorld(id, world);
+        const out = await skipService.getSeasonSegmentsBatched(id, 1, [1, 2], world.slice);
+        expect(out).not.toBeNull();
+        // Episode 1 is bake-covered: the fan-out would never
+        // read its stored doc, so the batch must not either.
+        expect(skipRepository.getEpisodeDocs).toHaveBeenCalledTimes(1);
+        expect(skipRepository.getEpisodeDocs).toHaveBeenCalledWith([`${id}:1:2`]);
+    });
+
     it('applies the visibility gate to stored segments', async () => {
         process.env.MODERATION_V2 = 'true';
         process.env.SOFT_DELETE_V2 = 'true';
         process.env.VALIDATION_V2 = 'true';
         const id = 'tt0000017';
         const clean = { start: 5, end: 95, label: 'Intro', votes: 1, verified: true, source: 'user' };
-        skipRepository.getSeasonEpisodeDocs.mockResolvedValue([{
+        skipRepository.getEpisodeDocs.mockResolvedValue([{
             fullId: `${id}:1:3`,
             segments: [
                 clean,
@@ -233,7 +245,7 @@ describe('getSeasonSegmentsBatched', () => {
         it('serves a lone unverified segment when no other cluster exists for the label', async () => {
             const id = 'tt0000018';
             const lone = { start: 20, end: 110, label: 'Intro', votes: 0, verified: false, source: 'user' };
-            skipRepository.getSeasonEpisodeDocs.mockResolvedValue([{ fullId: `${id}:1:4`, segments: [lone] }]);
+            skipRepository.getEpisodeDocs.mockResolvedValue([{ fullId: `${id}:1:4`, segments: [lone] }]);
             skipRepository.findByFullId.mockResolvedValue(null);
             const out = await skipService.getSeasonSegmentsBatched(id, 1, [4], { imdbId: id, episodes: {} });
             expect(out).not.toBeNull();
@@ -242,7 +254,7 @@ describe('getSeasonSegmentsBatched', () => {
 
         it('serves nothing for a label split between rival unverified clusters', async () => {
             const id = 'tt0000019';
-            skipRepository.getSeasonEpisodeDocs.mockResolvedValue([{
+            skipRepository.getEpisodeDocs.mockResolvedValue([{
                 fullId: `${id}:1:5`,
                 segments: [
                     { start: 20, end: 110, label: 'Intro', votes: 0, verified: false, source: 'user' },
@@ -258,7 +270,7 @@ describe('getSeasonSegmentsBatched', () => {
         it('serves only the verified cluster when an unverified rival exists', async () => {
             const id = 'tt0000020';
             const verified = { start: 500, end: 590, label: 'Intro', votes: 3, verified: true, source: 'theintrodb' };
-            skipRepository.getSeasonEpisodeDocs.mockResolvedValue([{
+            skipRepository.getEpisodeDocs.mockResolvedValue([{
                 fullId: `${id}:1:6`,
                 segments: [
                     { start: 20, end: 110, label: 'Intro', votes: 0, verified: false, source: 'user' },

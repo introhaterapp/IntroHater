@@ -1173,11 +1173,15 @@ async function getSeasonStoreEpisodes(imdbId, season) {
 // episode entries the full doc getSegments reads, only the
 // other seasons never cross the wire. The season's stored
 // docs arrive in one range read (skipRepository
-// .getSeasonEpisodeDocs, which also fills the findByFullId
-// cache the fan-out would have filled), and every computed
-// episode lands in the read cache, so warm per-episode reads
-// after a batched season read hit the same entries the
-// fan-out would have left behind.
+// .getEpisodeDocs, which also fills the findByFullId cache
+// the fan-out would have filled), and every computed episode
+// lands in the read cache, so warm per-episode reads after a
+// batched season read hit the same entries the fan-out would
+// have left behind. The store read asks only for the episodes
+// the bake does not cover, the exact set the fan-out would
+// have read: on the largest season the bake covers two of
+// every three episodes, and reading the covered docs anyway
+// moved megabytes for nothing.
 //
 // Returns a Map of episode number -> served segments, or
 // null when the batch cannot vouch for the season: a read
@@ -1209,9 +1213,21 @@ async function getSeasonSegmentsBatched(imdbId, season, episodeNumbers, slicedSh
             ? slicedShow
             : await catalogService.getShowSeasonByImdbId(imdbId, season);
 
+        const bakeOf = (ep) => {
+            const entry = show && show.episodes ? show.episodes[`${season}:${ep}`] : null;
+            return entry ? entry.segments : null;
+        };
+        const storeNeeded = misses.filter(ep => {
+            const bake = bakeOf(ep);
+            return !(Array.isArray(bake) && bake.length > 0);
+        });
         const [docs, seriesDoc] = await Promise.all([
-            skipRepository.getSeasonEpisodeDocs(imdbId, season),
-            skipRepository.findByFullId(imdbId)
+            storeNeeded.length
+                ? skipRepository.getEpisodeDocs(storeNeeded.map(ep => `${imdbId}:${season}:${ep}`))
+                : Promise.resolve([]),
+            storeNeeded.length
+                ? skipRepository.findByFullId(imdbId)
+                : Promise.resolve(null)
         ]);
         const byFullId = new Map();
         for (const doc of docs || []) {
@@ -1227,10 +1243,7 @@ async function getSeasonSegmentsBatched(imdbId, season, episodeNumbers, slicedSh
         let sawRaw = seriesSkips.length > 0;
         for (const ep of misses) {
             const videoId = `${imdbId}:${season}:${ep}`;
-            const epKey = `${season}:${ep}`;
-            const bake = show && show.episodes && show.episodes[epKey]
-                ? show.episodes[epKey].segments
-                : null;
+            const bake = bakeOf(ep);
             let raw;
             if (Array.isArray(bake) && bake.length > 0) {
                 sawRaw = true;

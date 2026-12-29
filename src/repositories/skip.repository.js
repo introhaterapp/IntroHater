@@ -326,27 +326,34 @@ class SkipRepository extends BaseRepository {
         }
         return [...episodes].sort((a, b) => a - b);
     }
-    // Every episode doc of one season of one show in a single
-    // range read, full stored segments included. The season
-    // route used to fan out into one findByFullId per episode
-    // (over a thousand round trips for the longest seasons);
-    // this is the batched replacement, bounded to exactly one
-    // season's docs by the same prefix range
-    // getSeasonStoreEpisodes enumerates with. Docs come back
-    // whole: the caller runs their segments through the same
-    // serve/merge pipeline the per-episode read uses, and the
-    // field-dropping projection getShowSegmentRows applies for
-    // the summary fold would change what that pipeline can
-    // serve here. Each doc also lands in the findByFullId
-    // cache under its own key, the same entries (same whole-doc
-    // shape) the fan-out would have populated.
-    async getSeasonEpisodeDocs(imdbId, season) {
-        const prefix = `${imdbId}:${season}:`;
-        const docs = await this.find(
-            { fullId: { $gte: prefix, $lt: `${prefix}~` } },
-            { batchSize: 1000 }
-        );
-        for (const doc of docs || []) {
+    // Whole stored docs for an explicit list of fullIds, in
+    // chunked $in reads. The batched season read asks for
+    // exactly the episodes the per-episode fan-out would have
+    // read one by one (the ones the catalog bake does not
+    // cover): fetching a whole season's docs unconditionally
+    // moved megabytes the fan-out never touches on shows whose
+    // bake covers most episodes (measured on the largest
+    // season: 1,136 docs / 2.3 MB in the store, 736 of them
+    // bake-covered). Docs come back whole: the caller runs
+    // their segments through the same serve/merge pipeline
+    // the per-episode read uses, and the field-dropping
+    // projection getShowSegmentRows applies for the summary
+    // fold would change what that pipeline can serve here.
+    // Each doc also lands in the findByFullId cache under its
+    // own key, the same entries (same whole-doc shape) the
+    // fan-out would have populated.
+    async getEpisodeDocs(fullIds) {
+        const wanted = [...new Set((fullIds || []).filter(Boolean))];
+        const docs = [];
+        for (let i = 0; i < wanted.length; i += 500) {
+            const chunk = wanted.slice(i, i + 500);
+            const found = await this.find(
+                { fullId: { $in: chunk } },
+                { batchSize: 1000 }
+            );
+            docs.push(...(found || []));
+        }
+        for (const doc of docs) {
             if (doc && doc.fullId) this.cache.set(`full:${doc.fullId}`, doc);
         }
         return docs;

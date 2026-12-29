@@ -45,7 +45,7 @@ describe('skip repository show reads', () => {
         }
     });
 
-    it('getSeasonEpisodeDocs reads one season of whole docs in a single range find', async () => {
+    it('getEpisodeDocs reads exactly the asked-for docs in one $in find', async () => {
         const docs = [
             { fullId: 'tt0434665:1:2', segments: [{ start: 1, end: 90 }] },
             { fullId: 'tt0434665:1:10', segments: [] }
@@ -59,29 +59,41 @@ describe('skip repository show reads', () => {
             toArray: async () => docs
         };
         mockCollection.find.mockReturnValue(cursor);
-        const out = await skipRepository.getSeasonEpisodeDocs('tt0434665', 1);
+        const out = await skipRepository.getEpisodeDocs(['tt0434665:1:2', 'tt0434665:1:10', 'tt0434665:1:2']);
         expect(mockCollection.find).toHaveBeenCalledTimes(1);
         const [query] = mockCollection.find.mock.calls[0];
-        // Same bounds as the enumeration range: exactly this
-        // season's docs, no regex.
-        expect(query).toEqual({ fullId: { $gte: 'tt0434665:1:', $lt: 'tt0434665:1:~' } });
+        // Deduped, exact ids, no regex, no projection: the
+        // served payload needs the whole stored segment, and
+        // the cache entries below must be the whole-doc shape
+        // findByFullId would have stored.
+        expect(query).toEqual({ fullId: { $in: ['tt0434665:1:2', 'tt0434665:1:10'] } });
         expect(JSON.stringify(query)).not.toContain('$regex');
-        // No projection: the served payload needs the whole
-        // stored segment, and the cache entries below must be
-        // the whole-doc shape findByFullId would have stored.
         expect(cursor.project).not.toHaveBeenCalled();
         expect(cursor.batchSize).toHaveBeenCalledWith(1000);
         expect(out).toEqual(docs);
     });
 
-    it('getSeasonEpisodeDocs fills the findByFullId cache the fan-out would have filled', async () => {
+    it('getEpisodeDocs chunks long id lists at 500 per find', async () => {
+        const cursor = {
+            batchSize: jest.fn().mockReturnThis(),
+            toArray: async () => []
+        };
+        mockCollection.find.mockReturnValue(cursor);
+        const ids = Array.from({ length: 501 }, (_, i) => `tt0434665:1:${i + 1}`);
+        await skipRepository.getEpisodeDocs(ids);
+        expect(mockCollection.find).toHaveBeenCalledTimes(2);
+        expect(mockCollection.find.mock.calls[0][0].fullId.$in).toHaveLength(500);
+        expect(mockCollection.find.mock.calls[1][0].fullId.$in).toHaveLength(1);
+    });
+
+    it('getEpisodeDocs fills the findByFullId cache the fan-out would have filled', async () => {
         const doc = { fullId: 'tt0434665:1:2', segments: [{ start: 1, end: 90 }] };
         const cursor = {
             batchSize: jest.fn().mockReturnThis(),
             toArray: async () => [doc]
         };
         mockCollection.find.mockReturnValue(cursor);
-        await skipRepository.getSeasonEpisodeDocs('tt0434665', 1);
+        await skipRepository.getEpisodeDocs(['tt0434665:1:2']);
         const hit = await skipRepository.findByFullId('tt0434665:1:2');
         expect(hit).toEqual(doc);
         expect(mockCollection.findOne).not.toHaveBeenCalled();
