@@ -1,0 +1,23 @@
+# IntroHater player audit
+
+Production baseline arm103, local base `736612a`, branch `chatgpt/player-audit-fixes-2026-12-28`. Local review only. The ignored private engine matched the inventory MD5 and stays out of Git.
+
+## Scope and sequence
+
+1. High. Reproduce and bound direct attach through first frame on every entry path.
+2. Medium. Bind Now playing to the established source.
+3. Performance. Measure cold season reads and require byte equality across season sizes and series skip.
+4. Performance. Measure search coverage and verify response equivalence before optimizing.
+5. High. Trace late iOS audio codec knowledge and avoid serial probes.
+6. Inspect the remaining player and server read paths for stacked waits, stale events and state, repeated work, recovery, layout and accessibility. Preserve arm99 through arm103 behavior unless evidence below identifies a defect.
+
+## Findings and verification
+
+### 1. High, direct playback could hang or abandon a new choice
+
+- Evidence. In `web/src/player/App.tsx` at base lines 1078-1089, the one-shot timer silently passed readyState 3 with dimensions even without playing. Provider renditions, whole blobs, cloud rows, local files and preloaded episodes bypassed it (1386, 1620, 1676, 2080, 2147, 2247). A global advancing flag also suppressed recursive fast failures on the next candidate. These are concrete ways to get stuck. The screenshot alone cannot identify the exact path.
+- Fix. All URL attachments share `lib/player/direct.ts`, with `convert-policy.ts` defining a 15s inactivity window and absolute 45s cap. Only growth of the contiguous range at the playhead extends it. A picture in playing state or a decoded paused frame awaiting a tap retires the clock. Media and fatal HLS errors fail immediately. Teardown removes handlers, invalidates old probes and stops the file. Resume and picker use startCandidate, and `binge.ts` retains the ranked fallback list. Standalone files without alternatives get a visible error. Removed unused duplicate timers from `pipeline.ts`.
+- Verification. `node node_modules/jest/bin/jest.js --runInBand convert-policy direct-watch` passed 26 tests, including fake media, cap, stalled ready state, late playing, immediate error and private constant parity. Static check found one direct src assignment. No physical iPhone or live provider test.
+- Setup. The supplied Linux native packages prevented Jest resolution on Windows. Installed Windows binaries and TypeScript locally with npm --no-save --package-lock=false --ignore-scripts. No manifest or lock changes. Initial TypeScript check reported event target and provider typing errors, reviewed below.
+
+## Final checks and local commits

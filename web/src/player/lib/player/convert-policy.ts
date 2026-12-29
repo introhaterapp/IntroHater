@@ -26,6 +26,23 @@
  * inside it. */
 export const FIRST_FRAME_BUDGET_MS = 15_000;
 
+// Allow two more budget windows for slow but steadily buffering
+// media. Even a trickle cannot hold the ladder indefinitely.
+export const DIRECT_HARD_CAP_MS = 3 * FIRST_FRAME_BUDGET_MS;
+
+export function directExpired(start: number, lastGrowth: number, now: number, playable: boolean): boolean {
+  return !playable && (now >= start + DIRECT_HARD_CAP_MS || now >= lastGrowth + FIRST_FRAME_BUDGET_MS);
+}
+
+/** Only count contiguous media at the playhead. Use the end timestamp
+ * as a high-water mark so a backwards seek cannot manufacture growth. */
+export function bufferedEndAt(ranges: TimeRanges, time: number): number {
+  for (let i = 0; i < ranges.length; i++) {
+    if (ranges.start(i) <= time && ranges.end(i) > time) return ranges.end(i);
+  }
+  return 0;
+}
+
 /** Cap on the demuxer-open share of the attempt budget. The open
  * also dies with the attempt deadline, whichever comes first. */
 export const OPEN_DEADLINE_CAP_MS = 10_000;

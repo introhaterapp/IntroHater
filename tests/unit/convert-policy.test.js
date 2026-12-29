@@ -60,6 +60,24 @@ describe('convert-policy budget constants', () => {
     });
 });
 
+describe('direct attach policy', () => {
+    it('requires growth within the budget and caps even continuous growth', () => {
+        expect(policy.directExpired(1000, 1000, 15999, false)).toBe(false);
+        expect(policy.directExpired(1000, 1000, 16000, false)).toBe(true);
+        expect(policy.directExpired(1000, 15000, 16000, false)).toBe(false);
+        expect(policy.directExpired(1000, 15000, 30000, false)).toBe(true);
+        expect(policy.directExpired(1000, 45999, 46000, false)).toBe(true);
+        expect(policy.directExpired(1000, 1000, 90000, true)).toBe(false);
+    });
+
+    it('ignores disjoint ranges beyond the playhead', () => {
+        const ranges = { length: 2, start: i => [0, 90][i], end: i => [1, 100][i] };
+        expect(policy.bufferedEndAt(ranges, 0)).toBe(1);
+        expect(policy.bufferedEndAt(ranges, 5)).toBe(0);
+        expect(policy.bufferedEndAt(ranges, 95)).toBe(100);
+    });
+});
+
 describe('convert-policy deadline arithmetic', () => {
     it('attemptDeadlineAt adds the budget to the start stamp', () => {
         expect(policy.attemptDeadlineAt(1_000)).toBe(1_000 + policy.FIRST_FRAME_BUDGET_MS);

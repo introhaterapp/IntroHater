@@ -70,6 +70,7 @@ import {
   resolveWithTimeout,
   type LadderState,
 } from './lib/player/pipeline';
+import { watchDirect } from './lib/player/direct';
 import { probeUrl } from './lib/player/probe';
 import {
   attemptDeadlineAt,
@@ -462,6 +463,7 @@ export default function App() {
     !videoStarted &&
     !needsTap &&
     !panelC &&
+    watchStatus.kind !== 'err' &&
     !blockedPlay &&
     !!watchTarget &&
     (activity.length > 0 || !!convertUi);
@@ -584,10 +586,9 @@ export default function App() {
     tbItemId?: number;
     tbFileId?: number;
   }>({});
-  const metadataTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const directRef = useRef<(() => void) | null>(null);
   const expectedRef = useRef<number | null>(null);
-  const firstFrameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const advancingRef = useRef(false);
+  const advancingRef = useRef<number | null>(null);
   const pendingSeekRef = useRef<number | null>(null);
   const segmentsLoadedForRef = useRef('');
   const nextTargetRef = useRef<PlayTarget | null>(null);
@@ -928,16 +929,16 @@ export default function App() {
   }
 
   /* ---------------- the ladder ---------------- */
-  function clearPlayTimers() {
-    if (metadataTimerRef.current) clearTimeout(metadataTimerRef.current);
-    if (firstFrameTimerRef.current) clearTimeout(firstFrameTimerRef.current);
-    metadataTimerRef.current = null;
-    firstFrameTimerRef.current = null;
-  }
-
-  function clearMetadataTimer() {
-    if (metadataTimerRef.current) clearTimeout(metadataTimerRef.current);
-    metadataTimerRef.current = null;
+  function stopDirect() {
+    directRef.current?.();
+    directRef.current = null;
+    destroyHls();
+    const v = videoRef.current;
+    if (v?.hasAttribute('src')) {
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+    }
   }
 
   function destroyHls() {
@@ -956,7 +957,7 @@ export default function App() {
    * hls.js where the browser has no native HLS (Chrome, Firefox).
    * Safari and iOS play playlists natively and never see hls.js.
    */
-  function attachSource(url: string) {
+  function attachSource(url: string, name: string) {
     const v = videoRef.current;
     if (!v) return;
     streamingRef.current = false;
@@ -965,16 +966,49 @@ export default function App() {
       streamHandleRef.current.detach();
       streamHandleRef.current = null;
     }
-    destroyHls();
+    stopDirect();
+    const seq = playSeqRef.current;
+    advancingRef.current = null;
+    setNeedsTap(false);
+    const failed = (kind: FailureKind) => {
+      if (seq !== playSeqRef.current || !directRef.current) return;
+      if (currentCandidateRef.current && currentTargetRef.current) {
+        void failAndAdvance(kind);
+      } else {
+        stopDirect();
+        playSeqRef.current++;
+        setNeedsTap(false);
+        const msg = shortName(name) + ': ' + FAILURE_REASON[kind] + '. Choose another file.';
+        logActivity(msg);
+        setWatchStatus({ kind: 'err', msg });
+      }
+    };
+    directRef.current = watchDirect(v, failed, onPicture);
     const isHls = /\.m3u8($|[?#])/i.test(url);
     if (isHls && !v.canPlayType('application/vnd.apple.mpegurl') && Hls.isSupported()) {
       const hls = new Hls();
       hlsRef.current = hls;
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (data.fatal && hlsRef.current === hls) failed('media-error');
+      });
       hls.loadSource(url);
       hls.attachMedia(v);
     } else {
       v.src = url;
     }
+    if (seq !== playSeqRef.current) return;
+    void v.play()?.catch((err) => {
+      if (seq !== playSeqRef.current || !directRef.current) return;
+      if (err.name === 'NotAllowedError') setNeedsTap(true);
+      else if (err.name !== 'AbortError') failed('media-error');
+    });
+  }
+
+  function onPicture() {
+    setNeedsTap(false);
+    setActivityOpen(false);
+    setVideoStarted(true);
+    if (currentTargetRef.current) void warmNextEpisode(currentTargetRef.current);
   }
 
   async function startCandidate(
@@ -982,13 +1016,16 @@ export default function App() {
     entry: RankedCandidate,
     ranked: RankedCandidate[],
     seekTo?: number,
+    preloaded?: Awaited<ReturnType<typeof resolveCandidate>>,
   ): Promise<void> {
     const v = videoRef.current;
     if (!v) {
       setTimeout(() => void startCandidate(target, entry, ranked, seekTo), 250);
       return;
     }
+    stopDirect();
     const seq = ++playSeqRef.current;
+    lastResolveRef.current = {};
     const c = entry.candidate;
     currentCandidateRef.current = c;
     currentRankedRef.current = ranked;
@@ -1036,7 +1073,7 @@ export default function App() {
       tbFileId?: number;
     };
     try {
-      resolved = await resolveCandidate(c);
+      resolved = preloaded ?? await resolveCandidate(c);
     } catch (e) {
       if (seq !== playSeqRef.current) return;
       const msg = e instanceof Error ? e.message : String(e);
@@ -1061,32 +1098,10 @@ export default function App() {
 
     pendingSeekRef.current = seekTo ?? null;
     segmentsLoadedForRef.current = '';
-    attachSource(resolved.url);
+    attachSource(resolved.url, resolved.name || c.filename);
     setBlockedPlay(null);
     setNowPlaying('Now playing: ' + (resolved.name || c.filename));
     setWatchStatus(EMPTY_STATUS);
-    setNeedsTap(false);
-    const pr = v.play();
-    if (pr && pr.catch) {
-      pr.catch(() => {
-        // Autoplay refused (mobile browsers require the play
-        // call to come from a tap once the async ladder has
-        // spent the original gesture): offer the tap.
-        if (seq === playSeqRef.current) setNeedsTap(true);
-      });
-    }
-    clearPlayTimers();
-    metadataTimerRef.current = setTimeout(() => {
-      if (seq === playSeqRef.current && videoRef.current && videoRef.current.readyState < 1) {
-        void failAndAdvance('metadata-timeout');
-      }
-    }, isIOSPlatform() ? 7000 : 10000);
-    firstFrameTimerRef.current = setTimeout(() => {
-      const vv = videoRef.current;
-      if (seq === playSeqRef.current && vv && (vv.readyState < 3 || vv.videoWidth === 0)) {
-        void failAndAdvance(vv.videoWidth === 0 && vv.readyState >= 2 ? 'no-video' : 'first-frame');
-      }
-    }, isIOSPlatform() ? 10000 : 15000);
     // The expected length is computed in the background too:
     // it needs catalog and segments calls, and making the
     // attach wait on them delayed "Now playing" by seconds on
@@ -1150,16 +1165,17 @@ export default function App() {
 
   async function failAndAdvance(kind: FailureKind): Promise<void> {
     setNeedsTap(false);
-    if (advancingRef.current) return;
-    advancingRef.current = true;
+    if (advancingRef.current === playSeqRef.current) return;
+    const seqAtStart = ++playSeqRef.current;
+    advancingRef.current = seqAtStart;
     try {
       const target = currentTargetRef.current;
       const cand = currentCandidateRef.current;
       if (!target || !cand) return;
-      clearPlayTimers();
-      destroyHls();
+      stopDirect();
       const key = candidateKey(cand);
       await recordFailure(kv, key, kind);
+      if (seqAtStart !== playSeqRef.current) return;
       failuresRef.current.set(key, kind);
       setPickerFailures(new Map(failuresRef.current));
       logActivity(shortName(cand.filename) + ': ' + (FAILURE_REASON[kind] ?? 'did not play'));
@@ -1175,7 +1191,6 @@ export default function App() {
       // pulls the file into the device and repackages it: video
       // copied untouched, only undecodable audio re-encoded,
       // nothing uploaded anywhere.
-      const seqAtStart = playSeqRef.current;
       const attemptConvert = async (u: string, label: string, door: string, olabel: string): Promise<boolean> => {
         // Heartbeat: a conversion that goes quiet (a slow
         // source, a heavy file) must still say it is alive.
@@ -1383,9 +1398,7 @@ export default function App() {
               msg: 'That file would not play directly, so this is the copy your browser converted.',
             });
             segmentsLoadedForRef.current = '';
-            attachSource(blobUrl);
-            const pr = v.play();
-            if (pr && pr.catch) pr.catch(() => {});
+            attachSource(blobUrl, label);
             setConvertUi(null);
             return true;
           }
@@ -1617,9 +1630,7 @@ export default function App() {
               msg: 'That file would not play directly, so this is the Real-Debrid converted stream for it.',
             });
             segmentsLoadedForRef.current = '';
-            attachSource(pick.url);
-            const pr = v.play();
-            if (pr && pr.catch) pr.catch(() => {});
+            attachSource(pick.url, cand.filename);
             return;
           }
         } catch {
@@ -1673,9 +1684,7 @@ export default function App() {
                 msg: 'That file would not play directly, so this is the TorBox converted stream for it.',
               });
               segmentsLoadedForRef.current = '';
-              attachSource(out.url);
-              const pr = v.play();
-              if (pr && pr.catch) pr.catch(() => {});
+              attachSource(out.url, cand.filename);
               return;
             }
           } catch {
@@ -1743,7 +1752,7 @@ export default function App() {
         await showNoStreams(target);
       }
     } finally {
-      advancingRef.current = false;
+      if (advancingRef.current === seqAtStart) advancingRef.current = null;
     }
   }
 
@@ -1844,7 +1853,12 @@ export default function App() {
 
   /* ---------------- play orchestration ---------------- */
   function resetWatchState() {
-    destroyHls();
+    playSeqRef.current++;
+    stopDirect();
+    currentCandidateRef.current = null;
+    currentRankedRef.current = [];
+    pendingSeekRef.current = null;
+    setConvertUi(null);
     setPanelB(null);
     setPanelC(null);
     setPanelD(null);
@@ -1885,7 +1899,6 @@ export default function App() {
 
   async function playEpisode(target: PlayTarget, opts?: { seekTo?: number }): Promise<void> {
     const resolveStart = Date.now();
-    playSeqRef.current++;
     currentTargetRef.current = target;
     setWatchTarget(target);
     setView({ kind: 'watch' });
@@ -2070,14 +2083,20 @@ export default function App() {
   async function playRowIntoPlayer(row: FileRow, knownTarget?: PlayTarget | null): Promise<void> {
     setView({ kind: 'watch' });
     resetWatchState();
+    const seq = playSeqRef.current;
+    currentTargetRef.current = knownTarget ?? null;
+    setWatchTarget(knownTarget ?? null);
     setWatchStatus({ msg: 'Getting your stream link ...' });
     try {
-      const res = await row.play((m) => setWatchStatus({ msg: m }));
+      const res = await row.play((m) => {
+        if (seq === playSeqRef.current) setWatchStatus({ msg: m });
+      });
+      if (seq !== playSeqRef.current) return;
       const v = videoRef.current;
       if (!v) return;
       currentTargetRef.current = knownTarget ?? null;
       segmentsLoadedForRef.current = '';
-      v.src = res.url;
+      attachSource(res.url, res.name);
       lastResolveRef.current = {
         rdFileId: res.rdFileId,
         rdStreamable: res.rdStreamable,
@@ -2086,8 +2105,6 @@ export default function App() {
       };
       setNowPlaying('Now playing: ' + res.name);
       setWatchStatus(EMPTY_STATUS);
-      const pr = v.play();
-      if (pr && pr.catch) pr.catch(() => {});
       if (!knownTarget) void identifyAndAttach(res.name);
     } catch (e) {
       setWatchStatus({ kind: 'err', msg: e instanceof Error ? e.message : String(e) });
@@ -2144,10 +2161,9 @@ export default function App() {
     if (!v) return;
     segmentsLoadedForRef.current = '';
     currentTargetRef.current = null;
-    v.src = url;
+    setWatchTarget(null);
+    attachSource(url, file.name);
     setNowPlaying('Now playing: ' + file.name);
-    const pr = v.play();
-    if (pr && pr.catch) pr.catch(() => {});
     void identifyAndAttach(file.name);
   }
 
@@ -2203,8 +2219,8 @@ export default function App() {
             const probe = await probeUrl(resolved.url);
             if (!probe.ok) return null;
             return {
-              url: resolved.url,
-              name: resolved.name,
+              ...resolved,
+              pick: { entry: first, ranked },
               resolvedAt: Date.now(),
               linkLifetimeMs: connect.provider === 'torbox' ? 3 * 3600 * 1000 * 0.85 : 2 * 3600 * 1000,
             };
@@ -2238,17 +2254,12 @@ export default function App() {
     if (!binge || !next) return;
     const taken = binge.takeForSwitch();
     const v = videoRef.current;
-    if (taken && v) {
-      playSeqRef.current++;
+    if (taken?.pick && v) {
       resetWatchState();
       currentTargetRef.current = next;
       setWatchTarget(next);
-      segmentsLoadedForRef.current = '';
-      v.src = taken.url;
-      setNowPlaying('Now playing: ' + taken.name);
-      const pr = v.play();
-      if (pr && pr.catch) pr.catch(() => {});
-      binge.markPlaying();
+      binge.episodeChanged();
+      await startCandidate(next, taken.pick.entry, taken.pick.ranked, undefined, taken);
       void seasonSegmentsFor(next);
       return;
     }
@@ -2325,12 +2336,6 @@ export default function App() {
       }
     };
     const onLoaded = () => {
-      // Metadata arriving answers only the metadata timer. The
-      // first-frame watchdog must stay armed: a file can load
-      // metadata perfectly and still never render a picture
-      // (an unsupported video codec), and clearing both timers
-      // here left such files running as black screens forever.
-      clearMetadataTimer();
       // Post-load duration verdict: the pre-play probes cannot
       // always read a duration (a debrid redirect chain defeats
       // both), and a placeholder that slips through then plays
@@ -2405,37 +2410,21 @@ export default function App() {
         void playEpisode(nextTargetRef.current);
       }
     };
-    const onError = () => {
-      if (currentTargetRef.current && currentCandidateRef.current && v.src) {
-        void failAndAdvance('media-error');
-      }
-    };
     const onPlaying = () => {
-      // A file whose audio decodes but whose video does not
-      // (an MPEG-2 or otherwise unsupported codec in a container
-      // the browser half accepts) still fires 'playing' and runs
-      // as a black screen. That is not a successful play: leave
-      // the first-frame watchdog armed so it can judge the
-      // missing picture and advance the ladder.
-      if (v.videoWidth > 0) clearPlayTimers();
-      setNeedsTap(false);
-      setActivityOpen(false);
-      setVideoStarted(true);
-      if (currentTargetRef.current) void warmNextEpisode(currentTargetRef.current);
+      if (streamingRef.current && v.videoWidth > 0 && !v.paused) onPicture();
     };
 
     v.addEventListener('timeupdate', onTime);
     v.addEventListener('loadedmetadata', onLoaded);
     v.addEventListener('seeked', onSeeked);
     v.addEventListener('ended', onEnded);
-    v.addEventListener('error', onError);
     v.addEventListener('playing', onPlaying);
     return () => {
       v.removeEventListener('timeupdate', onTime);
       v.removeEventListener('loadedmetadata', onLoaded);
       v.removeEventListener('seeked', onSeeked);
       v.removeEventListener('ended', onEnded);
-      v.removeEventListener('error', onError);
+      stopDirect();
       v.removeEventListener('playing', onPlaying);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

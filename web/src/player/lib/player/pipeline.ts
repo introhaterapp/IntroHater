@@ -11,8 +11,6 @@ import { nextCandidate, type FailureKind } from './ranker.ts';
 import { candidateKey, type StreamCandidate } from './types.ts';
 
 export const RESOLVE_TIMEOUT_MS = 8000;
-export const METADATA_TIMEOUT_MS = 10000;
-export const FIRST_FRAME_TIMEOUT_MS = 15000;
 
 /** Cloud rows become candidates whose resolve() runs the provider flow at pick time. */
 export function candidatesFromCloudRows(

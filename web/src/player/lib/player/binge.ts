@@ -23,6 +23,11 @@ export type BingeState =
   | 'CANCELLED';
 
 export interface PreloadedEpisode {
+  /** Keep the fallback ladder with a pre-resolved link. */
+  pick?: {
+    entry: import('./ranker').RankedCandidate;
+    ranked: import('./ranker').RankedCandidate[];
+  };
   url: string;
   name: string;
   /** When the URL was resolved; links expire (TorBox about 3h). */
