@@ -76,6 +76,7 @@ import { watchDirect } from './lib/player/direct';
 import { probeUrl } from './lib/player/probe';
 import {
   attemptDeadlineAt,
+  bufferedEndAt,
   canEnterWholeFile,
   nothingPlayableMessage,
   poolShouldStop,
@@ -422,10 +423,12 @@ export default function App() {
   // the video surface narrates what the player is doing, per
   // the approved redesign: state lives on the player, not in
   // panels under it.
+  const [finding, setFinding] = useState(false);
   const [videoStarted, setVideoStarted] = useState(false);
   const doorAuthRef = useRef<'addon' | 'connected' | null>(null);
   const [panelD, setPanelD] = useState<PanelDState | null>(null);
   const [bingeNote, setBingeNote] = useState('');
+  const [hasNext, setHasNext] = useState(false);
   const [nextReady, setNextReady] = useState(false);
 
   const [connectOpen, setConnectOpen] = useState(false);
@@ -469,7 +472,7 @@ export default function App() {
     watchStatus.kind !== 'err' &&
     !blockedPlay &&
     !!watchTarget &&
-    (activity.length > 0 || !!convertUi);
+    (finding || !!overlayLine || !!convertUi);
   // Tick once a second while the overlay is up so its elapsed
   // seconds stay honest even when no new activity line lands.
   useEffect(() => {
@@ -544,6 +547,12 @@ export default function App() {
   // metadata verdict and the usual segment setup must not run
   // against it (the conversion path sets segments up itself).
   const streamingRef = useRef(false);
+  const streamCompleteRef = useRef(false);
+  const pictureRef = useRef(false);
+  // Long-lived media and binge listeners need the current account and view.
+  const handlers = { view, switchToNext, failAndAdvance, onPicture, gatherCandidates, rankFor, resolveCandidate, provider: connect.provider };
+  const latest = useRef(handlers);
+  latest.current = handlers;
   // True once any streaming conversion for the current target
   // has produced playable media (its first frame fired). From
   // that moment the target is served: whole-file conversion is
@@ -941,6 +950,7 @@ export default function App() {
     setNowPlaying('');
     setVideoStarted(false);
     streamNameRef.current = '';
+    pictureRef.current = false;
     directRef.current?.();
     directRef.current = null;
     destroyHls();
@@ -1021,6 +1031,13 @@ export default function App() {
   }
 
   function onPicture(name: string) {
+    if (latest.current.view.kind !== 'watch') {
+      videoRef.current?.pause();
+      setNeedsTap(true);
+      return;
+    }
+    pictureRef.current = true;
+    pendingSeekRef.current = null;
     setNowPlaying(name ? 'Now playing: ' + name : '');
     setNeedsTap(false);
     setActivityOpen(false);
@@ -1037,18 +1054,24 @@ export default function App() {
   ): Promise<void> {
     const v = videoRef.current;
     if (!v) {
-      setTimeout(() => void startCandidate(target, entry, ranked, seekTo), 250);
+      setWatchStatus({ kind: 'err', msg: 'The player is unavailable. Try opening this episode again.' });
       return;
     }
     stopDirect();
     const seq = ++playSeqRef.current;
+    if (seekTo !== undefined) pendingSeekRef.current = seekTo;
     lastResolveRef.current = {};
+    probeChaptersRef.current = null;
+    segmentsLoadedForRef.current = '';
+    engineRef.current!.setSegments([]);
+    setUiSegments([]);
+    setActivityOpen(true);
     const c = entry.candidate;
     currentCandidateRef.current = c;
     currentRankedRef.current = ranked;
     setWatchStatus({ msg: 'Loading ' + c.filename + ' ...' });
     logActivity('Trying ' + shortName(c.filename));
-    setOverlayLine({ label: sourceLabel(c.filename), stage: 'loading the file' });
+    setOverlayLine({ label: sourceLabel(c.filename), stage: 'getting the link' });
     // Parse the TorBox target BEFORE the iOS fast-fail below:
     // the failure rungs (transcode, conversion) read this ref,
     // and a fast-failed first candidate must not leave it unset.
@@ -1113,8 +1136,8 @@ export default function App() {
     };
 
 
-    pendingSeekRef.current = seekTo ?? null;
     segmentsLoadedForRef.current = '';
+    setOverlayLine({ label: sourceLabel(c.filename), stage: 'loading the file' });
     attachSource(resolved.url, resolved.name || c.filename);
     setBlockedPlay(null);
     setWatchStatus(EMPTY_STATUS);
@@ -1195,6 +1218,8 @@ export default function App() {
       const cand = currentCandidateRef.current;
       if (!target || !cand) return;
       stopDirect();
+      setActivityOpen(true);
+      setOverlayLine({ label: sourceLabel(cand.filename), stage: 'checking other options' });
       const key = candidateKey(cand);
       await recordFailure(kv, key, kind);
       if (seqAtStart !== playSeqRef.current) return;
@@ -1285,6 +1310,7 @@ export default function App() {
             setOverlayLine({ label: olabel, stage: 'starting the conversion' });
             destroyHls();
             streamNameRef.current = filename;
+            streamCompleteRef.current = false;
             streamingRef.current = true;
             const handle = await startStream(convertToMp4Stream, u, vEl, current, {
               deadlineAt,
@@ -1324,6 +1350,7 @@ export default function App() {
                 }, 900);
               },
               onComplete: () => {
+                streamCompleteRef.current = true;
                 setStreamState('done');
               },
               onError: () => {
@@ -1795,11 +1822,17 @@ export default function App() {
   }
 
   async function showNoStreams(target: PlayTarget): Promise<void> {
+    const seq = playSeqRef.current;
+    setFinding(false);
+    setOverlayLine(null);
+    setWatchStatus({ msg: 'No streams found. Checking skip data.' });
     const set = await seasonSegmentsFor(target);
+    if (seq !== playSeqRef.current) return;
     const epSegs = set.byEpisode.get(target.episode);
     const intro = epSegs ? epSegs.segments.find((s) => s.label === 'Intro') : undefined;
     const credits = epSegs ? epSegs.segments.find((s) => s.label === 'Credits') : undefined;
     if (intro || credits) {
+      setWatchStatus(EMPTY_STATUS);
       setPanelB({
         text: copyBNoStreams({
           introLen: intro ? fmtTime(intro.end - intro.start) : null,
@@ -1822,8 +1855,16 @@ export default function App() {
     if (!target || !v) return;
     const vid = videoIdOf(target);
     if (segmentsLoadedForRef.current === vid) return;
+    const seq = playSeqRef.current;
     segmentsLoadedForRef.current = vid;
+    void nextEpisodeOf(target).then(next => {
+      if (seq === playSeqRef.current) {
+        nextTargetRef.current = next;
+        setHasNext(!!next);
+      }
+    });
     const set = await seasonSegmentsFor(target);
+    if (seq !== playSeqRef.current) return;
     const epSegs = set.byEpisode.get(target.episode);
     const segs = epSegs ? epSegs.segments : [];
     // Duration observation for reference medians (Phase 0 write
@@ -1834,11 +1875,12 @@ export default function App() {
     if (!opts?.streaming) {
       void fetchSegments(vid, undefined, duration).catch(() => undefined);
     }
-    const classifyDur = opts?.streaming ? (epSegs?.referenceDuration ?? duration) : duration;
+    const classifyDur = opts?.streaming ? (epSegs?.referenceDuration ?? expectedRef.current ?? 0) : duration;
 
     const cand = currentCandidateRef.current;
     const fpKey = cand ? releaseFingerprintKey(fingerprintOf(cand)) : '';
     const fpsSet = await loadFpsConfirmed(kv);
+    if (seq !== playSeqRef.current) return;
     const chapters = probeChaptersRef.current;
     const engine = engineRef.current!;
     const classified = segs.map((s) =>
@@ -1867,6 +1909,7 @@ export default function App() {
     const failuresAtStart = ladderRef.current.failures.length;
     releaseTimerRef.current = setTimeout(() => {
       if (
+        seq === playSeqRef.current && pictureRef.current && !v.paused &&
         currentTargetRef.current &&
         videoIdOf(currentTargetRef.current) === vid &&
         ladderRef.current.failures.length === failuresAtStart &&
@@ -1881,6 +1924,20 @@ export default function App() {
   function resetWatchState() {
     playSeqRef.current++;
     stopDirect();
+    setWatchStatus(EMPTY_STATUS);
+    setFinding(false);
+    setBlockedPlay(null);
+    pendingPlayRef.current = null;
+    pendingCandidateRef.current = null;
+    setChooser(null);
+    setPicker(null);
+    promptSegRef.current = null;
+    bingeRef.current?.episodeChanged();
+    nextTargetRef.current = null;
+    setHasNext(false);
+    lastTimeRef.current = null;
+    cwLastRef.current = 0;
+    reclassifiedRef.current.clear();
     currentCandidateRef.current = null;
     currentRankedRef.current = [];
     pendingSeekRef.current = null;
@@ -1929,8 +1986,8 @@ export default function App() {
     setWatchTarget(target);
     setView({ kind: 'watch' });
     resetWatchState();
-    setNowPlaying('');
-    bingeRef.current?.episodeChanged();
+    const seq = playSeqRef.current;
+    setFinding(true);
     void seasonSegmentsFor(target);
     // The overlay narrates from the first frame of the watch
     // view: seed the phase lines before any await, and gather
@@ -1939,8 +1996,10 @@ export default function App() {
     logActivity('Finding sources for this episode');
     const prepP = rankPrep(target);
     const candidates = await gatherCandidates(target);
+    if (seq !== playSeqRef.current) return;
     logActivity('Checking ' + candidates.length + ' sources against this browser');
     if (!candidates.length) {
+      setFinding(false);
       const hasAddons = addonStore.list().length > 0;
       if (!connect.key && !hasAddons) {
         pendingPlayRef.current = { target, opts };
@@ -1959,6 +2018,8 @@ export default function App() {
       return;
     }
     const ranked = await rankFor(target, candidates, await prepP);
+    if (seq !== playSeqRef.current) return;
+    setFinding(false);
     currentRankedRef.current = ranked;
     logActivity(
       'Found ' + ranked.length + ' sources in ' + Math.max(0, Math.round((Date.now() - resolveStart) / 1000)) + 's',
@@ -1972,6 +2033,7 @@ export default function App() {
       .catch(() => {});
     const first = firstAutoPick(ranked);
     if (!first) {
+      setWatchStatus({ msg: 'No automatic match. Choose a source or open a local file.' });
       setPicker({ target, loading: false, ranked });
       return;
     }
@@ -1979,10 +2041,11 @@ export default function App() {
   }
 
   async function openPicker(target: PlayTarget): Promise<void> {
-    setPicker({ target, loading: true, ranked: [] });
+    const loading = { target, loading: true, ranked: [] };
+    setPicker(loading);
     const candidates = await gatherCandidates(target);
     const ranked = await rankFor(target, candidates);
-    setPicker({ target, loading: false, ranked });
+    setPicker(previous => previous === loading ? { target, loading: false, ranked } : previous);
   }
 
   async function onPickerPick(entry: RankedCandidate): Promise<void> {
@@ -2009,28 +2072,7 @@ export default function App() {
     currentTargetRef.current = target;
     setWatchTarget(target);
     setView({ kind: 'watch' });
-    ladderRef.current = { failedKeys: new Set(), failures: [] };
-    transcodeTriedRef.current = false;
-    tbTranscodeTriedRef.current = false;
-    tbPlanRef.current = false;
-    convertTriedRef.current = false;
-    convertFailRef.current = null;
-    doorAuthRef.current = null;
-    streamingRef.current = false;
-    if (streamHandleRef.current) { streamHandleRef.current.detach(); streamHandleRef.current = null; }
-    convertAttemptsRef.current = 0;
-    convertAttemptedRef.current.clear();
-    playStartedAtRef.current = Date.now();
-    setVideoStarted(false);
-    streamPlayableRef.current = false;
-    doorPrefetchRef.current.clear();
-    setStreamState('none');
-    setOverlayLine(null);
-    convertSweepRef.current = false;
-    setActivity([]);
-    setActivityOpen(true);
-    setPanelB(null);
-    setPanelC(null);
+    resetWatchState();
     await startCandidate(target, entry, ranked.length ? ranked : [entry], carry);
   }
 
@@ -2041,6 +2083,7 @@ export default function App() {
     setWatchTarget(target);
     setView({ kind: 'watch' });
     resetWatchState();
+    const seq = playSeqRef.current;
     setPanelD({
       service: providerName(connect.provider),
       torrentId: '',
@@ -2062,12 +2105,15 @@ export default function App() {
       };
       if (connect.provider === 'realdebrid') {
         const { torrentId, rows } = await rdAddMagnetTracked(connect.key, magnet);
+        if (seq !== playSeqRef.current) return;
         setPanelD((d) => (d ? { ...d, torrentId, fileRow: pickRow(rows) } : d));
       } else {
         const { torrentId, rows } = await tbAddMagnetTracked(connect.key, magnet, () => {});
+        if (seq !== playSeqRef.current) return;
         setPanelD((d) => (d ? { ...d, torrentId, fileRow: pickRow(rows) } : d));
       }
     } catch (e) {
+      if (seq !== playSeqRef.current) return;
       setPanelD(null);
       setWatchStatus({ kind: 'err', msg: e instanceof Error ? e.message : String(e) });
     }
@@ -2147,8 +2193,10 @@ export default function App() {
   }
 
   async function identifyAndAttach(filename: string): Promise<void> {
+    const seq = playSeqRef.current;
     const folderImdb = await loadFolderMemory(kv, folderKeyOf(filename));
     const ident = await identifyFile({ filename, search: cachedSearch, folderMemoryImdbId: folderImdb });
+    if (seq !== playSeqRef.current) return;
     const season = ident.season;
     const episode = ident.episode;
     if (ident.status === 'matched' && ident.imdbId && season !== null && episode !== null) {
@@ -2172,6 +2220,7 @@ export default function App() {
         choices: ident.choices,
         runtimeDemoted: ident.runtimeDemoted,
         onPick: (s) => {
+          if (seq !== playSeqRef.current) return;
           void recordFolderMemory(kv, folderKeyOf(filename), s.imdbId);
           const t: PlayTarget = { imdbId: s.imdbId, season, episode, showTitle: s.title, poster: s.poster };
           currentTargetRef.current = t;
@@ -2237,19 +2286,19 @@ export default function App() {
   useEffect(() => {
     if (!bingeRef.current) {
       bingeRef.current = new BingeMachine({
-        resolveNext: async () => {
+        resolveNext: async (generation) => {
           const cur = currentTargetRef.current;
           if (!cur) return null;
           const next = await nextEpisodeOf(cur);
-          if (!next) return null;
-          nextTargetRef.current = next;
-          const candidates = await gatherCandidates(next);
+          if (!next || generation !== bingeRef.current?.generation) return null;
+          const candidates = await latest.current.gatherCandidates(next);
           if (!candidates.length) return null;
-          const ranked = await rankFor(next, candidates);
+          const ranked = await latest.current.rankFor(next, candidates);
+          if (generation !== bingeRef.current?.generation) return null;
           const first = firstAutoPick(ranked);
           if (!first) return null;
           try {
-            const resolved = await resolveCandidate(first.candidate);
+            const resolved = await latest.current.resolveCandidate(first.candidate);
             const probe = await probeUrl(resolved.url);
             if (!probe.ok) return null;
             if (probe.audioCodec && !probe.mixedAudio) first.candidate.meta.audioCodec = probe.audioCodec;
@@ -2257,7 +2306,7 @@ export default function App() {
               ...resolved,
               pick: { entry: first, ranked },
               resolvedAt: Date.now(),
-              linkLifetimeMs: connect.provider === 'torbox' ? 3 * 3600 * 1000 * 0.85 : 2 * 3600 * 1000,
+              linkLifetimeMs: latest.current.provider === 'torbox' ? 3 * 3600 * 1000 * 0.85 : 2 * 3600 * 1000,
             };
           } catch {
             return null;
@@ -2293,7 +2342,6 @@ export default function App() {
       resetWatchState();
       currentTargetRef.current = next;
       setWatchTarget(next);
-      binge.episodeChanged();
       await startCandidate(next, taken.pick.entry, taken.pick.ranked, undefined, taken);
       void seasonSegmentsFor(next);
       return;
@@ -2324,7 +2372,9 @@ export default function App() {
 
     const onTime = () => {
       const t = v.currentTime;
-      const d = v.duration || 0;
+      if (!pictureRef.current || latest.current.view.kind !== 'watch') return;
+      const partial = streamingRef.current && !streamCompleteRef.current;
+      const d = partial || !Number.isFinite(v.duration) ? 0 : v.duration;
       const actions = engine.tick(t, d || null);
       for (const a of actions) {
         if (a.kind === 'skip') {
@@ -2342,15 +2392,15 @@ export default function App() {
         setPromptSeg(null);
       }
       const target = currentTargetRef.current;
-      if (target && d > 0) {
+      if (target && (d > 0 || partial)) {
         const credits = engine.getSegments().find((s) => s.label === 'Credits');
-        const bufferedEnd = v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0;
-        bingeRef.current?.tick({
+        const bufferedEnd = bufferedEndAt(v.buffered, t);
+        if (!partial) bingeRef.current?.tick({
           remainingSec: d - t,
           secBeforeCredits: credits ? credits.start - t : null,
           bufferedSec: Math.max(0, bufferedEnd - t),
           bufferedToEnd: bufferedEnd >= d - 1,
-          hasNext: true,
+          hasNext: !!nextTargetRef.current,
         });
         if (t - cwLastRef.current > 5 || t < cwLastRef.current) {
           cwLastRef.current = t;
@@ -2371,6 +2421,7 @@ export default function App() {
       }
     };
     const onLoaded = () => {
+      if (!v.readyState || (!directRef.current && !streamingRef.current)) return;
       // Post-load duration verdict: the pre-play probes cannot
       // always read a duration (a debrid redirect chain defeats
       // both), and a placeholder that slips through then plays
@@ -2381,27 +2432,25 @@ export default function App() {
       if (!streamingRef.current && currentCandidateRef.current && isFinite(v.duration) && v.duration > 0) {
         const exp = expectedRef.current;
         if ((exp && !durationInBand(v.duration, exp)) || (!exp && v.duration < 60)) {
-          void failAndAdvance('duration-band');
+          void latest.current.failAndAdvance('duration-band');
           return;
         }
       }
+      // Keep the requested position through failures until a picture plays.
       const seek = pendingSeekRef.current;
-      pendingSeekRef.current = null;
-      if (seek !== null && Number.isFinite(v.duration)) {
+      if (seek !== null && !streamingRef.current && Number.isFinite(v.duration)) {
         v.currentTime = Math.min(seek, Math.max(0, v.duration - 1));
       }
-      if (v.paused) setNeedsTap(true);
+      if (v.paused && !streamingRef.current) setNeedsTap(true);
       const target = currentTargetRef.current;
       if (target && v.duration && !streamingRef.current) {
         void setupSegments(v.duration);
-        void nextEpisodeOf(target).then((n) => {
-          nextTargetRef.current = n;
-        });
       }
     };
     const onSeeked = () => {
       const t = v.currentTime;
       const prev = lastTimeRef.current;
+      const seq = playSeqRef.current;
       engine.notifySeeked(t);
       const target = currentTargetRef.current;
       if (target) {
@@ -2415,10 +2464,11 @@ export default function App() {
               if (epSegs) {
                 void (async () => {
                   const fps = await loadFpsConfirmed(kv);
+                  if (seq !== playSeqRef.current) return;
                   const cand = currentCandidateRef.current;
                   const fpKey = cand ? releaseFingerprintKey(fingerprintOf(cand)) : '';
                   const classified = epSegs.segments.map((s) =>
-                    classifySegment(s, v.duration, {
+                    classifySegment(s, streamingRef.current && !streamCompleteRef.current ? epSegs.referenceDuration : v.duration, {
                       chapters: probeChaptersRef.current,
                       fpsConfirmed: fps.has(fpKey),
                       seekOffset: seekEvidenceRef.current.confirmed(s),
@@ -2434,33 +2484,40 @@ export default function App() {
       }
       if (prev !== null && t < prev - 2) bingeRef.current?.seekBack();
       const credits = engine.getSegments().find((s) => s.label === 'Credits');
-      if (credits && t >= credits.start && t < credits.end) bingeRef.current?.seekIntoCredits();
+      if (nextTargetRef.current && credits && t >= credits.start && t < credits.end) bingeRef.current?.seekIntoCredits();
       lastTimeRef.current = t;
     };
     const onEnded = () => {
+      if (!v.ended || !pictureRef.current) return;
       setNowPlaying('');
-      const binge = bingeRef.current;
-      if (binge && binge.state === 'READY') {
-        void switchToNext();
-      } else if (nextTargetRef.current) {
-        void playEpisode(nextTargetRef.current);
-      }
+      if (latest.current.view.kind === 'watch' && nextTargetRef.current) void latest.current.switchToNext();
+    };
+    const onStreamError = () => {
+      if (!streamingRef.current || !v.error || !streamPlayableRef.current) return;
+      setNowPlaying('');
+      setNeedsTap(false);
+      setWatchStatus({ kind: 'err', msg: 'The converted video stopped. Choose another source.' });
+      pictureRef.current = false;
     };
     const onPlaying = () => {
-      if (streamingRef.current && v.videoWidth > 0 && !v.paused) onPicture(streamNameRef.current);
+      if (streamingRef.current && v.videoWidth > 0 && !v.paused) latest.current.onPicture(streamNameRef.current);
     };
 
     v.addEventListener('timeupdate', onTime);
     v.addEventListener('loadedmetadata', onLoaded);
     v.addEventListener('seeked', onSeeked);
     v.addEventListener('ended', onEnded);
+    v.addEventListener('error', onStreamError);
     v.addEventListener('playing', onPlaying);
     return () => {
       v.removeEventListener('timeupdate', onTime);
       v.removeEventListener('loadedmetadata', onLoaded);
       v.removeEventListener('seeked', onSeeked);
       v.removeEventListener('ended', onEnded);
+      playSeqRef.current++;
+      streamHandleRef.current?.detach();
       stopDirect();
+      v.removeEventListener('error', onStreamError);
       v.removeEventListener('playing', onPlaying);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2482,7 +2539,7 @@ export default function App() {
       const cand = currentCandidateRef.current;
       if (cand) void recordFpsConfirmed(kv, releaseFingerprintKey(fingerprintOf(cand)));
     }
-    v.currentTime = engineRef.current!.confirmSkip(seg, v.duration || null);
+    v.currentTime = engineRef.current!.confirmSkip(seg, streamingRef.current && !streamCompleteRef.current ? null : v.duration || null);
     promptSegRef.current = null;
     setPromptSeg(null);
   }
@@ -3021,7 +3078,7 @@ export default function App() {
           <button className="btn ghost" onClick={() => watchTarget && void openPicker(watchTarget)}>
             Wrong file? Switch source
           </button>
-          {nextTargetRef.current && (
+          {hasNext && (
             <button className="btn ghost" onClick={() => void switchToNext()}>
               Next episode{nextReady ? ' (ready)' : ''}
             </button>

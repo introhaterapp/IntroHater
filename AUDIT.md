@@ -84,4 +84,22 @@ The commit hook flagged a pre-existing unused catch binding at skip-service.js:6
 - Remaining medium risk. A private worker stuck before it returns a handle cannot be forcibly terminated through the public interface. Pending engine work can consume resources until it unwinds. The outer guard protects playback and the ladder. A full cancellation API requires a coordinated private engine change.
 - Remaining medium risk. Private inputSize at 170-183 can interpret a 206 response's Content-Length as total size when Content-Range is hidden by CORS. The correct fix is inside the private range probe, using HEAD when the total is unavailable. Left documented because that file must stay outside the deliverable and a second public probe would duplicate arm103 work.
 
+### 12. High, late async work and stale episode state
+
+- Evidence. In `web/src/player/App.tsx`, gathering/ranking could call startCandidate after a second play, identification could relabel a newer file, a closed picker could reopen, and segment setup could publish a previous episode's skips. Manual switching had a partial copy of reset. Long-lived handlers captured the initial account and preferences. Metadata/thumbnail readiness could earn release memory without a picture.
+- Fix. Check play generations after asynchronous boundaries, share reset across all entries, clear old segment, chooser, prompt, seek and binge state, and have persistent handlers read current callbacks. Ignore time events before a picture or outside Watch and pause late starts outside Watch. Require an active picture for release memory. Eliminate the indefinite 250ms missing-element retry.
+- Verification. Inspected all entry points and late writes. Strict TypeScript passed. The local component simulations below exercise teardown, reattachment and reset.
+
+### 13. High, startup could remain visible after a terminal result or lose resume position
+
+- Evidence. Activity history itself kept the spinner visible after no sources or closing a manual-only picker. In a jsdom render of the real App, resuming at 61s then timing out yielded 0s on the next MP4. The first candidate consumed the seek and its replacement overwrote it.
+- Fix. Drive the overlay from outstanding work, clear it at terminal results and distinguish link resolution from file load. Keep the requested seek across direct attempts until playing. Surface terminal stream errors without advancing over a working picture. A still-growing converted file cannot reliably seek to a future fragment, so no automatic seek beyond the available media is attempted there.
+- Verification. `node node_modules/.audit-tools/component.cjs timeout` and `node node_modules/.audit-tools/component.cjs error` passed. Local ignored harness uses esbuild, jsdom, a fake clock, stub conversion and synthetic media/add-on responses. Resume with two MP4s, abandon the first after 15s or an immediate error, verify no premature label, play the second at 61s, advance 60s without replacement, then go to an empty next episode and check the name and spinner disappear.
+
+### 14. High, growing durations could mark unfinished playback complete
+
+- Evidence. `App.tsx:onTime` sent the growing duration to both binge and Continue Watching. `lib/player/state.ts` removes entries above 95%. An early fragment at its live edge could therefore remove the episode and arm preloading at once. hasNext was hardcoded true. The prior next target could outlive a switch.
+- Fix. While converting, retain elapsed position with unknown total, hide the percentage in `components/Home.tsx` and defer duration-based binge decisions until completion. Use only a contiguous buffered range, compute the next target for direct and converted sources, and guard it by generation. Reset the binge machine on every switch. Ignore partial lengths when classifying or clamping skip targets.
+- Verification. Checked the timeupdate and seek handlers, the 95% predicate and next-state transitions. Both component runs switched to the expected next episode. Full `npm.cmd run test:unit -- --runInBand` passed 750 tests in 79 suites at this point.
+
 ## Final checks and local commits

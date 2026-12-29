@@ -69,9 +69,11 @@ export default function Home(props: HomeProps) {
                   <div className="muted">
                     S{e.season} E{e.episode} · {fmtTime(e.positionSec)} in
                   </div>
-                  <div className="cwBar">
-                    <div style={{ width: Math.min(100, (e.positionSec / Math.max(1, e.durationSec)) * 100) + '%' }} />
-                  </div>
+                  {e.durationSec > 0 && (
+                    <div className="cwBar">
+                      <div style={{ width: Math.min(100, (e.positionSec / e.durationSec) * 100) + '%' }} />
+                    </div>
+                  )}
                 </div>
               </button>
             ))}
