@@ -197,9 +197,14 @@ class SkipRepository extends BaseRepository {
 
     // All visible segments for one show (every episode doc), flattened.
     // Used by the contribute worklist to mark each label Live / In review.
-    async getSegmentsForShow(imdbId) {
+    async getSegmentsForShow(imdbId, { coverageOnly = false } = {}) {
+        // Search needs only the distinct ids surviving the same
+        // visibility gate. Keep the legacy projection for other callers.
+        const match = coverageOnly && /^tt\d+$/.test(imdbId)
+            ? { $or: [{ fullId: imdbId }, { fullId: { $gte: imdbId + ':', $lt: imdbId + ';' } }] }
+            : { fullId: { $regex: `^${imdbId}(:|$)` } };
         const docs = await this.aggregate([
-            { $match: { fullId: { $regex: `^${imdbId}(:|$)` } } },
+            { $match: match },
             { $unwind: "$segments" },
             {
                 $match: {
@@ -209,7 +214,10 @@ class SkipRepository extends BaseRepository {
                     "segments.quarantined": { $ne: true }
                 }
             },
-            {
+            ...(coverageOnly ? [
+                { $group: { _id: "$fullId" } },
+                { $project: { _id: 0, videoId: "$_id" } }
+            ] : [{
                 $project: {
                     _id: 0,
                     videoId: "$fullId",
@@ -217,8 +225,8 @@ class SkipRepository extends BaseRepository {
                     verified: { $ifNull: ["$segments.verified", false] },
                     source: { $ifNull: ["$segments.source", null] }
                 }
-            }
-        ]);
+            }])
+        ], coverageOnly ? { batchSize: 10000 } : {});
         return docs;
     }
 

@@ -45,6 +45,22 @@ describe('skip repository show reads', () => {
         }
     });
 
+    it('bounds coverage by the bare id and colon prefix and groups only visible ids', async () => {
+        await skipRepository.getSegmentsForShow('tt123', { coverageOnly: true });
+        await skipRepository.getSegmentsForShow('tt123');
+        const [[coverage], [legacy]] = mockCollection.aggregate.mock.calls;
+        expect(coverage[0].$match.$or).toEqual([
+            { fullId: 'tt123' },
+            { fullId: { $gte: 'tt123:', $lt: 'tt123;' } }
+        ]);
+        expect(coverage.slice(1, 3)).toEqual(legacy.slice(1, 3));
+        expect(coverage.slice(3)).toEqual([
+            { $group: { _id: '$fullId' } },
+            { $project: { _id: 0, videoId: '$_id' } }
+        ]);
+        expect(legacy[3].$project).toHaveProperty('label');
+    });
+
     it('getEpisodeDocs reads exactly the asked-for docs in one $in find', async () => {
         const docs = [
             { fullId: 'tt0434665:1:2', segments: [{ start: 1, end: 90 }] },

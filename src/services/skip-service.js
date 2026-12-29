@@ -625,7 +625,7 @@ const fallbackImpl = (() => {
         m.paths = Module._nodeModulePaths(__dirname);
         m._compile(fs.readFileSync(implPath, 'utf8'), filename);
         return m.exports;
-    } catch (e) {
+    } catch {
         return null;
     }
 })();
@@ -1114,10 +1114,10 @@ async function getReviewQueue(limit = 50) {
     }
 }
 
-async function getSegmentsForShow(imdbId) {
+async function getSegmentsForShow(imdbId, options) {
     await ensureInit();
     try {
-        return await skipRepository.getSegmentsForShow(imdbId);
+        return await skipRepository.getSegmentsForShow(imdbId, options);
     } catch (e) {
         log.error({ err: e.message }, 'getSegmentsForShow error');
         return [];
@@ -1397,7 +1397,7 @@ skipRepository.onSegmentsWritten = (fullId) => {
 // at least one visible segment exists for it. A bare-id item (a
 // movie) counts as its own single tracked episode.
 async function getShowCoverage(imdbId, trackedEpisodeKeys = []) {
-    const segments = await getSegmentsForShow(imdbId);
+    const segments = await getSegmentsForShow(imdbId, { coverageOnly: true });
     const tracked = new Set();
     const seasons = new Set();
     for (const key of trackedEpisodeKeys || []) {
