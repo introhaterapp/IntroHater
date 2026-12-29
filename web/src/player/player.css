@@ -1086,11 +1086,15 @@
   margin: -4px 0 0;
   font-size: 12.5px;
   line-height: 1.35;
+  /* Fixed one-line height: the composed status changes at
+     every stage, and a variable-height sub-line re-centered
+     the whole overlay column each time, which read as the
+     spinner jumping around the surface. */
+  height: 1.35em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: rgba(255, 255, 255, 0.62);
   max-width: 88%;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
   overflow: hidden;
 }
 .ihp .overlayHairline {
@@ -1162,7 +1166,10 @@
 .ihp .activityPanel ol {
   margin: 6px 0 0;
   padding-left: 20px;
-  max-height: 180px;
+  /* Fixed height, not a max: the panel used to grow line by
+     line up to the cap, pushing the page layout down as the
+     ladder narrated itself. The list scrolls internally. */
+  height: 180px;
   overflow-y: auto;
 }
 .ihp .activityPanel li {

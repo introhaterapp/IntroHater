@@ -72,6 +72,13 @@ import {
 } from './lib/player/pipeline';
 import { probeUrl } from './lib/player/probe';
 import {
+  attemptDeadlineAt,
+  canEnterWholeFile,
+  nothingPlayableMessage,
+  poolShouldStop,
+  sourceLabel,
+} from './lib/player/convert-policy';
+import {
   defaultVideoRank,
   rankCandidates,
   type FailureKind,
@@ -160,6 +167,11 @@ function PlayerControls(props: {
   videoRef: { current: HTMLVideoElement | null };
   wrapRef: { current: HTMLDivElement | null };
   segments: { label: string; start: number; end: number }[];
+  /** True while a streaming conversion is still appending: the
+   * element's duration is only the converted-so-far length, so
+   * the time readout shows elapsed plus a converting indicator
+   * instead of presenting that partial length as the total. */
+  converting?: boolean;
 }) {
   const [t, setT] = useState(0);
   const [dur, setDur] = useState(0);
@@ -291,7 +303,7 @@ function PlayerControls(props: {
         <button type="button" className="pcBtn pcJump" onClick={() => jump(-10)} title="Back 10 seconds">-10s</button>
         <button type="button" className="pcBtn pcJump" onClick={() => jump(10)} title="Forward 10 seconds">+10s</button>
         <span className="pcTime">
-          {fmtTime(t)} / {dur ? fmtTime(dur) : '0:00'}
+          {props.converting ? fmtTime(t) + ' · converting' : fmtTime(t) + ' / ' + (dur ? fmtTime(dur) : '0:00')}
         </span>
         <span className="pcSpacer" />
         <button
@@ -387,6 +399,20 @@ export default function App() {
   const [panelB, setPanelB] = useState<{ text: string } | null>(null);
   const [panelC, setPanelC] = useState<{ count: number; ranked: RankedCandidate[]; kinds: string[]; tbPlan?: boolean; convertNote?: string; needsAuth?: 'addon' | 'connected' } | null>(null);
   const [convertUi, setConvertUi] = useState<{ label: string; fraction: number } | null>(null);
+  // Streaming conversion lifecycle for the current play:
+  // 'converting' while fragments are still appending (the
+  // element's duration is only the converted-so-far length),
+  // 'done' once the engine reports completion and the duration
+  // is the real total. Drives the controls' time readout and
+  // the binge note's render gate.
+  const [streamState, setStreamState] = useState<'none' | 'converting' | 'done'>('none');
+  // The overlay's composed status line: short source label,
+  // current stage, elapsed seconds. Set by the attempt
+  // machinery at each stage change; the overlay no longer
+  // parrots the raw last activity line (full filenames, mid-word
+  // truncations and all).
+  const [overlayLine, setOverlayLine] = useState<{ label: string; stage: string } | null>(null);
+  const [, setOverlayTick] = useState(0);
   // Whether the current play has actually started (the video
   // 'playing' event). Until it has, the overlay state layer on
   // the video surface narrates what the player is doing, per
@@ -439,6 +465,13 @@ export default function App() {
     !blockedPlay &&
     !!watchTarget &&
     (activity.length > 0 || !!convertUi);
+  // Tick once a second while the overlay is up so its elapsed
+  // seconds stay honest even when no new activity line lands.
+  useEffect(() => {
+    if (!overlayActive) return;
+    const id = setInterval(() => setOverlayTick((t) => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [overlayActive]);
   const [chooser, setChooser] = useState<{
     filename: string;
     choices: ShowResult[];
@@ -506,6 +539,30 @@ export default function App() {
   // metadata verdict and the usual segment setup must not run
   // against it (the conversion path sets segments up itself).
   const streamingRef = useRef(false);
+  // True once any streaming conversion for the current target
+  // has produced playable media (its first frame fired). From
+  // that moment the target is served: whole-file conversion is
+  // inadmissible, the pool stops, and a late stream error is
+  // only logged, never an excuse to advance the ladder against
+  // a picture that is already playing.
+  const streamPlayableRef = useRef(false);
+  // TorBox door resolutions kicked off ahead of their candidate's
+  // turn (see the conversion pool), keyed by candidate. The
+  // promise carries the minted link plus the notes the attempt
+  // would have logged; side effects (door-auth notes, activity
+  // lines) are applied only when the candidate is actually
+  // attempted, so a prefetch by itself is invisible.
+  const doorPrefetchRef = useRef(
+    new Map<
+      string,
+      Promise<{
+        apiUrl: string | null;
+        notes: string[];
+        authKind: 'addon' | 'connected' | null;
+        attempted: boolean;
+      }>
+    >(),
+  );
   const convertAttemptsRef = useRef(0);
   const convertAttemptedRef = useRef<Set<string>>(new Set());
   // When the current play started, for the activity log's
@@ -903,6 +960,7 @@ export default function App() {
     const v = videoRef.current;
     if (!v) return;
     streamingRef.current = false;
+    setStreamState('none');
     if (streamHandleRef.current) {
       streamHandleRef.current.detach();
       streamHandleRef.current = null;
@@ -936,6 +994,7 @@ export default function App() {
     currentRankedRef.current = ranked;
     setWatchStatus({ msg: 'Loading ' + c.filename + ' ...' });
     logActivity('Trying ' + shortName(c.filename));
+    setOverlayLine({ label: sourceLabel(c.filename), stage: 'loading the file' });
     // Parse the TorBox target BEFORE the iOS fast-fail below:
     // the failure rungs (transcode, conversion) read this ref,
     // and a fast-failed first candidate must not leave it unset.
@@ -1117,7 +1176,7 @@ export default function App() {
       // copied untouched, only undecodable audio re-encoded,
       // nothing uploaded anywhere.
       const seqAtStart = playSeqRef.current;
-      const attemptConvert = async (u: string, label: string, door: string): Promise<boolean> => {
+      const attemptConvert = async (u: string, label: string, door: string, olabel: string): Promise<boolean> => {
         // Heartbeat: a conversion that goes quiet (a slow
         // source, a heavy file) must still say it is alive.
         // The overlay shows the last log line, so a periodic
@@ -1125,6 +1184,14 @@ export default function App() {
         // recording that prompted this fix sat through 30
         // silent seconds behind a spinner.
         const attemptStartedAt = Date.now();
+        // One absolute deadline for the attempt, shared by
+        // every wait inside it (size probe, engine start,
+        // demuxer open, first append): the engine nests each
+        // of those inside deadlineAt instead of stacking its
+        // own serial timers, which is how a candidate whose
+        // timers all read "12 to 15s" used to hold the player
+        // for 30s and more.
+        const deadlineAt = attemptDeadlineAt(attemptStartedAt);
         convertProgressRef.current = 0;
         const heartbeat = setInterval(() => {
           const secs = Math.round((Date.now() - attemptStartedAt) / 1000);
@@ -1139,12 +1206,18 @@ export default function App() {
           );
         }, 8000);
         try {
-          return await attemptConvertInner(u, label, door);
+          return await attemptConvertInner(u, label, door, olabel, deadlineAt);
         } finally {
           clearInterval(heartbeat);
         }
       };
-      const attemptConvertInner = async (u: string, label: string, door: string): Promise<boolean> => {
+      const attemptConvertInner = async (
+        u: string,
+        label: string,
+        door: string,
+        olabel: string,
+        deadlineAt: number,
+      ): Promise<boolean> => {
         // Streaming conversion first, where the platform has
         // MediaSource: playback starts on the first converted
         // fragment instead of after the whole file. A typed
@@ -1156,6 +1229,9 @@ export default function App() {
         const MS: any = (window as any).MediaSource || (window as any).ManagedMediaSource;
         const vEl = videoRef.current;
         if (MS && vEl) {
+          // Declared outside the try so the catch can see
+          // whether the stream ever started playing.
+          let streamPlaying = false;
           try {
             const { convertToMp4Stream } = await import('./lib/player/convert.ts');
             logActivity('Converting ' + label + ' in your browser, playing as it converts (' + door + ')');
@@ -1163,24 +1239,28 @@ export default function App() {
               msg: 'That file would not play directly, so your browser is converting it. Nothing is uploaded.',
             });
             setConvertUi({ label, fraction: 0 });
+            setStreamState('converting');
+            setOverlayLine({ label: olabel, stage: 'starting the conversion' });
             destroyHls();
             streamingRef.current = true;
-            let streamPlaying = false;
             const handle = await convertToMp4Stream(u, vEl, {
-              onStage: (s) => logActivity(label + ': ' + s),
+              deadlineAt,
+              onStage: (s) => {
+                logActivity(label + ': ' + s);
+                setOverlayLine({ label: olabel, stage: s });
+              },
               onProgress: (p) => {
                 convertProgressRef.current = p.fraction;
                 if (streamPlaying) return;
+                // The conversion card is the single owner of
+                // progress; the status line no longer repeats
+                // the same percentage (the recording showed
+                // both, saying the same thing twice).
                 setConvertUi({ label, fraction: p.fraction });
-                setWatchStatus({
-                  msg:
-                    'Converting this file in your browser so it can play: ' +
-                    Math.max(1, Math.round(p.fraction * 100)) +
-                    '%',
-                });
               },
               onFirstFrame: () => {
                 streamPlaying = true;
+                streamPlayableRef.current = true;
                 logActivity('The converted copy of ' + label + ' is playing, the rest is still converting');
                 setWatchStatus({
                   msg: 'That file would not play directly, so this is the copy your browser converted.',
@@ -1200,7 +1280,19 @@ export default function App() {
                   if (vv && vv.paused && streamHandleRef.current) setNeedsTap(true);
                 }, 900);
               },
+              onComplete: () => {
+                setStreamState('done');
+              },
               onError: () => {
+                if (streamPlayableRef.current) {
+                  // The converted copy is live and playing.
+                  // A late stream error is a fact for the log,
+                  // never a reason to advance the ladder
+                  // against a working picture; the element's
+                  // own watchdogs judge from here.
+                  logActivity(label + ': the streaming conversion stopped early');
+                  return;
+                }
                 streamingRef.current = false;
                 if (playSeqRef.current === seqAtStart && currentTargetRef.current === target) {
                   logActivity(label + ': the streaming conversion stopped early');
@@ -1217,6 +1309,7 @@ export default function App() {
             return true;
           } catch (e) {
             const msg = e instanceof Error ? e.message : '';
+            if (!streamPlaying) setStreamState('none');
             if (msg === 'read-refused') {
               convertFailRef.current = 'read';
               logActivity(label + ': the source would not let the player read the file');
@@ -1231,7 +1324,7 @@ export default function App() {
             }
             if (msg === 'first-frame-timeout') {
               convertFailRef.current = 'stalled';
-              logActivity(label + ': 30 seconds passed with nothing playable from the conversion, moving on');
+              logActivity(label + ': ' + nothingPlayableMessage());
               setConvertUi(null);
               return false;
             }
@@ -1245,6 +1338,16 @@ export default function App() {
             logActivity('Streaming conversion is not available for ' + label + ', converting the whole file instead');
           }
         }
+        // Whole-file conversion is the last resort: it is
+        // admissible only when no streaming attempt for this
+        // target has produced playable media. If a stream did
+        // start playing (its first frame fired) yet the attempt
+        // still landed here, the converted copy owns the
+        // element and converting a whole file against it could
+        // only clobber a working picture.
+        if (!canEnterWholeFile(streamPlayableRef.current)) {
+          return true;
+        }
         try {
           const { convertToMp4 } = await import('./lib/player/convert.ts');
           logActivity('Converting ' + label + ' in your browser (' + door + ')');
@@ -1252,16 +1355,20 @@ export default function App() {
             msg: 'That file would not play directly, so your browser is converting it. Nothing is uploaded.',
           });
           setConvertUi({ label, fraction: 0 });
+          setOverlayLine({ label: olabel, stage: 'converting the whole file' });
+          // The whole-file entry gets its own attempt stamp:
+          // it is only entered after the streaming attempt has
+          // already spent (or refused) its envelope, and a
+          // shared stamp would leave it no time at all, which
+          // would make the rung unreachable rather than bounded.
+          const fileDeadlineAt = attemptDeadlineAt(Date.now());
           const blobUrl = await convertToMp4(u, {
+            deadlineAt: fileDeadlineAt,
             onProgress: (p) => {
               convertProgressRef.current = p.fraction;
+              // The conversion card owns progress; the status
+              // line no longer repeats the percentage.
               setConvertUi({ label, fraction: p.fraction });
-              setWatchStatus({
-                msg:
-                  'Converting this file in your browser so it can play: ' +
-                  Math.max(1, Math.round(p.fraction * 100)) +
-                  '%',
-              });
             },
           });
           const v = videoRef.current;
@@ -1291,6 +1398,9 @@ export default function App() {
           if (msg === 'read-refused') {
             convertFailRef.current = 'read';
             logActivity(label + ': the source would not let the player read the file');
+          } else if (msg === 'first-frame-timeout') {
+            convertFailRef.current = 'stalled';
+            logActivity(label + ': ' + nothingPlayableMessage());
           } else if (msg === 'read-stalled') {
             convertFailRef.current = 'stalled';
             logActivity(label + ': conversion stalled and was stopped');
@@ -1311,16 +1421,24 @@ export default function App() {
       // torrents already in the account; the addon's resolve
       // link is the other door. Some hosts will not let a web
       // page read their bytes at all, so each door is tried.
-      const tryConvertCandidate = async (
+      // Door resolution for one candidate: mint the TorBox
+      // download link when a credential and a hash are
+      // available. Pure transport: it logs nothing and touches
+      // no refs, so the pool can run it ahead of a candidate's
+      // turn as a prefetch. The notes the resolution produced
+      // (including which key was refused) travel with the
+      // result and are applied by the attempt itself, so a
+      // prefetch stays invisible until its candidate is
+      // actually attempted.
+      const resolveDoor = async (
         c2: StreamCandidate,
         tbIds?: { torrentId?: number; fileId?: number },
-      ): Promise<boolean> => {
-        convertAttemptedRef.current.add(candidateKey(c2));
-        // Say which source is being worked on the moment work
-        // starts on it: resolving its door link and probing it
-        // can take seconds, and the overlay's sub-line is the
-        // last log line, so silence here reads as a hang.
-        logActivity('Checking ' + shortName(c2.filename) + ' as a conversion source');
+      ): Promise<{
+        apiUrl: string | null;
+        notes: string[];
+        authKind: 'addon' | 'connected' | null;
+        attempted: boolean;
+      }> => {
         const tbT = c2.url ? parseTorrentioTorbox(c2.url) : null;
         // The connect state hydrates asynchronously on page
         // open. A play that starts before it lands must not
@@ -1340,8 +1458,9 @@ export default function App() {
         const infoHash = tbT ? tbT.infoHash : (c2.infoHash ?? undefined);
         const filename = tbT ? tbT.filename : c2.filename;
         const credFromAddon = !connectedKey && !!tbT;
+        const notes: string[] = [];
+        let authKind: 'addon' | 'connected' | null = null;
         let apiUrl: string | null = null;
-        let doorNoted = false;
         if (cred && infoHash) {
           apiUrl = await tbDownloadLinkForHash(
             cred,
@@ -1355,15 +1474,51 @@ export default function App() {
             },
             undefined,
             (m) => {
-              doorNoted = true;
-              if (m.indexOf('key carried by this addon link was refused') >= 0) doorAuthRef.current = 'addon';
-              else if (m.indexOf('connected TorBox key was refused') >= 0) doorAuthRef.current = 'connected';
-              logActivity(m);
+              notes.push(m);
+              if (m.indexOf('key carried by this addon link was refused') >= 0) authKind = 'addon';
+              else if (m.indexOf('connected TorBox key was refused') >= 0) authKind = 'connected';
             },
           ).catch(() => null);
         }
+        return { apiUrl, notes, authKind, attempted: !!(cred && infoHash) };
+      };
+      // Kick a candidate's door resolution off in the
+      // background. Silent by construction (resolveDoor has no
+      // side effects); the result is consumed, and its notes
+      // applied, when the candidate's turn comes.
+      const prefetchDoor = (c2: StreamCandidate): void => {
+        const key = candidateKey(c2);
+        if (doorPrefetchRef.current.has(key)) return;
+        const p = resolveDoor(c2, undefined);
+        p.catch(() => {
+          /* a failed prefetch is retried live at attempt time */
+        });
+        doorPrefetchRef.current.set(key, p);
+      };
+      const tryConvertCandidate = async (
+        c2: StreamCandidate,
+        tbIds?: { torrentId?: number; fileId?: number },
+      ): Promise<boolean> => {
+        convertAttemptedRef.current.add(candidateKey(c2));
+        // Say which source is being worked on the moment work
+        // starts on it: resolving its door link and probing it
+        // can take seconds, and the overlay's sub-line is the
+        // last log line, so silence here reads as a hang.
+        logActivity('Checking ' + shortName(c2.filename) + ' as a conversion source');
+        setOverlayLine({ label: sourceLabel(c2.filename), stage: 'checking as a conversion source' });
+        const doorKey = candidateKey(c2);
+        const door = doorPrefetchRef.current.has(doorKey)
+          ? await doorPrefetchRef.current.get(doorKey)!
+          : await resolveDoor(c2, tbIds);
+        doorPrefetchRef.current.delete(doorKey);
+        // Apply the resolution's side effects now that the
+        // candidate is actually being attempted (a prefetch
+        // applied none of them).
+        for (const m of door.notes) logActivity(m);
+        if (door.authKind) doorAuthRef.current = door.authKind;
+        const apiUrl = door.apiUrl;
         if (apiUrl) logActivity('Got a TorBox link for ' + shortName(c2.filename));
-        else if (cred && infoHash && !doorNoted)
+        else if (door.attempted && door.notes.length === 0)
           logActivity('No TorBox link for ' + shortName(c2.filename) + ' (not in your TorBox cloud, or still downloading)');
         // A conversion is minutes of work; never spend it on a
         // file whose length says it is not this episode. The
@@ -1379,18 +1534,19 @@ export default function App() {
         };
         if (apiUrl && !/\.m3u8($|\?)/i.test(apiUrl)) {
           if (await bandOk(apiUrl)) {
-            if (await attemptConvert(apiUrl, shortName(c2.filename), 'TorBox link')) return true;
+            if (await attemptConvert(apiUrl, shortName(c2.filename), 'TorBox link', sourceLabel(c2.filename))) return true;
           } else {
             logActivity(shortName(c2.filename) + ': its length does not match this episode, not converting it');
             return playSeqRef.current !== seqAtStart;
           }
         }
         if (playSeqRef.current !== seqAtStart) return true;
+        if (poolShouldStop(streamPlayableRef.current)) return true;
         const resolved = await resolveCandidate(c2).catch(() => null);
         const srcUrl = resolved && resolved.url ? resolved.url : null;
         if (srcUrl && srcUrl !== apiUrl && !/\.m3u8($|\?)/i.test(srcUrl)) {
           if (await bandOk(srcUrl)) {
-            if (await attemptConvert(srcUrl, shortName(c2.filename), 'addon link')) return true;
+            if (await attemptConvert(srcUrl, shortName(c2.filename), 'addon link', sourceLabel(c2.filename))) return true;
           }
         }
         return playSeqRef.current !== seqAtStart;
@@ -1412,9 +1568,17 @@ export default function App() {
             if (ca !== cb) return ca - cb;
             return (a.candidate.size ?? Number.MAX_SAFE_INTEGER) - (b.candidate.size ?? Number.MAX_SAFE_INTEGER);
           });
-        for (const entry of pool) {
+        for (let i = 0; i < pool.length; i++) {
+          const entry = pool[i];
           if (convertAttemptsRef.current >= 3) break;
           if (playSeqRef.current !== seqAtStart) return true;
+          if (poolShouldStop(streamPlayableRef.current)) return true;
+          // Prefetch: while this candidate's conversion runs,
+          // resolve the next candidate's door in the
+          // background, so a failover does not pay the TorBox
+          // mint latency as dead air in front of the viewer.
+          const nextEntry = pool[i + 1];
+          if (nextEntry) prefetchDoor(nextEntry.candidate);
           convertAttemptsRef.current += 1;
           try {
             const tbIds =
@@ -1425,6 +1589,7 @@ export default function App() {
           } catch {
             /* try the next source */
           }
+          if (poolShouldStop(streamPlayableRef.current)) return true;
         }
         return playSeqRef.current !== seqAtStart;
       };
@@ -1704,6 +1869,10 @@ export default function App() {
     convertAttemptedRef.current.clear();
     playStartedAtRef.current = Date.now();
     setVideoStarted(false);
+    streamPlayableRef.current = false;
+    doorPrefetchRef.current.clear();
+    setStreamState('none');
+    setOverlayLine(null);
     convertSweepRef.current = false;
     setActivity([]);
     setActivityOpen(true);
@@ -1814,6 +1983,10 @@ export default function App() {
     convertAttemptedRef.current.clear();
     playStartedAtRef.current = Date.now();
     setVideoStarted(false);
+    streamPlayableRef.current = false;
+    doorPrefetchRef.current.clear();
+    setStreamState('none');
+    setOverlayLine(null);
     convertSweepRef.current = false;
     setActivity([]);
     setActivityOpen(true);
@@ -2538,7 +2711,12 @@ export default function App() {
               </button>
             </>
           )}
-          <PlayerControls videoRef={videoRef} wrapRef={playerWrapRef} segments={uiSegments} />
+          <PlayerControls
+            videoRef={videoRef}
+            wrapRef={playerWrapRef}
+            segments={uiSegments}
+            converting={streamState === 'converting'}
+          />
           {needsTap && (
             <button
               type="button"
@@ -2578,8 +2756,17 @@ export default function App() {
                   ? 'Converting in your browser, playing as it converts'
                   : 'Looking for a version your browser can play'}
               </p>
-              {activity.length > 0 && (
-                <p className="overlaySub">{activity[activity.length - 1].replace(/^\d+s · /, '')}</p>
+              {(overlayLine || activity.length > 0) && (
+                <p className="overlaySub">
+                  {overlayLine
+                    ? overlayLine.label +
+                      ' · ' +
+                      overlayLine.stage +
+                      ' · ' +
+                      Math.max(0, Math.round((Date.now() - (playStartedAtRef.current || Date.now())) / 1000)) +
+                      's'
+                    : activity[activity.length - 1].replace(/^\d+s · /, '')}
+                </p>
               )}
               {convertUi && (
                 <div className="overlayHairline" aria-hidden="true">
@@ -2814,7 +3001,9 @@ export default function App() {
               Next episode{nextReady ? ' (ready)' : ''}
             </button>
           )}
-          {bingeNote && <span className="bingeNote">{bingeNote}</span>}
+          {bingeNote && videoStarted && !convertUi && streamState !== 'converting' && (
+            <span className="bingeNote">{bingeNote}</span>
+          )}
         </div>
 
         {watchTarget && (
