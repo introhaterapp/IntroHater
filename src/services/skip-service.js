@@ -1184,8 +1184,13 @@ async function buildShowSegmentSummary(imdbId) {
         const episodes = {};
         for (const [videoId, status] of byEpisode) {
             if (videoId === imdbId) continue;
-            const parsed = parseFullId(videoId);
-            if (!parsed.isEpisode) continue;
+            // The epKey comes from the raw fullId parts, not
+            // parseFullId: parseFullId maps season 0 (specials) to
+            // null, which would key those episodes "null:1" and
+            // the routes, keying lookups by the catalog's numeric
+            // season, would never find them.
+            const parts = String(videoId).split(':');
+            if (parts.length < 3 || parts[0] !== imdbId) continue;
             const serving = servingByEpisode.get(videoId) || new Map();
             const entry = {};
             for (const [label, e] of status) {
@@ -1194,7 +1199,7 @@ async function buildShowSegmentSummary(imdbId) {
                 if (sv) stored.serving = sv;
                 entry[label] = stored;
             }
-            episodes[`${parsed.season}:${parsed.episode}`] = entry;
+            episodes[`${parts[1]}:${parts[2]}`] = entry;
         }
         let hasSeriesSkip = false;
         try {
@@ -1243,10 +1248,12 @@ async function refreshShowSegmentSummary(fullId) {
         const parsed = parseFullId(fullId);
         const seriesId = parsed.seriesId;
         if (!seriesId || !/^tt\d+$/.test(seriesId)) return;
-        if (parsed.isEpisode) {
+        // Raw parts, not parsed.season: season 0 must key as "0".
+        const parts = String(fullId).split(':');
+        if (parts.length >= 3 && parts[0] === seriesId) {
             const doc = await skipRepository.findByFullId(fullId);
             const entry = summarizeEpisodeSegments(doc && doc.segments);
-            await segmentSummaryRepository.setEpisode(seriesId, `${parsed.season}:${parsed.episode}`, entry);
+            await segmentSummaryRepository.setEpisode(seriesId, `${parts[1]}:${parts[2]}`, entry);
         } else if (String(fullId) === seriesId) {
             const doc = await skipRepository.findByFullId(fullId);
             await segmentSummaryRepository.setSeriesSkip(seriesId, docHasSeriesSkip(doc));

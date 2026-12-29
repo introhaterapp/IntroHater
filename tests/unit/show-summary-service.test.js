@@ -82,6 +82,16 @@ describe('segment summary service', () => {
         expect(segmentSummaryRepository.upsertSummary).toHaveBeenCalledWith('tt0000001', summary);
     });
 
+    it('buildShowSegmentSummary keys season 0 (specials) episodes as "0:n", never "null:n"', async () => {
+        skipRepository.getShowSegmentRows.mockResolvedValue([
+            { videoId: 'tt0000001:0:1', label: 'Intro', start: 0, end: 100, votes: 1, verified: true, source: 'theintrodb' },
+            { videoId: 'tt0000001:1:1', label: 'Intro', start: 10, end: 100, votes: 2, verified: true, source: 'theintrodb' }
+        ]);
+        const summary = await skipService.buildShowSegmentSummary('tt0000001');
+        expect(Object.keys(summary.episodes).sort()).toEqual(['0:1', '1:1']);
+        expect(summary.episodes['0:1'].Intro.serving).toEqual({ start: 0, end: 100, votes: 1 });
+    });
+
     it('buildShowSegmentSummary reads the bare doc raw for the series-skip flag', async () => {
         skipRepository.findByFullId.mockResolvedValue({
             fullId: 'tt0000001',
@@ -115,6 +125,17 @@ describe('segment summary service', () => {
             Intro: { verified: true, community: false, serving: { start: 12, end: 105, votes: 5 } }
         });
         expect(segmentSummaryRepository.setSeriesSkip).not.toHaveBeenCalled();
+    });
+
+    it('refreshShowSegmentSummary keys season 0 episodes as "0:n"', async () => {
+        skipRepository.findByFullId.mockResolvedValue({
+            fullId: 'tt0000001:0:1',
+            segments: [{ label: 'Intro', start: 0, end: 100, votes: 1, verified: true, source: 'theintrodb' }]
+        });
+        await skipService.refreshShowSegmentSummary('tt0000001:0:1');
+        expect(segmentSummaryRepository.setEpisode).toHaveBeenCalledWith('tt0000001', '0:1', {
+            Intro: { verified: true, community: false, serving: { start: 0, end: 100, votes: 1 } }
+        });
     });
 
     it('refreshShowSegmentSummary on the bare doc refreshes only the series-skip flag', async () => {
