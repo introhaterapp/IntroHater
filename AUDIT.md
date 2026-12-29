@@ -114,4 +114,10 @@ The commit hook flagged a pre-existing unused catch binding at skip-service.js:6
 - Fix. Build a memoized per-season map and intro count once per show. Preserve original order within each season and numeric season order.
 - Verification. Inspected the filter, resume and pill consumers. Strict web check and Astro build passed.
 
+### 17. Medium, a late picture size could cause a false timeout
+
+- Evidence. In `web/src/player/lib/player/direct.ts`, playing with zero videoWidth followed by nonzero dimensions left the watchdog waiting for another playing event. The timer could then fail a running video.
+- Fix. Remember the playing event and recheck readiness and dimensions while unpaused. A new attachment starts with no such evidence.
+- Verification. The added `tests/unit/direct-watch.test.js` case advances the clock 60s after dimensions arrive, with one start and zero failures.
+
 ## Final checks and local commits

@@ -56,6 +56,19 @@ test('growing buffer can extend only to 45 seconds', () => {
     expect(fail).toHaveBeenCalledTimes(1);
 });
 
+test('dimensions arriving after playing establish playback without a second event', () => {
+    const v = media(), fail = jest.fn(), started = jest.fn();
+    const stop = watchDirect(v, fail, started);
+    v.videoWidth = 0;
+    v.dispatchEvent(new Event('playing'));
+    expect(started).not.toHaveBeenCalled();
+    v.videoWidth = 1920;
+    jest.advanceTimersByTime(60000);
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(fail).not.toHaveBeenCalled();
+    stop();
+});
+
 test('a picture permanently stops the clock, including after rebuffering', () => {
     const v = media(), fail = jest.fn(), started = jest.fn();
     const stop = watchDirect(v, fail, started);

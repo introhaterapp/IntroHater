@@ -12,8 +12,14 @@ export function watchDirect(
   let lastGrowth = start;
   let highWater = 0;
   let playable = false;
+  let sawPlaying = false;
   const timer = setInterval(check, 500);
   function check() {
+    // WebKit can expose dimensions just after the playing event.
+    if (sawPlaying && !video.paused && video.readyState >= 2 && video.videoWidth > 0) {
+      playing();
+      return;
+    }
     if (video.paused && video.readyState >= 2 && video.videoWidth > 0) {
       clearInterval(timer);
       return;
@@ -31,6 +37,7 @@ export function watchDirect(
     }
   }
   function playing() {
+    sawPlaying = !video.paused;
     if (!video.videoWidth || video.readyState < 2 || video.paused) return;
     playable = true;
     clearInterval(timer);
