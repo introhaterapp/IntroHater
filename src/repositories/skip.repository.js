@@ -67,11 +67,26 @@ class SkipRepository extends BaseRepository {
             update.$set = { seriesId: actualSeriesId };
         }
 
-        return await this.updateOne(
+        const result = await this.updateOne(
             { fullId },
             update,
             { upsert: true }
         );
+        this.notifySegmentsWritten(fullId);
+        return result;
+    }
+
+    // Segment-write notification. skip-service registers a
+    // callback here (the repository cannot require the service
+    // without a cycle) to keep the per-show segment summary fresh
+    // on every write, the same moments the catalog bake is
+    // refreshed. Fire-and-forget by contract: a failing callback
+    // must never fail or slow the write itself.
+    notifySegmentsWritten(fullId) {
+        if (typeof this.onSegmentsWritten !== 'function') return;
+        try {
+            this.onSegmentsWritten(fullId);
+        } catch { /* the summary self-heals on the next read or rebuild */ }
     }
 
     async getContributorBreakdown(userId) {
@@ -119,7 +134,9 @@ class SkipRepository extends BaseRepository {
         if (seriesId) {
             this.cache.delete(`series:${seriesId}`);
         }
-        return await this.updateOne({ fullId }, { $set: { segments } });
+        const result = await this.updateOne({ fullId }, { $set: { segments } });
+        this.notifySegmentsWritten(fullId);
+        return result;
     }
 
     
@@ -279,7 +296,8 @@ class SkipRepository extends BaseRepository {
                     end: "$segments.end",
                     votes: { $ifNull: ["$segments.votes", 0] },
                     verified: { $ifNull: ["$segments.verified", false] },
-                    source: { $ifNull: ["$segments.source", null] }
+                    source: { $ifNull: ["$segments.source", null] },
+                    seriesSkip: { $ifNull: ["$segments.seriesSkip", false] }
                 }
             }
         ], { batchSize: 10000 });

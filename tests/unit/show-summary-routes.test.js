@@ -1,0 +1,161 @@
+// Segment summaries at the routes: when a completed summary
+// exists, the episodes route builds its payload from it and
+// never pays the live-rows aggregation, and the season route
+// enumerates its store episodes from it. Without one, both
+// routes keep the live reads and kick off the build. The fold
+// utils are the real ones; only the services are mocked (the
+// player-v2-api pattern).
+
+const express = require('express');
+const request = require('supertest');
+
+jest.mock('../../src/services/apiKey', () => ({
+    validateApiKey: jest.fn(),
+    trackUsage: jest.fn().mockResolvedValue(undefined)
+}));
+
+const mockSkipService = {
+    getSegmentsWithFallback: jest.fn().mockResolvedValue([]),
+    getSegments: jest.fn().mockResolvedValue([]),
+    addSkipSegment: jest.fn().mockResolvedValue(null),
+    getSegmentCount: jest.fn().mockResolvedValue(0),
+    getSegmentsForShow: jest.fn().mockResolvedValue([]),
+    getSegmentsForShowWithTimes: jest.fn().mockResolvedValue([]),
+    getShowSegmentRows: jest.fn().mockResolvedValue([]),
+    getSeasonStoreEpisodes: jest.fn().mockResolvedValue([]),
+    getShowSegmentSummary: jest.fn().mockResolvedValue(null),
+    buildShowSegmentSummary: jest.fn().mockResolvedValue(null),
+    getShowCoverage: jest.fn().mockResolvedValue({ episodesWithSkips: 0, episodesTracked: 0, seasonsCovered: 0 }),
+    getReviewQueue: jest.fn().mockResolvedValue([]),
+    getReviewGroups: jest.fn().mockResolvedValue([]),
+    getCurrentSegment: jest.fn().mockResolvedValue(null),
+    voteSegment: jest.fn().mockResolvedValue(null)
+};
+jest.mock('../../src/services/skip-service', () => mockSkipService);
+
+const mockCatalogService = {
+    getShowByImdbId: jest.fn().mockResolvedValue(null),
+    searchCatalogTitles: jest.fn().mockResolvedValue([])
+};
+jest.mock('../../src/services/catalog', () => mockCatalogService);
+
+const mockDurationObs = {
+    recordObservation: jest.fn(),
+    getMedianDuration: jest.fn().mockResolvedValue(null),
+    getMedianDurations: jest.fn().mockResolvedValue(new Map())
+};
+jest.mock('../../src/services/duration-observations', () => mockDurationObs);
+
+const apiKeyService = require('../../src/services/apiKey');
+const v1Router = require('../../src/routes/v1');
+
+const app = express();
+app.use(express.json());
+app.use('/api/v1', v1Router);
+
+const SHOW = {
+    imdbId: 'tt0000001',
+    title: 'Summary Show',
+    year: '2020',
+    type: 'series',
+    totalSegments: 2,
+    episodes: {
+        '1:1': { season: 1, episode: 1, count: 1, segments: [] },
+        '1:2': { season: 1, episode: 2, count: 0, segments: [] }
+    }
+};
+
+const SUMMARY = {
+    imdbId: 'tt0000001',
+    complete: true,
+    hasSeriesSkip: false,
+    episodes: {
+        '1:1': { Intro: { verified: true, community: false, serving: { start: 12, end: 105, votes: 5 } } },
+        '1:2': { Recap: { verified: false, community: true } }
+    }
+};
+
+beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.PUBLIC_READ_ENABLED = 'true';
+    apiKeyService.validateApiKey.mockResolvedValue(null);
+    mockCatalogService.getShowByImdbId.mockResolvedValue(SHOW);
+    mockSkipService.getShowSegmentSummary.mockResolvedValue(null);
+    mockSkipService.buildShowSegmentSummary.mockResolvedValue(null);
+    mockSkipService.getShowSegmentRows.mockResolvedValue([]);
+    mockSkipService.getSeasonStoreEpisodes.mockResolvedValue([]);
+    mockSkipService.getSegments.mockResolvedValue([]);
+    mockDurationObs.getMedianDurations.mockResolvedValue(new Map());
+});
+
+afterEach(() => {
+    delete process.env.PUBLIC_READ_ENABLED;
+});
+
+describe('episodes route and segment summaries', () => {
+    it('builds the payload from the summary and never reads the live rows', async () => {
+        mockSkipService.getShowSegmentSummary.mockResolvedValue(SUMMARY);
+        const res = await request(app).get('/api/v1/shows/tt0000001/episodes');
+        expect(res.statusCode).toBe(200);
+        expect(mockSkipService.getShowSegmentRows).not.toHaveBeenCalled();
+        const ep1 = res.body.episodes.find(e => e.episode === 1);
+        expect(ep1.live).toEqual(['Intro']);
+        expect(ep1.skipTimes).toEqual({ Intro: { start: 12, end: 105 } });
+        const ep2 = res.body.episodes.find(e => e.episode === 2);
+        expect(ep2.inReview).toEqual(['Recap']);
+    });
+
+    it('falls back to the live rows without a summary and triggers the build', async () => {
+        mockSkipService.getShowSegmentRows.mockResolvedValue([
+            { videoId: 'tt0000002:1:1', label: 'Intro', start: 12, end: 105, votes: 5, verified: true, source: 'theintrodb' }
+        ]);
+        mockCatalogService.getShowByImdbId.mockResolvedValue({
+            ...SHOW,
+            imdbId: 'tt0000002',
+            episodes: { '1:1': { season: 1, episode: 1, count: 1, segments: [] } }
+        });
+        const res = await request(app).get('/api/v1/shows/tt0000002/episodes');
+        expect(res.statusCode).toBe(200);
+        expect(mockSkipService.getShowSegmentRows).toHaveBeenCalledWith('tt0000002');
+        expect(mockSkipService.buildShowSegmentSummary).toHaveBeenCalledWith('tt0000002');
+        const ep1 = res.body.episodes.find(e => e.episode === 1);
+        expect(ep1.live).toEqual(['Intro']);
+        expect(ep1.skipTimes).toEqual({ Intro: { start: 12, end: 105 } });
+    });
+});
+
+describe('season route and segment summaries', () => {
+    beforeEach(() => {
+        mockSkipService.getSegments.mockImplementation(async (videoId) => {
+            if (videoId === 'tt0000001:1:1') {
+                return [{ start: 12, end: 105, label: 'Intro', votes: 5, verified: true, source: 'theintrodb' }];
+            }
+            return [];
+        });
+    });
+
+    it('enumerates store episodes from the summary and skips the store scan', async () => {
+        mockSkipService.getShowSegmentSummary.mockResolvedValue(SUMMARY);
+        const res = await request(app).get('/api/v1/segments/tt0000001/1');
+        expect(res.statusCode).toBe(200);
+        expect(mockSkipService.getSeasonStoreEpisodes).not.toHaveBeenCalled();
+        expect(Object.keys(res.body.episodes)).toEqual(['1']);
+        expect(res.body.episodes['1'].Intro).toHaveLength(1);
+    });
+
+    it('keeps the live store scan for shows with series-wide skips', async () => {
+        mockSkipService.getShowSegmentSummary.mockResolvedValue({ ...SUMMARY, hasSeriesSkip: true });
+        mockSkipService.getSeasonStoreEpisodes.mockResolvedValue([1]);
+        const res = await request(app).get('/api/v1/segments/tt0000001/1');
+        expect(res.statusCode).toBe(200);
+        expect(mockSkipService.getSeasonStoreEpisodes).toHaveBeenCalledWith('tt0000001', 1);
+    });
+
+    it('keeps the live store scan without a summary and triggers the build', async () => {
+        mockSkipService.getSeasonStoreEpisodes.mockResolvedValue([1]);
+        const res = await request(app).get('/api/v1/segments/tt0000001/1');
+        expect(res.statusCode).toBe(200);
+        expect(mockSkipService.getSeasonStoreEpisodes).toHaveBeenCalledWith('tt0000001', 1);
+        expect(mockSkipService.buildShowSegmentSummary).toHaveBeenCalledWith('tt0000001');
+    });
+});

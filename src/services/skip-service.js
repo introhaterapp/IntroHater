@@ -1,4 +1,6 @@
 const skipRepository = require('../repositories/skip.repository');
+const segmentSummaryRepository = require('../repositories/segment-summary.repository');
+const { foldShowSegmentRows, summarizeEpisodeSegments, docHasSeriesSkip } = require('../utils/segment-summary');
 const cacheRepository = require('../repositories/cache.repository');
 const axios = require('axios');
 const catalogService = require('./catalog');
@@ -1153,6 +1155,116 @@ async function getSeasonStoreEpisodes(imdbId, season) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Per-show segment summaries
+// ---------------------------------------------------------------------------
+// The episodes route folds every visible segment row of a show
+// into per-episode label statuses plus the serving timing per
+// label (the fold itself lives in utils/segment-summary). Computed
+// from the live store that fold costs one aggregation over the
+// show's docs: seconds on this database for a long series, paid
+// cold by the first reader after every restart. The summary bakes
+// that fold ahead of time, the way episode segments are already
+// baked into the catalog: a full build from the same rows the
+// route would read, then a per-episode refresh on every segment
+// write (the repository write hook below), so the summary tracks
+// adds, votes, moderation and purges exactly like the bake does.
+// Routes read the summary on cold and warm paths alike and fall
+// back to the live rows only for shows with no completed summary,
+// kicking off a background build so the next read is baked.
+
+// Full build for one show from the live rows, marked complete.
+// Only complete summaries are served; a failed build leaves
+// whatever was there before untouched.
+async function buildShowSegmentSummary(imdbId) {
+    await ensureInit();
+    try {
+        const rows = await skipRepository.getShowSegmentRows(imdbId);
+        const { byEpisode, servingByEpisode } = foldShowSegmentRows(rows);
+        const episodes = {};
+        for (const [videoId, status] of byEpisode) {
+            if (videoId === imdbId) continue;
+            const parsed = parseFullId(videoId);
+            if (!parsed.isEpisode) continue;
+            const serving = servingByEpisode.get(videoId) || new Map();
+            const entry = {};
+            for (const [label, e] of status) {
+                const stored = { verified: e.verified, community: e.community };
+                const sv = serving.get(label);
+                if (sv) stored.serving = sv;
+                entry[label] = stored;
+            }
+            episodes[`${parsed.season}:${parsed.episode}`] = entry;
+        }
+        let hasSeriesSkip = false;
+        try {
+            hasSeriesSkip = docHasSeriesSkip(await skipRepository.findByFullId(imdbId));
+        } catch { /* the flag only guards one enumeration fallback */ }
+        const summary = {
+            version: 1,
+            complete: true,
+            builtAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            hasSeriesSkip,
+            episodes
+        };
+        await segmentSummaryRepository.upsertSummary(imdbId, summary);
+        return summary;
+    } catch (e) {
+        log.error({ err: e.message, imdbId }, 'buildShowSegmentSummary error');
+        return null;
+    }
+}
+
+// The show's baked summary, or null when none has completed a
+// full build yet (routes then read the live rows and trigger a
+// build, the catalog bake's self-heal pattern).
+async function getShowSegmentSummary(imdbId) {
+    await ensureInit();
+    try {
+        const doc = await segmentSummaryRepository.findByImdbId(imdbId);
+        return doc && doc.complete ? doc : null;
+    } catch (e) {
+        log.error({ err: e.message, imdbId }, 'getShowSegmentSummary error');
+        return null;
+    }
+}
+
+// Per-episode refresh after a segment write: refold just the
+// written episode from its stored doc and set just its entry.
+// A write to the bare show doc refreshes the series-skip flag
+// instead. No-ops for non-IMDb families (summaries only serve
+// the IMDb-keyed routes) and for shows with no completed summary
+// (the repository writes only touch existing docs; the first
+// route read builds the summary whole).
+async function refreshShowSegmentSummary(fullId) {
+    await ensureInit();
+    try {
+        const parsed = parseFullId(fullId);
+        const seriesId = parsed.seriesId;
+        if (!seriesId || !/^tt\d+$/.test(seriesId)) return;
+        if (parsed.isEpisode) {
+            const doc = await skipRepository.findByFullId(fullId);
+            const entry = summarizeEpisodeSegments(doc && doc.segments);
+            await segmentSummaryRepository.setEpisode(seriesId, `${parsed.season}:${parsed.episode}`, entry);
+        } else if (String(fullId) === seriesId) {
+            const doc = await skipRepository.findByFullId(fullId);
+            await segmentSummaryRepository.setSeriesSkip(seriesId, docHasSeriesSkip(doc));
+        }
+    } catch (e) {
+        log.warn({ err: e.message, fullId }, 'Segment summary refresh failed');
+    }
+}
+
+// Every repository write (submission, vote, moderation resolve,
+// automod, duplicate cleanup) notifies here, so the summary is
+// refreshed at the same moments and in the same fire-and-forget
+// spirit as the catalog bake. Registered at module load; the
+// repository cannot require this service without a cycle.
+skipRepository.onSegmentsWritten = (fullId) => {
+    refreshShowSegmentSummary(fullId).catch(() => { });
+};
+
 // Catalog coverage for one show (player v2 search, SPEC section 6
 // addition 1): how much of the show we track and how much of that
 // carries skip data. Tracked episodes are the union of the catalog
@@ -1304,6 +1416,9 @@ module.exports = {
     getSegmentsForShowWithTimes,
     getShowSegmentRows,
     getSeasonStoreEpisodes,
+    getShowSegmentSummary,
+    buildShowSegmentSummary,
+    refreshShowSegmentSummary,
     getShowCoverage,
     getReviewGroups,
     getCurrentSegment,

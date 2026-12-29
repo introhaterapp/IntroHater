@@ -21,6 +21,8 @@ const mockSkipService = {
     getSegmentsForShowWithTimes: jest.fn().mockResolvedValue([]),
     getShowSegmentRows: jest.fn().mockResolvedValue([]),
     getSeasonStoreEpisodes: jest.fn().mockResolvedValue([]),
+    getShowSegmentSummary: jest.fn().mockResolvedValue(null),
+    buildShowSegmentSummary: jest.fn().mockResolvedValue(null),
     getShowCoverage: jest.fn().mockResolvedValue({ episodesWithSkips: 0, episodesTracked: 0, seasonsCovered: 0 }),
     getReviewQueue: jest.fn().mockResolvedValue([]),
     getReviewGroups: jest.fn().mockResolvedValue([]),

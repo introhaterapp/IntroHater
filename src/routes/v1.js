@@ -10,6 +10,7 @@ const { apiKeyAuth, publicReadAuth, createRateLimiter, requirePermission } = req
 const { sendJsonWithETag } = require('../utils/http-cache');
 const { toSponsorBlockResponse } = require('../utils/sponsorblock');
 const { isValidVideoId, isValidReadId, isValidSegmentTimes } = require('../utils/validate');
+const { foldShowSegmentRows, mapsFromSegmentSummary } = require('../utils/segment-summary');
 const log = require('../utils/logger').api;
 
 // OpenAPI components (security schemes, schemas) live in
@@ -493,37 +494,32 @@ const SHOW_EPISODES_FRESH_MS = 120 * 1000;
 async function buildShowEpisodesPayload(imdbId) {
     const show = await catalogService.getShowByImdbId(imdbId);
     if (!show) return null;
-    // Merge the catalog's baked view with the live segment store so
-    // each label carries a status: live (a verified segment exists),
-    // inReview (only community submissions, awaiting moderation),
-    // unverified (segments exist from other sources), or missing.
-    // One pass over the store now serves both the status merge and
-    // the skipTimes pick (Player v2, SPEC section 6 addition 2):
-    // the two reads used to fetch the same visible set twice, back
-    // to back, and the fetch is the expensive part.
-    const rows = await skipService.getShowSegmentRows(imdbId);
-    const servingByEpisode = new Map();
-    const byEpisode = new Map();
-    for (const s of rows) {
-        if (!s || !s.videoId) continue;
-        if (!byEpisode.has(s.videoId)) byEpisode.set(s.videoId, new Map());
-        const m = byEpisode.get(s.videoId);
-        const cur = m.get(s.label) || { verified: false, community: false, any: false };
-        cur.any = true;
-        if (s.verified) cur.verified = true;
-        if (s.source === 'user' || s.source === 'device' || s.source === 'community' || s.source == null) cur.community = true;
-        m.set(s.label, cur);
-        // skipTimes: the {start, end} of the segment currently
-        // serving for each live label. The serving pick mirrors
-        // getCurrentSegment: verified segments only, most votes wins.
-        if (s.verified && typeof s.start === 'number' && typeof s.end === 'number') {
-            if (!servingByEpisode.has(s.videoId)) servingByEpisode.set(s.videoId, new Map());
-            const sm = servingByEpisode.get(s.videoId);
-            const scur = sm.get(s.label);
-            if (!scur || (s.votes || 0) > scur.votes) {
-                sm.set(s.label, { start: s.start, end: s.end, votes: s.votes || 0 });
-            }
-        }
+    // Merge the catalog's baked view with the segment store's
+    // visible set so each label carries a status: live (a verified
+    // segment exists), inReview (only community submissions,
+    // awaiting moderation), unverified (segments exist from other
+    // sources), or missing. The same fold also yields the
+    // skipTimes pick (Player v2, SPEC section 6 addition 2): the
+    // serving segment per live label, verified only, most votes
+    // wins, mirroring getCurrentSegment.
+    //
+    // The fold normally comes from the show's baked segment
+    // summary, which precomputes exactly these two maps and is
+    // kept fresh per episode on every segment write. Reading the
+    // live rows instead costs an aggregation over every segment
+    // doc the show has (seconds for a long series on this
+    // database), so that path remains only as the fallback for
+    // shows with no completed summary yet, and taking it kicks
+    // off the build so the next open is baked.
+    let byEpisode;
+    let servingByEpisode;
+    const summary = await skipService.getShowSegmentSummary(imdbId);
+    if (summary) {
+        ({ byEpisode, servingByEpisode } = mapsFromSegmentSummary(imdbId, summary));
+    } else {
+        const rows = await skipService.getShowSegmentRows(imdbId);
+        ({ byEpisode, servingByEpisode } = foldShowSegmentRows(rows));
+        skipService.buildShowSegmentSummary(imdbId).catch(() => { });
     }
     const episodes = Object.values(show.episodes || {})
         .map(e => {
@@ -737,10 +733,37 @@ router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAn
                 if (s === season && Number.isInteger(e)) episodeNumbers.add(e);
             }
         } catch { /* the segment store below is the second source */ }
+        // The store side of the enumeration normally comes from
+        // the baked segment summary: its episode keys are exactly
+        // the episodes holding a visible segment, which is all
+        // this enumeration can contribute (an episode with no
+        // visible segment shapes to nothing below). Two cases
+        // keep the live store scan: no completed summary yet
+        // (taking the scan also kicks off the build), and shows
+        // with series-wide skips, whose bare-doc segments serve
+        // into episodes the summary does not list on their own.
+        let enumerated = false;
         try {
-            const storeEpisodes = await skipService.getSeasonStoreEpisodes(imdbId, season);
-            for (const e of storeEpisodes) episodeNumbers.add(e);
-        } catch { /* the catalog list above is the first source */ }
+            const summary = await skipService.getShowSegmentSummary(imdbId);
+            if (summary && !summary.hasSeriesSkip) {
+                for (const key of Object.keys(summary.episodes || {})) {
+                    const [s, e] = key.split(':').map(Number);
+                    if (s === season && Number.isInteger(e) &&
+                        Object.keys(summary.episodes[key] || {}).length > 0) {
+                        episodeNumbers.add(e);
+                    }
+                }
+                enumerated = true;
+            } else if (!summary) {
+                skipService.buildShowSegmentSummary(imdbId).catch(() => { });
+            }
+        } catch { /* the live scan below is the fallback */ }
+        if (!enumerated) {
+            try {
+                const storeEpisodes = await skipService.getSeasonStoreEpisodes(imdbId, season);
+                for (const e of storeEpisodes) episodeNumbers.add(e);
+            } catch { /* the catalog list above is the first source */ }
+        }
         const sortedEpisodes = [...episodeNumbers].sort((a, b) => a - b);
         // One batched median read for the whole season instead of
         // a round trip per episode.
