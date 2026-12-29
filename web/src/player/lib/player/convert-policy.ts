@@ -30,6 +30,10 @@ export const FIRST_FRAME_BUDGET_MS = 15_000;
 // media. Even a trickle cannot hold the ladder indefinitely.
 export const DIRECT_HARD_CAP_MS = 3 * FIRST_FRAME_BUDGET_MS;
 
+// Give an attached MediaSource a final updateend turn for arm103's
+// append settle, but a missing event must never hold the ladder.
+export const APPEND_SETTLE_MS = 250;
+
 export function directExpired(start: number, lastGrowth: number, now: number, playable: boolean): boolean {
   return !playable && (now >= start + DIRECT_HARD_CAP_MS || now >= lastGrowth + FIRST_FRAME_BUDGET_MS);
 }

@@ -71,6 +71,7 @@ import {
   RESOLVE_TIMEOUT_MS,
   type LadderState,
 } from './lib/player/pipeline';
+import { beforeDeadline, startStream } from './lib/player/conversion-attempt';
 import { watchDirect } from './lib/player/direct';
 import { probeUrl } from './lib/player/probe';
 import {
@@ -953,12 +954,13 @@ export default function App() {
 
   function destroyHls() {
     if (hlsRef.current) {
+      const hls = hlsRef.current;
+      hlsRef.current = null;
       try {
-        hlsRef.current.destroy();
+        hls.destroy();
       } catch {
         /* already detached */
       }
-      hlsRef.current = null;
     }
   }
 
@@ -993,7 +995,11 @@ export default function App() {
         setWatchStatus({ kind: 'err', msg });
       }
     };
-    directRef.current = watchDirect(v, failed, () => onPicture(name));
+    const cancel = watchDirect(v, failed, () => onPicture(name));
+    directRef.current = () => {
+      cancel();
+      if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+    };
     const isHls = /\.m3u8($|[?#])/i.test(url);
     if (isHls && !v.canPlayType('application/vnd.apple.mpegurl') && Hls.isSupported()) {
       const hls = new Hls();
@@ -1179,9 +1185,10 @@ export default function App() {
   }
 
   async function failAndAdvance(kind: FailureKind): Promise<void> {
-    setNeedsTap(false);
     if (advancingRef.current === playSeqRef.current) return;
+    setNeedsTap(false);
     const seqAtStart = ++playSeqRef.current;
+    const current = () => playSeqRef.current === seqAtStart;
     advancingRef.current = seqAtStart;
     try {
       const target = currentTargetRef.current;
@@ -1207,6 +1214,7 @@ export default function App() {
       // copied untouched, only undecodable audio re-encoded,
       // nothing uploaded anywhere.
       const attemptConvert = async (u: string, filename: string, door: string): Promise<boolean> => {
+        if (!current()) return true;
         const label = shortName(filename);
         // Heartbeat: a conversion that goes quiet (a slow
         // source, a heavy file) must still say it is alive.
@@ -1225,6 +1233,7 @@ export default function App() {
         const deadlineAt = attemptDeadlineAt(attemptStartedAt);
         convertProgressRef.current = 0;
         const heartbeat = setInterval(() => {
+          if (!current()) return;
           const secs = Math.round((Date.now() - attemptStartedAt) / 1000);
           const frac = convertProgressRef.current;
           logActivity(
@@ -1265,7 +1274,8 @@ export default function App() {
           // whether the stream ever started playing.
           let streamPlaying = false;
           try {
-            const { convertToMp4Stream } = await import('./lib/player/convert.ts');
+            const { convertToMp4Stream } = await beforeDeadline(import('./lib/player/convert.ts'), deadlineAt);
+            if (!current()) return true;
             logActivity('Converting ' + label + ' in your browser, playing as it converts (' + door + ')');
             setWatchStatus({
               msg: 'That file would not play directly, so your browser is converting it. Nothing is uploaded.',
@@ -1276,7 +1286,7 @@ export default function App() {
             destroyHls();
             streamNameRef.current = filename;
             streamingRef.current = true;
-            const handle = await convertToMp4Stream(u, vEl, {
+            const handle = await startStream(convertToMp4Stream, u, vEl, current, {
               deadlineAt,
               onStage: (s) => {
                 logActivity(label + ': ' + s);
@@ -1310,39 +1320,30 @@ export default function App() {
                 // button.
                 setTimeout(() => {
                   const vv = videoRef.current;
-                  if (vv && vv.paused && streamHandleRef.current) setNeedsTap(true);
+                  if (current() && vv && vv.paused && streamHandleRef.current) setNeedsTap(true);
                 }, 900);
               },
               onComplete: () => {
                 setStreamState('done');
               },
               onError: () => {
-                if (streamPlayableRef.current) {
-                  // The converted copy is live and playing.
-                  // A late stream error is a fact for the log,
-                  // never a reason to advance the ladder
-                  // against a working picture; the element's
-                  // own watchdogs judge from here.
-                  logActivity(label + ': the streaming conversion stopped early');
-                  return;
-                }
-                streamingRef.current = false;
-                if (playSeqRef.current === seqAtStart && currentTargetRef.current === target) {
-                  logActivity(label + ': the streaming conversion stopped early');
-                  void failAndAdvance('media-error');
-                }
+                // A late worker error does not supersede a live picture.
+                logActivity(label + ': the streaming conversion stopped early');
+                setWatchStatus({ kind: 'err', msg: 'Conversion stopped early. If playback stops, switch source.' });
               },
             });
-            if (playSeqRef.current !== seqAtStart || currentTargetRef.current !== target) {
+            if (!current()) {
               handle.detach();
-              streamingRef.current = false;
-              return playSeqRef.current !== seqAtStart;
+              return true;
             }
             streamHandleRef.current = handle;
             return true;
           } catch (e) {
             const msg = e instanceof Error ? e.message : '';
-            if (!streamPlaying) setStreamState('none');
+            if (!current() || streamPlaying) return true;
+            streamingRef.current = false;
+            streamNameRef.current = '';
+            setStreamState('none');
             if (msg === 'read-refused') {
               convertFailRef.current = 'read';
               logActivity(label + ': the source would not let the player read the file');
@@ -1367,7 +1368,6 @@ export default function App() {
               setConvertUi(null);
               return false;
             }
-            streamingRef.current = false;
             logActivity('Streaming conversion is not available for ' + label + ', converting the whole file instead');
           }
         }
@@ -1381,29 +1381,31 @@ export default function App() {
         if (!canEnterWholeFile(streamPlayableRef.current)) {
           return true;
         }
+        const fileDeadlineAt = attemptDeadlineAt(Date.now());
+        let accepting = true;
         try {
-          const { convertToMp4 } = await import('./lib/player/convert.ts');
+          const { convertToMp4 } = await beforeDeadline(import('./lib/player/convert.ts'), fileDeadlineAt);
+          if (!current()) return true;
           logActivity('Converting ' + label + ' in your browser (' + door + ')');
           setWatchStatus({
             msg: 'That file would not play directly, so your browser is converting it. Nothing is uploaded.',
           });
           setConvertUi({ label, fraction: 0 });
           setOverlayLine({ label: olabel, stage: 'converting the whole file' });
-          // The whole-file entry gets its own attempt stamp:
-          // it is only entered after the streaming attempt has
-          // already spent (or refused) its envelope, and a
-          // shared stamp would leave it no time at all, which
-          // would make the rung unreachable rather than bounded.
-          const fileDeadlineAt = attemptDeadlineAt(Date.now());
-          const blobUrl = await convertToMp4(u, {
+          const work = convertToMp4(u, {
             deadlineAt: fileDeadlineAt,
             onProgress: (p) => {
+              if (!accepting || !current()) return;
               convertProgressRef.current = p.fraction;
               // The conversion card owns progress; the status
               // line no longer repeats the percentage.
               setConvertUi({ label, fraction: p.fraction });
             },
           });
+          void work.then(url => {
+            if (!accepting || !current()) URL.revokeObjectURL(url);
+          }, () => {});
+          const blobUrl = await beforeDeadline(work, fileDeadlineAt);
           const v = videoRef.current;
           if (
             blobUrl &&
@@ -1420,11 +1422,11 @@ export default function App() {
             setConvertUi(null);
             return true;
           }
-          // The user moved on while it converted; the new play
-          // owns the player, so this ladder stops here either way.
-          setConvertUi(null);
-          return playSeqRef.current !== seqAtStart;
+          URL.revokeObjectURL(blobUrl);
+          return !current();
         } catch (e) {
+          accepting = false;
+          if (!current()) return true;
           const msg = e instanceof Error ? e.message : '';
           if (msg === 'read-refused') {
             convertFailRef.current = 'read';
