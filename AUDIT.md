@@ -120,4 +120,16 @@ The commit hook flagged a pre-existing unused catch binding at skip-service.js:6
 - Fix. Remember the playing event and recheck readiness and dimensions while unpaused. A new attachment starts with no such evidence.
 - Verification. The added `tests/unit/direct-watch.test.js` case advances the clock 60s after dimensions arrive, with one start and zero failures.
 
+### 18. High, stale cloud and add-on sources could survive account or configuration changes
+
+- Evidence. In `web/src/player/App.tsx` and `components/connect.tsx`, the sign-in callback ran before the new key had rendered. It could restart the wrong ranked entry. No scan generation protected row closures after disconnect. The 45s stream cache could reuse an old account, removed add-on or empty result. A preloaded next episode could retain the same old sources.
+- Fix. Refresh from the rendered connection, discard superseded scans and clear old rows, cached lists, picker and preloads on configuration changes. Only retry a still-pending request, preserving the selected candidate. Refresh lists after successful scans, isolate late cache writes and avoid caching empty results.
+- Verification. `node node_modules/.audit-tools/cloud.cjs` rendered App with a simulated connection and deferred row loads. Returning the old account last did not replace the current row. Disconnect removed the row and a late refresh did not restore it. Inspected the add, remove, move and retry handlers. No credentials or live sign-in used.
+
+### 19. Medium, fallback and failure history could refer to the wrong source
+
+- Evidence. `web/src/player/lib/player/pipeline.ts` reconstructed cloud results without TorBox item and file IDs needed by the transcode rung. In `App.tsx`, the conversion pool retained the failed candidate when converting another file. A successful retry never cleared failure memory, which `ranker.ts` treats as manual-only indefinitely.
+- Fix. Carry the provider PlayResult through `types.ts` and the pipeline. Bind the active candidate to the successful conversion and clear only its failure entry when a picture plays.
+- Verification. `tests/unit/player-media.test.js` checks lazy resolution and preservation of both IDs including file zero. `node node_modules/.audit-tools/manual.cjs timeout` and `node node_modules/.audit-tools/manual.cjs error` extend the component runs in finding 13. Both retried the previously failed file through the picker, preserved 71s, hid its label until playing and cleared the persisted failure.
+
 ## Final checks and local commits

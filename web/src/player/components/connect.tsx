@@ -86,7 +86,7 @@ function errText(e: unknown): string {
   return e instanceof Error ? e.message : 'Something went wrong. Try again.';
 }
 
-export function useDebridConnect(onConnected?: () => void): DebridConnect {
+export function useDebridConnect(): DebridConnect {
   // Web default is TorBox: it is the only provider a web page can
   // connect at all. A stored preference (including an explicit
   // Real-Debrid pick) is honored by init() below; the shared store
@@ -141,7 +141,6 @@ export function useDebridConnect(onConnected?: () => void): DebridConnect {
         const token = await oauth().handleCallback(window.location.href, clientId);
         if (await verify(token)) {
           setStatus({ msg: 'TorBox connected.', kind: 'ok' });
-          onConnected?.();
         } else {
           throw new Error('TorBox signed you in, but the account check failed. Try connecting again.');
         }
@@ -153,11 +152,7 @@ export function useDebridConnect(onConnected?: () => void): DebridConnect {
       return;
     }
     const token = await loadDebridKey('torbox');
-    if (token) {
-      if (await verify(token)) {
-        onConnected?.();
-      }
-    }
+    if (token) await verify(token);
   }
 
   useEffect(() => {

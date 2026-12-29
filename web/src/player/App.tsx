@@ -31,6 +31,7 @@ import {
   tbTranscodeStream,
   tbDownloadLinkForHash,
   type FileRow,
+  type PlayResult,
 } from './lib/debrid/providers';
 import { loadAutoskipPref, saveAutoskipPref, loadDebridKey } from './lib/debrid/store';
 import { AddonStore } from './lib/player/addons';
@@ -101,6 +102,7 @@ import {
   loadReleaseMemory,
   recordContinueWatching,
   recordFailure,
+  clearFailure,
   recordFolderMemory,
   recordFpsConfirmed,
   recordProbeBadge,
@@ -507,21 +509,7 @@ export default function App() {
   const [picker, setPicker] = useState<{ target: PlayTarget; loading: boolean; ranked: RankedCandidate[] } | null>(null);
   const [pickerFailures, setPickerFailures] = useState<Map<string, string>>(new Map());
 
-  const connect = useDebridConnect(() => {
-    void scanCloud();
-    if (pendingPlayRef.current) {
-      const p = pendingPlayRef.current;
-      pendingPlayRef.current = null;
-      setConnectOpen(false);
-      void playEpisode(p.target, p.opts);
-    } else if (pendingCandidateRef.current) {
-      const p = pendingCandidateRef.current;
-      pendingCandidateRef.current = null;
-      setConnectOpen(false);
-      const first = p.ranked.find((r) => !r.manualOnly) || p.ranked[0];
-      if (first) void startCandidate(p.target, first, p.ranked);
-    }
-  });
+  const connect = useDebridConnect();
 
   /* ---------------- playback machinery refs ---------------- */
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -541,13 +529,14 @@ export default function App() {
   // Stream lists per episode, cached briefly: reopening the
   // picker or replaying an episode inside the window skips the
   // addon round trip entirely.
+  const cloudScanRef = useRef(0);
   const streamsCacheRef = useRef(new Map<string, { at: number; candidates: StreamCandidate[] }>());
   // Episodes we have already started a next-episode warm-up
   // from, so it fires once per episode, not per resume.
   const warmedFromRef = useRef(new Set<string>());
   const searchCacheRef = useRef(new Map<string, Promise<ShowResult[]>>());
   const pendingPlayRef = useRef<{ target: PlayTarget; opts?: { seekTo?: number } } | null>(null);
-  const pendingCandidateRef = useRef<{ target: PlayTarget; ranked: RankedCandidate[] } | null>(null);
+  const pendingCandidateRef = useRef<{ target: PlayTarget; entry: RankedCandidate; ranked: RankedCandidate[] } | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const promptSegRef = useRef<EngineSegment | null>(null);
   const cwLastRef = useRef(0);
@@ -649,7 +638,21 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (connect.key) void scanCloud();
+    // Row closures and cached candidates belong to one account.
+    cloudScanRef.current++;
+    cloudMatchesRef.current = [];
+    setCloudMatches([]);
+    setUnsortedRows([]);
+    setCloudKnown(false);
+    invalidateSources();
+    if (!connect.key) return;
+    const candidate = pendingCandidateRef.current;
+    void scanCloudAndResume();
+    if (candidate) {
+      pendingCandidateRef.current = null;
+      setConnectOpen(false);
+      void startCandidate(candidate.target, candidate.entry, candidate.ranked);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connect.key, connect.provider]);
 
@@ -700,7 +703,23 @@ export default function App() {
   }
 
   /* ---------------- cloud scan and matching ---------------- */
-  async function scanCloud(): Promise<CloudMatch[]> {
+  function invalidateSources() {
+    streamsCacheRef.current = new Map();
+    bingeRef.current?.episodeChanged();
+    setPicker(null);
+  }
+
+  async function scanCloudAndResume() {
+    const pending = pendingPlayRef.current;
+    const result = await scanCloud();
+    if (result && pending && pendingPlayRef.current === pending) {
+      setConnectOpen(false);
+      void playEpisode(pending.target, pending.opts);
+    }
+  }
+
+  async function scanCloud(): Promise<CloudMatch[] | null> {
+    const scan = ++cloudScanRef.current;
     const key = connect.key;
     if (!key) {
       setCloudKnown(false);
@@ -710,12 +729,14 @@ export default function App() {
     try {
       rows = connect.provider === 'realdebrid' ? await rdCloudRows(key) : await tbCloudRows(key);
     } catch {
+      if (scan !== cloudScanRef.current) return null;
       setCloudKnown(false);
       return cloudMatchesRef.current;
     }
     const matches: CloudMatch[] = [];
     const unsorted: FileRow[] = [];
     for (const row of rows) {
+      if (scan !== cloudScanRef.current) return null;
       const parsed = parseFilename(row.title);
       if (parsed.season === null || parsed.episode === null || !parsed.title) {
         unsorted.push(row);
@@ -743,6 +764,9 @@ export default function App() {
         unsorted.push(row);
       }
     }
+    if (scan !== cloudScanRef.current) return null;
+    streamsCacheRef.current = new Map();
+    cloudMatchesRef.current = matches;
     setCloudMatches(matches);
     setUnsortedRows(unsorted);
     setCloudKnown(true);
@@ -857,7 +881,8 @@ export default function App() {
   /* ---------------- candidate gathering (lazy probes only) ---------------- */
   async function gatherCandidates(target: PlayTarget): Promise<StreamCandidate[]> {
     const vid = videoIdOf(target);
-    const hit = streamsCacheRef.current.get(vid);
+    const cache = streamsCacheRef.current;
+    const hit = cache.get(vid);
     if (hit && Date.now() - hit.at < 45_000) return hit.candidates;
     const out: StreamCandidate[] = [];
     const matches = cloudMatchesRef.current.filter((m) => m.videoId === vid);
@@ -886,11 +911,11 @@ export default function App() {
     void recordProbeBadge(kv, vid, out.length > 0).then(async () => {
       setProbeBadges(await loadProbeBadges(kv));
     });
-    streamsCacheRef.current.set(vid, { at: Date.now(), candidates: out });
+    if (out.length) cache.set(vid, { at: Date.now(), candidates: out });
     return out;
   }
 
-  async function resolveHashCandidate(c: StreamCandidate): Promise<{ url: string; name: string }> {
+  async function resolveHashCandidate(c: StreamCandidate): Promise<PlayResult> {
     if (!connect.key) throw new Error('connect-needed');
     const magnet = 'magnet:?xt=urn:btih:' + c.infoHash;
     const pick = (rows: FileRow[]): FileRow => {
@@ -947,16 +972,7 @@ export default function App() {
     }
   }
 
-  async function resolveCandidate(
-    c: StreamCandidate,
-  ): Promise<{
-    url: string;
-    name: string;
-    rdFileId?: string;
-    rdStreamable?: boolean;
-    tbItemId?: number;
-    tbFileId?: number;
-  }> {
+  async function resolveCandidate(c: StreamCandidate): Promise<PlayResult> {
     if (c.url) return { url: c.url, name: c.filename };
     if (c.resolve) return resolveWithTimeout(c.resolve());
     if (c.infoHash) return resolveWithTimeout(resolveHashCandidate(c));
@@ -1054,6 +1070,14 @@ export default function App() {
       setNeedsTap(true);
       return;
     }
+    const candidate = currentCandidateRef.current;
+    if (candidate && !pictureRef.current) {
+      const key = candidateKey(candidate);
+      if (failuresRef.current.delete(key)) {
+        setPickerFailures(new Map(failuresRef.current));
+        void clearFailure(kv, key);
+      }
+    }
     pictureRef.current = true;
     pendingSeekRef.current = null;
     setNowPlaying(name ? 'Now playing: ' + name : '');
@@ -1122,21 +1146,14 @@ export default function App() {
       await failAndAdvance('no-audio');
       return;
     }
-    let resolved: {
-      url: string;
-      name: string;
-      rdFileId?: string;
-      rdStreamable?: boolean;
-      tbItemId?: number;
-      tbFileId?: number;
-    };
+    let resolved: PlayResult;
     try {
       resolved = preloaded ?? await resolveCandidate(c);
     } catch (e) {
       if (seq !== playSeqRef.current) return;
       const msg = e instanceof Error ? e.message : String(e);
       if (msg === 'connect-needed') {
-        pendingCandidateRef.current = { target, ranked };
+        pendingCandidateRef.current = { target, entry, ranked };
         setBlockedPlay(target);
         setConnectOpen(true);
         setWatchStatus({ msg: 'That stream needs a connected account to resolve. Pick a source below.' });
@@ -1256,7 +1273,7 @@ export default function App() {
       // pulls the file into the device and repackages it: video
       // copied untouched, only undecodable audio re-encoded,
       // nothing uploaded anywhere.
-      const attemptConvert = async (u: string, filename: string, door: string): Promise<boolean> => {
+      const attemptConvert = async (u: string, source: StreamCandidate, door: string, filename = source.filename): Promise<boolean> => {
         if (!current()) return true;
         const label = shortName(filename);
         // Heartbeat: a conversion that goes quiet (a slow
@@ -1289,13 +1306,14 @@ export default function App() {
           );
         }, 8000);
         try {
-          return await attemptConvertInner(u, filename, door, deadlineAt);
+          return await attemptConvertInner(u, source, filename, door, deadlineAt);
         } finally {
           clearInterval(heartbeat);
         }
       };
       const attemptConvertInner = async (
         u: string,
+        source: StreamCandidate,
         filename: string,
         door: string,
         deadlineAt: number,
@@ -1346,6 +1364,7 @@ export default function App() {
                 setConvertUi({ label, fraction: p.fraction });
               },
               onFirstFrame: () => {
+                currentCandidateRef.current = source;
                 streamPlaying = true;
                 streamPlayableRef.current = true;
                 logActivity('The first part of ' + label + ' is ready, the rest is still converting');
@@ -1463,6 +1482,7 @@ export default function App() {
               msg: 'That file would not play directly, so this is the copy your browser converted.',
             });
             segmentsLoadedForRef.current = '';
+            currentCandidateRef.current = source;
             attachSource(blobUrl, filename);
             setConvertUi(null);
             return true;
@@ -1618,7 +1638,7 @@ export default function App() {
         };
         if (apiUrl && !/\.m3u8($|\?)/i.test(apiUrl)) {
           if (await bandOk(apiUrl)) {
-            if (await attemptConvert(apiUrl, c2.filename, 'TorBox link')) return true;
+            if (await attemptConvert(apiUrl, c2, 'TorBox link')) return true;
           } else {
             logActivity(shortName(c2.filename) + ': its length does not match this episode, not converting it');
             return playSeqRef.current !== seqAtStart;
@@ -1630,7 +1650,7 @@ export default function App() {
         const srcUrl = resolved && resolved.url ? resolved.url : null;
         if (srcUrl && srcUrl !== apiUrl && !/\.m3u8($|\?)/i.test(srcUrl)) {
           if (await bandOk(srcUrl)) {
-            if (await attemptConvert(srcUrl, resolved?.name || c2.filename, 'addon link')) return true;
+            if (await attemptConvert(srcUrl, c2, 'addon link', resolved?.name || c2.filename)) return true;
           }
         }
         return playSeqRef.current !== seqAtStart;
@@ -2570,9 +2590,14 @@ export default function App() {
   }
 
   /* ---------------- addon management ---------------- */
+  function addonsChanged() {
+    invalidateSources();
+    setAddonsVersion((v) => v + 1);
+  }
+
   async function onAddAddon(url: string): Promise<string | null> {
     const rec = await addonStore.add(url);
-    setAddonsVersion((v) => v + 1);
+    addonsChanged();
     if (rec.incompatibleReason) return rec.incompatibleReason;
     if (!rec.manifest) return 'The manifest could not be read.';
     return null;
@@ -2741,14 +2766,14 @@ export default function App() {
             addonPaused={(rec) => addonStore.isPaused(rec)}
             onAddAddon={onAddAddon}
             onRemoveAddon={(id) => {
-              void addonStore.remove(id).then(() => setAddonsVersion((v) => v + 1));
+              void addonStore.remove(id).then(addonsChanged);
             }}
             onMoveAddon={(id, dir) => {
-              void addonStore.move(id, dir).then(() => setAddonsVersion((v) => v + 1));
+              void addonStore.move(id, dir).then(addonsChanged);
             }}
             onRetryAddon={(id) => {
               const rec = addonStore.list().find((r) => r.id === id);
-              if (rec) void addonStore.refreshManifest(rec).then(() => setAddonsVersion((v) => v + 1));
+              if (rec) void addonStore.refreshManifest(rec).then(addonsChanged);
             }}
             autoSkip={autoSkip}
             onAutoSkip={(on) => {
@@ -3207,10 +3232,18 @@ export default function App() {
             playLocalFile(f);
           }}
           onUseAddon={() => {
+            if (pendingCandidateRef.current) {
+              pendingPlayRef.current = { target: pendingCandidateRef.current.target, opts: { seekTo: pendingSeekRef.current ?? undefined } };
+              pendingCandidateRef.current = null;
+            }
             setConnectOpen(false);
             setAddonOpen(true);
           }}
-          onClose={() => setConnectOpen(false)}
+          onClose={() => {
+            setConnectOpen(false);
+            pendingPlayRef.current = null;
+            pendingCandidateRef.current = null;
+          }}
         />
       )}
       {addonOpen && (
@@ -3229,13 +3262,7 @@ export default function App() {
           }}
           onCheckCloud={() => {
             setAddonOpen(false);
-            void scanCloud().then(() => {
-              if (pendingPlayRef.current) {
-                const p = pendingPlayRef.current;
-                pendingPlayRef.current = null;
-                void playEpisode(p.target, p.opts);
-              }
-            });
+            void scanCloudAndResume();
           }}
           onClose={() => {
             setAddonOpen(false);

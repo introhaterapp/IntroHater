@@ -24,10 +24,7 @@ export function candidatesFromCloudRows(
     filename: filePathOf(row),
     cached: true, // it is already the user's file
     meta: { container: null, videoCodec: null, audioCodec: null, quality: null, sourceTag: null, group: null, hi10p: false, dolbyVision: false, isCam: false, is3d: false, isArchiveImage: false },
-    resolve: async () => {
-      const out = await row.play(() => {});
-      return { url: out.url, name: out.name, rdFileId: out.rdFileId, rdStreamable: out.rdStreamable };
-    },
+    resolve: () => row.play(() => {}),
   }));
 }
 

@@ -120,7 +120,7 @@ export interface StreamCandidate {
   durationSec?: number | null;
   meta: ReleaseMeta;
   /** Cloud and paste candidates resolve through the provider at pick time. */
-  resolve?: () => Promise<{ url: string; name: string; rdFileId?: string; rdStreamable?: boolean }>;
+  resolve?: () => Promise<import('../debrid/providers').PlayResult>;
 }
 
 export interface ReleaseFingerprint {

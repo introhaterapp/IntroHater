@@ -4,12 +4,22 @@ const os = require('os');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ih-media-'));
 const base = path.resolve(__dirname, '../../web/src/player/lib/player');
 require('esbuild').buildSync({
-    entryPoints: ['probe', 'ranker', 'catalog'].map(file => path.join(base, file + '.ts')),
+    entryPoints: ['probe', 'ranker', 'catalog', 'pipeline'].map(file => path.join(base, file + '.ts')),
     platform: 'node', bundle: true, outdir: dir,
 });
 const { parseMp4 } = require(path.join(dir, 'probe.js'));
+const { candidatesFromCloudRows } = require(path.join(dir, 'pipeline.js'));
 const { fetchSeasonSegments } = require(path.join(dir, 'catalog.js'));
 const { parseRelease, needsIOSAudioConversion, nextCandidate, rankCandidates } = require(path.join(dir, 'ranker.js'));
+
+test('cloud candidates keep provider file ids for the fallback ladder', async () => {
+    const result = { name: 'Episode.mp4', url: 'https://media.invalid/episode', tbItemId: 12, tbFileId: 0 };
+    const play = jest.fn(async () => result);
+    const [candidate] = candidatesFromCloudRows([{ title: result.name, play }]);
+    expect(play).not.toHaveBeenCalled();
+    await expect(candidate.resolve()).resolves.toEqual(result);
+    expect(play).toHaveBeenCalledTimes(1);
+});
 
 function box(name, ...data) {
     const bytes = Buffer.concat([Buffer.alloc(8), ...data]);
