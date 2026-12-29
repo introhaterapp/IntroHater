@@ -68,6 +68,7 @@ import {
   firstAutoPick,
   ladderStep,
   resolveWithTimeout,
+  RESOLVE_TIMEOUT_MS,
   type LadderState,
 } from './lib/player/pipeline';
 import { watchDirect } from './lib/player/direct';
@@ -761,10 +762,10 @@ export default function App() {
         if (!mc) return defaultVideoRank;
         const test = async (contentType: string): Promise<boolean> => {
           try {
-            const r = await mc.decodingInfo({
+            const r = await resolveWithTimeout(mc.decodingInfo({
               type: 'file',
               video: { contentType, width: 1920, height: 1080, bitrate: 8000000, framerate: 30 },
-            });
+            }));
             return r.supported && r.smooth;
           } catch {
             return false;
@@ -792,12 +793,12 @@ export default function App() {
   // play can gather both at once instead of paying them
   // serially.
   async function rankPrep(target: PlayTarget) {
-    const show = await episodesFor(target.imdbId);
+    const [show, memory, videoRank] = await Promise.all([
+      episodesFor(target.imdbId), loadReleaseMemory(kv, target.imdbId, target.season), getVideoRank(),
+    ]);
     const ep = show
       ? show.episodes.find((e) => e.season === target.season && e.episode === target.episode)
       : undefined;
-    const memory = await loadReleaseMemory(kv, target.imdbId, target.season);
-    const videoRank = await getVideoRank();
     return { ep, memory, videoRank };
   }
 
@@ -903,7 +904,7 @@ export default function App() {
       if (!candidates.length) return;
       const ranked = await rankFor(next, candidates);
       const pick = firstAutoPick(ranked);
-      if (!pick) return;
+      if (!pick || currentTargetRef.current !== fromTarget) return;
       const c = pick.candidate;
       if (!c.infoHash || c.cached === true) return;
       logActivity('Warming up the next episode in the background (' + c.filename + ')');
@@ -1463,6 +1464,7 @@ export default function App() {
       const resolveDoor = async (
         c2: StreamCandidate,
         tbIds?: { torrentId?: number; fileId?: number },
+        prefetch = false,
       ): Promise<{
         apiUrl: string | null;
         notes: string[];
@@ -1491,15 +1493,17 @@ export default function App() {
         const notes: string[] = [];
         let authKind: 'addon' | 'connected' | null = null;
         let apiUrl: string | null = null;
-        if (cred && infoHash) {
-          apiUrl = await tbDownloadLinkForHash(
+        if (cred && infoHash && playSeqRef.current === seqAtStart) {
+          const until = Date.now() + RESOLVE_TIMEOUT_MS;
+          apiUrl = await resolveWithTimeout(tbDownloadLinkForHash(
             cred,
             {
               torrentId: tbIds?.torrentId,
               fileId: tbIds?.fileId,
               infoHash,
               filename,
-              allowAdd: true,
+              allowAdd: !prefetch && c2.cached !== false,
+              active: () => playSeqRef.current === seqAtStart && Date.now() < until,
               credFromAddon,
             },
             undefined,
@@ -1508,7 +1512,7 @@ export default function App() {
               if (m.indexOf('key carried by this addon link was refused') >= 0) authKind = 'addon';
               else if (m.indexOf('connected TorBox key was refused') >= 0) authKind = 'connected';
             },
-          ).catch(() => null);
+          )).catch(() => null);
         }
         return { apiUrl, notes, authKind, attempted: !!(cred && infoHash) };
       };
@@ -1519,7 +1523,7 @@ export default function App() {
       const prefetchDoor = (c2: StreamCandidate): void => {
         const key = candidateKey(c2);
         if (doorPrefetchRef.current.has(key)) return;
-        const p = resolveDoor(c2, undefined);
+        const p = resolveDoor(c2, undefined, true);
         p.catch(() => {
           /* a failed prefetch is retried live at attempt time */
         });
@@ -1537,10 +1541,13 @@ export default function App() {
         logActivity('Checking ' + shortName(c2.filename) + ' as a conversion source');
         setOverlayLine({ label: sourceLabel(c2.filename), stage: 'checking as a conversion source' });
         const doorKey = candidateKey(c2);
-        const door = doorPrefetchRef.current.has(doorKey)
-          ? await doorPrefetchRef.current.get(doorKey)!
-          : await resolveDoor(c2, tbIds);
+        const prefetched = await doorPrefetchRef.current.get(doorKey)?.catch(() => null);
+        if (playSeqRef.current !== seqAtStart) return true;
         doorPrefetchRef.current.delete(doorKey);
+        const door = prefetched && (prefetched.apiUrl || prefetched.authKind || !prefetched.attempted)
+          ? prefetched
+          : await resolveDoor(c2, tbIds);
+        if (playSeqRef.current !== seqAtStart) return true;
         // Apply the resolution's side effects now that the
         // candidate is actually being attempted (a prefetch
         // applied none of them).
@@ -1590,7 +1597,7 @@ export default function App() {
       // ladder has walked, and by the exhaustion sweep.
       const convertPool = async (): Promise<boolean> => {
         const pool = currentRankedRef.current
-          .filter((r) => !convertAttemptedRef.current.has(candidateKey(r.candidate)))
+          .filter((r) => (!r.manualOnly || r.candidate === cand) && !convertAttemptedRef.current.has(candidateKey(r.candidate)))
           .slice()
           .sort((a, b) => {
             const ca = a.candidate.cached === true ? 0 : 1;
@@ -1633,7 +1640,8 @@ export default function App() {
       ) {
         transcodeTriedRef.current = true;
         try {
-          const rends = await rdTranscode(connect.key, lastResolveRef.current.rdFileId);
+          const rends = await resolveWithTimeout(rdTranscode(connect.key, lastResolveRef.current.rdFileId));
+          if (playSeqRef.current !== seqAtStart) return;
           const v = videoRef.current;
           const canHls = v ? v.canPlayType('application/vnd.apple.mpegurl') !== '' : false;
           const order = canHls
@@ -1686,12 +1694,13 @@ export default function App() {
         if (cred) {
           tbTranscodeTriedRef.current = true;
           try {
-            const out = await tbTranscodeStream(cred, {
+            const out = await resolveWithTimeout(tbTranscodeStream(cred, {
               torrentId: lastResolveRef.current.tbItemId,
               fileId: lastResolveRef.current.tbFileId,
               infoHash: tbTargetRef.current ? tbTargetRef.current.infoHash : cand.infoHash ?? undefined,
               filename: tbTargetRef.current ? tbTargetRef.current.filename : cand.filename,
-            });
+            }));
+            if (playSeqRef.current !== seqAtStart) return;
             if (out && 'error' in out && /plan|restrict|upgrade|subscri/i.test(out.error)) {
               tbPlanRef.current = true;
             }
@@ -1717,6 +1726,7 @@ export default function App() {
       // wait; the pool tries the best conversion candidates
       // (cloud-cached, smallest) up to the shared attempt cap.
       // Any failure falls through to the ladder unchanged.
+      if (playSeqRef.current !== seqAtStart) return;
       if (!convertTriedRef.current) {
         convertTriedRef.current = true;
         try {
@@ -1726,6 +1736,7 @@ export default function App() {
         }
       }
 
+      if (playSeqRef.current !== seqAtStart) return;
       const next = ladderStep(ladderRef.current, currentRankedRef.current, cand, kind);
       if (next) {
         await startCandidate(target, next, currentRankedRef.current);
@@ -2064,9 +2075,11 @@ export default function App() {
   useEffect(() => {
     if (!panelD || panelD.torrentId === '' || !connect.key) return;
     let live = true;
+    let polling = false;
     const tick = async () => {
       const d = panelDRef.current;
-      if (!d || d.torrentId === '') return;
+      if (polling || !d || d.torrentId === '') return;
+      polling = true;
       try {
         const p =
           connect.provider === 'realdebrid'
@@ -2081,6 +2094,8 @@ export default function App() {
         }
       } catch {
         /* keep polling; the panel shows the no-data state */
+      } finally {
+        polling = false;
       }
     };
     const iv = setInterval(() => void tick(), 3000);
@@ -2101,9 +2116,9 @@ export default function App() {
     setWatchTarget(knownTarget ?? null);
     setWatchStatus({ msg: 'Getting your stream link ...' });
     try {
-      const res = await row.play((m) => {
+      const res = await resolveWithTimeout(row.play((m) => {
         if (seq === playSeqRef.current) setWatchStatus({ msg: m });
-      });
+      }));
       if (seq !== playSeqRef.current) return;
       const v = videoRef.current;
       if (!v) return;
@@ -2119,6 +2134,12 @@ export default function App() {
       setWatchStatus(EMPTY_STATUS);
       if (!knownTarget) void identifyAndAttach(res.name);
     } catch (e) {
+      if (seq !== playSeqRef.current) return;
+      playSeqRef.current++;
+      if (e instanceof Error && e.message === 'resolve-timeout') {
+        setWatchStatus({ kind: 'err', msg: 'The stream link took too long. Try another file.' });
+        return;
+      }
       setWatchStatus({ kind: 'err', msg: e instanceof Error ? e.message : String(e) });
     }
   }
@@ -2582,9 +2603,9 @@ export default function App() {
             accept="video/*,.mkv,.ts,.m2ts"
             style={{ display: 'none' }}
             onChange={(ev) => {
-              const f = ev.target.files && ev.target.files[0];
+              const f = ev.currentTarget.files && ev.currentTarget.files[0];
               if (f) playLocalFile(f);
-              ev.target.value = '';
+              ev.currentTarget.value = '';
             }}
           />
         </label>
@@ -2966,9 +2987,9 @@ export default function App() {
                   accept="video/*,.mkv,.ts,.m2ts"
                   style={{ display: 'none' }}
                   onChange={(ev) => {
-                    const f = ev.target.files && ev.target.files[0];
+                    const f = ev.currentTarget.files && ev.currentTarget.files[0];
                     if (f) playLocalFile(f);
-                    ev.target.value = '';
+                    ev.currentTarget.value = '';
                   }}
                 />
               </label>

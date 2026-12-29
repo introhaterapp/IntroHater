@@ -21,7 +21,7 @@
  * bottom) remain for parity with the extension build, where they
  * are the working transport; the web UI does not call them.
  */
-import type { FetchFn } from '../resolver';
+import { requestSignal, type FetchFn } from '../resolver';
 // Extension on the runtime import so the node test suite can resolve
 // it directly (the build's bundler resolution accepts it too).
 import { baseName, fmtSize, formBody, isVideo, sleep } from './parse.ts';
@@ -66,7 +66,7 @@ async function guardedFetch(
   init?: RequestInit,
 ): Promise<Response> {
   try {
-    return await getFetch(fetchFn)(url, init);
+    return await getFetch(fetchFn)(url, { signal: requestSignal(), ...init });
   } catch {
     throw new Error(
       `The request never reached ${providerName(provider)}. Check your connection and try again.`,
@@ -521,6 +521,8 @@ export interface TbTranscodeTarget {
    * downloading in the account and the caller moves on.
    */
   allowAdd?: boolean;
+  /** Do not start an add or continue polling after the caller moves on. */
+  active?: () => boolean;
   /**
    * True when the credential in use was parsed out of an addon
    * resolve URL rather than coming from the player's own TorBox
@@ -541,7 +543,7 @@ export async function tbTranscodeStream(
   token: string,
   target: TbTranscodeTarget,
   fetchFn?: FetchFn,
-): Promise<{ url: string } | null> {
+): Promise<{ url: string } | { error: string } | null> {
   const adapter = await tbSession(token, fetchFn);
   let torrentId = target.torrentId;
   let fileId = target.fileId;
@@ -615,14 +617,9 @@ export async function tbTranscodeStream(
  * door used to swallow every error and return a bare null, so the
  * activity log could only ever print one generic line no matter
  * where it died. The note callback receives one plain line per
- * stage reached or refused, with the server's own error text, so
- * a failed attempt says where and why. */
+ * stage reached or refused. Never include provider error bodies
+ * or signed URLs in the activity log. */
 export type TbDoorNote = (msg: string) => void;
-
-function doorErr(e: unknown): string {
-  const m = e instanceof Error ? e.message : String(e);
-  return m.length > 180 ? m.slice(0, 180) + '...' : m;
-}
 
 export async function tbDownloadLinkForHash(
   token: string,
@@ -653,17 +650,21 @@ export async function tbDownloadLinkForHash(
           : 'Your connected TorBox key was refused by TorBox. Reconnect TorBox from the player menu.',
       );
     } else {
-      say('TorBox connection failed: ' + doorErr(e));
+      say('TorBox connection failed');
     }
     return null;
   }
   let torrentId = target.torrentId;
   let fileId = target.fileId;
   if (torrentId == null && target.infoHash) {
-    let torrent = await adapter.findTorrentByHash(target.infoHash).catch((e) => {
-      say('TorBox cloud lookup failed: ' + doorErr(e));
+    let torrent;
+    try {
+      torrent = await adapter.findTorrentByHash(target.infoHash);
+    } catch {
+      say('TorBox cloud lookup failed');
       return null;
-    });
+    }
+    if (target.active && !target.active()) return null;
     if (!torrent && target.allowAdd) {
       const magnet =
         'magnet:?xt=urn:btih:' +
@@ -674,10 +675,14 @@ export async function tbDownloadLinkForHash(
         .createTorrent(magnet)
         .then(() => null)
         .catch((e) => e);
-      if (addErr) say('TorBox refused the add: ' + doorErr(addErr));
+      if (addErr) {
+        say('TorBox refused the add');
+        return null;
+      }
       let seenNotReady: { download_state?: string; progress?: number } | null = null;
       for (let i = 0; i < 8 && !torrent; i++) {
         await new Promise((r) => setTimeout(r, 3000));
+        if (target.active && !target.active()) return null;
         const t = await adapter.findTorrentByHash(target.infoHash, true).catch(() => null);
         if (t && (t.download_finished || t.cached)) torrent = t;
         else if (t) {
@@ -695,7 +700,7 @@ export async function tbDownloadLinkForHash(
                 : '') +
               '), too slow to convert from now',
           );
-        } else if (!addErr) {
+        } else {
           say('The add never showed up in your TorBox cloud');
         }
       }
@@ -717,8 +722,8 @@ export async function tbDownloadLinkForHash(
     fileId = pick.id;
   }
   if (torrentId == null || fileId == null) return null;
-  const url = await adapter.requestTorrentLink(torrentId, fileId).catch((e) => {
-    say('TorBox would not open the download link: ' + doorErr(e));
+  const url = await adapter.requestTorrentLink(torrentId, fileId).catch(() => {
+    say('TorBox would not open the download link');
     return null;
   });
   return url || null;
@@ -1049,6 +1054,7 @@ export async function tbDevicePoll(
   let res: Response;
   try {
     res = await getFetch(fetchFn)(TB_BASE + '/user/auth/device/token', {
+      signal: requestSignal(),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ device_code: deviceCode }),

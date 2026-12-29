@@ -79,7 +79,7 @@ export function AddonForm({ onAdd }: { onAdd: (url: string) => Promise<string | 
             autoComplete="off"
             placeholder="https://.../manifest.json"
             value={url}
-            onChange={(ev) => setUrl(ev.target.value)}
+            onChange={(ev) => setUrl(ev.currentTarget.value)}
           />
         </div>
         <button className="btn" type="button" onClick={() => setRevealed((r) => !r)}>
@@ -152,11 +152,11 @@ export default function SettingsPanel(props: SettingsProps) {
       <section>
         <h2>Playback</h2>
         <label className="toggle">
-          <input type="checkbox" checked={props.autoSkip} onChange={(ev) => props.onAutoSkip(ev.target.checked)} />
+          <input type="checkbox" checked={props.autoSkip} onChange={(ev) => props.onAutoSkip(ev.currentTarget.checked)} />
           Auto-skip intros, recaps and previews (credits and outros ask first)
         </label>
         <label className="toggle">
-          <input type="checkbox" checked={props.allow4k} onChange={(ev) => props.onAllow4k(ev.target.checked)} />
+          <input type="checkbox" checked={props.allow4k} onChange={(ev) => props.onAllow4k(ev.currentTarget.checked)} />
           Prefer 4K streams when available (off means 1080p is the top pick)
         </label>
         <p className="note">

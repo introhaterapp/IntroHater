@@ -26,7 +26,7 @@
  *     failures pause an addon for 5 minutes, then 30; a 429 honors
  *     Retry-After and stops probing for that addon.
  */
-import type { FetchFn } from '../resolver';
+import { requestSignal, type FetchFn } from '../resolver';
 import type { StreamCandidate } from './types.ts';
 
 export interface KV {
@@ -152,27 +152,6 @@ export function streamBaseFromManifest(manifestUrl: string): string {
   return manifestUrl.replace(/\/manifest\.json(\?.*)?$/, '');
 }
 
-async function fetchWithTimeout(
-  fetchFn: FetchFn,
-  url: string,
-  timeoutMs: number,
-  signal?: AbortSignal,
-): Promise<Response> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  const onAbort = () => ctrl.abort();
-  if (signal) {
-    if (signal.aborted) ctrl.abort();
-    else signal.addEventListener('abort', onAbort, { once: true });
-  }
-  try {
-    return await fetchFn(url, { signal: ctrl.signal });
-  } finally {
-    clearTimeout(timer);
-    if (signal) signal.removeEventListener('abort', onAbort);
-  }
-}
-
 export class AddonStore {
   private records: AddonRecord[] = [];
   private loaded = false;
@@ -277,7 +256,7 @@ export class AddonStore {
 
   private async fetchManifestNow(rec: AddonRecord, fetchFn?: FetchFn): Promise<AddonManifest | null> {
     try {
-      const res = await fetchWithTimeout(this.fetch(fetchFn), rec.manifestUrl, MANIFEST_TIMEOUT_MS);
+      const res = await this.fetch(fetchFn)(rec.manifestUrl, { signal: requestSignal(MANIFEST_TIMEOUT_MS) });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const text = await res.text();
       if (text.length > MAX_BODY_BYTES) throw new Error('Manifest too large.');
@@ -381,7 +360,7 @@ export class AddonStore {
       Promise.allSettled(jobs),
       new Promise((r) => setTimeout(r, STREAMS_RENDER_MS)),
     ]);
-    return { candidates, anyRateLimited };
+    return { candidates: candidates.slice(), anyRateLimited };
   }
 }
 

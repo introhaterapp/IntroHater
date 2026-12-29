@@ -56,9 +56,9 @@ export function ConnectModal({
             accept="video/*,.mkv,.ts,.m2ts"
             style={{ display: 'none' }}
             onChange={(ev) => {
-              const f = ev.target.files && ev.target.files[0];
+              const f = ev.currentTarget.files && ev.currentTarget.files[0];
               if (f) onLocalFile(f);
-              ev.target.value = '';
+              ev.currentTarget.value = '';
             }}
           />
         </label>
@@ -211,9 +211,9 @@ export function SourcePickerModal(props: PickerProps) {
             accept="video/*,.mkv,.ts,.m2ts"
             style={{ display: 'none' }}
             onChange={(ev) => {
-              const f = ev.target.files && ev.target.files[0];
+              const f = ev.currentTarget.files && ev.currentTarget.files[0];
               if (f) props.onLocalFile(f);
-              ev.target.value = '';
+              ev.currentTarget.value = '';
             }}
           />
         </label>
@@ -225,15 +225,15 @@ export function SourcePickerModal(props: PickerProps) {
       <div className="grid">
         <div>
           <label htmlFor="ovImdb">IMDb ID</label>
-          <input type="text" id="ovImdb" value={imdb} onChange={(ev) => setImdb(ev.target.value)} />
+          <input type="text" id="ovImdb" value={imdb} onChange={(ev) => setImdb(ev.currentTarget.value)} />
         </div>
         <div>
           <label htmlFor="ovSeason">Season</label>
-          <input type="number" id="ovSeason" value={season} onChange={(ev) => setSeason(ev.target.value)} />
+          <input type="number" id="ovSeason" value={season} onChange={(ev) => setSeason(ev.currentTarget.value)} />
         </div>
         <div>
           <label htmlFor="ovEpisode">Episode</label>
-          <input type="number" id="ovEpisode" value={episode} onChange={(ev) => setEpisode(ev.target.value)} />
+          <input type="number" id="ovEpisode" value={episode} onChange={(ev) => setEpisode(ev.currentTarget.value)} />
         </div>
       </div>
       <div className="row" style={{ marginTop: 10 }}>

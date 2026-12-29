@@ -12,7 +12,7 @@
  *
  */
 import type { Segment, SegmentType } from './types';
-import type { FetchFn } from './resolver';
+import { requestSignal, type FetchFn } from './resolver';
 
 export const BASE = 'https://introhater.com';
 
@@ -105,7 +105,7 @@ export async function fetchSegments(
     typeof fileDuration === 'number' && isFinite(fileDuration) && fileDuration > 0
       ? { headers: { 'X-IH-File-Duration': String(Math.round(fileDuration * 10) / 10) } }
       : undefined;
-  const res = await f(`${BASE}/api/v1/segments/${encodeURIComponent(videoId)}`, init);
+  const res = await f(`${BASE}/api/v1/segments/${encodeURIComponent(videoId)}`, { ...init, signal: requestSignal() });
   if (!res || !res.ok) return [];
   const data = (await res.json()) as RawSegment[];
   if (!Array.isArray(data)) return [];

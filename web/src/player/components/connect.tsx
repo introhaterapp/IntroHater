@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { ProviderId } from '../lib/debrid/providers';
 import { tbTestKey } from '../lib/debrid/providers';
+import { McpAuthError } from '../lib/debrid/mcp';
 import {
   DEBRID_PROVIDER_KEY,
   forgetDebridKey,
@@ -116,7 +117,9 @@ export function useDebridConnect(onConnected?: () => void): DebridConnect {
       setConnected(true);
       setAccountLabel(acct.who + ' · ' + acct.plan);
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof McpAuthError) await forgetDebridKey('torbox');
+      else setStatus({ msg: 'TorBox could not be reached. Try again shortly.', kind: 'err' });
       return false;
     }
   }
@@ -153,9 +156,6 @@ export function useDebridConnect(onConnected?: () => void): DebridConnect {
     if (token) {
       if (await verify(token)) {
         onConnected?.();
-      } else {
-        // A stored token TorBox no longer accepts: drop it quietly.
-        await forgetDebridKey('torbox');
       }
     }
   }

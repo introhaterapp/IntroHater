@@ -20,6 +20,8 @@
  * unit tested in Node against stubbed transports.
  */
 
+import { requestSignal } from '../resolver';
+
 export interface OAuthEndpoints {
   issuer: string;
   authorizationEndpoint: string;
@@ -168,6 +170,7 @@ export class TorBoxOAuthClient {
   /** Fetch and map the authorization server metadata document. */
   async discover(): Promise<OAuthEndpoints> {
     const res = await this.fetchFn(METADATA_URL, {
+      signal: requestSignal(),
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) {
@@ -201,6 +204,7 @@ export class TorBoxOAuthClient {
       application_type: 'web',
     };
     const res = await this.fetchFn(this.endpoints.registrationEndpoint, {
+      signal: requestSignal(),
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify(body),
@@ -312,6 +316,7 @@ export class TorBoxOAuthClient {
     form.set('client_id', clientId);
     form.set('code_verifier', pending.verifier);
     const res = await this.fetchFn(this.endpoints.tokenEndpoint, {
+      signal: requestSignal(),
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',

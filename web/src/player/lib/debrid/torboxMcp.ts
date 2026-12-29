@@ -33,7 +33,7 @@
  * logged here.
  */
 
-import { McpClient, McpError, McpTool, unwrapToolResult } from './mcp.ts';
+import { McpClient, McpError, type McpTool, unwrapToolResult } from './mcp.ts';
 
 export interface TbFile {
   id: number;

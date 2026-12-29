@@ -7,3 +7,12 @@
  */
 
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
+
+// Keep the abort signal alive through response.json()/text(). A
+// timeout cleared on receipt of headers leaves a stalled body unbounded.
+export function requestSignal(ms = 15_000): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}

@@ -23,6 +23,8 @@
  * Fetch is injectable for Node unit tests.
  */
 
+import { requestSignal } from '../resolver';
+
 export type FetchFn = (
   input: string,
   init?: RequestInit,
@@ -148,6 +150,7 @@ export class McpClient {
     isNotification: boolean,
   ): Promise<{ res: Response; text: string }> {
     const res = await this.fetchFn(this.endpoint, {
+      signal: requestSignal(),
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(payload),

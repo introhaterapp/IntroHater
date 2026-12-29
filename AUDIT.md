@@ -59,4 +59,21 @@ The commit hook flagged a pre-existing unused catch binding at skip-service.js:6
 - Fix. Read the correct 32/64-bit fields within the box, and only compare against actual runtime or reference duration. Retain the placeholder floor.
 - Verification. The same player-media suite reads 1,400 seconds from both mvhd versions. Inspected the duration-band callers.
 
+### 8. High, waits before playback and overlapping provider work
+
+- Evidence. `web/src/player/lib/player/catalog.ts`, `lib/api.ts`, `lib/debrid/{mcp,oauth,providers}.ts` had unbounded fetches. The add-on manifest timer ended at headers. In `App.tsx` a cloud row, transcode, capability query or download-link lookup could hold the ladder before the first-frame budget. TorBox add polling alone could take 8 x 3s. Caching-panel requests overlapped every 3s.
+- Fix. `lib/resolver.ts` supplies a 15s abort signal through body consumption. Keep the existing shorter manifest timeout. Bound playback-critical provider operations and decodingInfo by the existing 8s resolve timeout and gather ranking inputs concurrently. Stop obsolete door polling, avoid polling rejected adds and serialize progress polls. Snapshot add-on results at the render deadline. The underlying provider request can finish after the resolve deadline, but its late result cannot attach. Long season reads exceeding 15s degrade to the requested episode.
+- Verification. Reviewed the request and polling sites, ran `node_modules/.bin/tsc.cmd --noEmit -p web/tsconfig.json` successfully. No external provider account calls.
+
+### 9. High, speculative adds and provider failure handling
+
+- Evidence. `App.tsx:prefetchDoor` passed allowAdd even for unattempted sources and the pool admitted manual-only picks. `lib/debrid/providers.ts` treated lookup failure as absence and forwarded provider error text to activity. `components/connect.tsx` erased saved sign-in on any failed account check including network outages.
+- Fix. Prefetch only resolves existing links, retrying a miss when that candidate is attempted. Exclude unselected manual-only candidates. Do not add after a failed lookup or log raw provider errors in door notes. Only an explicit MCP auth refusal removes stored credentials. The separately designed next-episode warm-up remains, guarded against target changes.
+- Verification. Traced allowAdd, error notes and McpAuthError through the provider and connection code. No live add or account tests.
+
+### 10. Low, web type check failed
+
+- Evidence and fix. TypeScript identified nullable generic event targets in App and components Home, Modals and SettingsPanel, an omitted error result in providers.ts and a non-type import in torboxMcp.ts. Use currentTarget on the input, declare the existing error variant and use a type import.
+- Verification. TypeScript 5.9.3 strict web check passed without suppressions.
+
 ## Final checks and local commits

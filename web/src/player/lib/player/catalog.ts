@@ -14,7 +14,7 @@
  * degrade to nulls, and a malformed payload yields empty results
  * rather than a throw.
  */
-import type { FetchFn } from '../resolver';
+import { requestSignal, type FetchFn } from '../resolver';
 import { fetchSegments } from '../api.ts';
 import type {
   EpisodeInfo,
@@ -45,7 +45,7 @@ async function getJsonDetailed(
   url: string,
 ): Promise<{ data: unknown | null; ok: boolean; status: number }> {
   try {
-    const res = await getFetch(fetchFn)(url);
+    const res = await getFetch(fetchFn)(url, { signal: requestSignal() });
     if (!res || !res.ok) return { data: null, ok: false, status: res ? res.status : 0 };
     return { data: (await res.json()) as unknown, ok: true, status: res.status };
   } catch {

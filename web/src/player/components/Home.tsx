@@ -159,7 +159,7 @@ export default function Home(props: HomeProps) {
                   id="homePaste"
                   placeholder="magnet:?xt=urn:btih:... or https://..."
                   value={paste}
-                  onChange={(ev) => setPaste(ev.target.value)}
+                  onChange={(ev) => setPaste(ev.currentTarget.value)}
                 />
               </div>
               <button
@@ -179,9 +179,9 @@ export default function Home(props: HomeProps) {
                 accept="video/*,.mkv,.ts,.m2ts"
                 style={{ display: 'none' }}
                 onChange={(ev) => {
-                  const f = ev.target.files && ev.target.files[0];
+                  const f = ev.currentTarget.files && ev.currentTarget.files[0];
                   if (f) api.playLocalFile(f);
-                  ev.target.value = '';
+                  ev.currentTarget.value = '';
                 }}
               />
             </div>
