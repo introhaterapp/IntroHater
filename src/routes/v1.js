@@ -492,7 +492,10 @@ const showEpisodesRefreshing = new Set();
 const SHOW_EPISODES_FRESH_MS = 120 * 1000;
 
 async function buildShowEpisodesPayload(imdbId) {
-    const show = await catalogService.getShowByImdbId(imdbId);
+    // Metadata-only catalog read: statuses and timings come from
+    // the segment summary (or the live-rows fallback), never from
+    // the bake, so the full doc's baked segments are not read.
+    const show = await catalogService.getShowMetaByImdbId(imdbId);
     if (!show) return null;
     // Merge the catalog's baked view with the segment store's
     // visible set so each label carries a status: live (a verified

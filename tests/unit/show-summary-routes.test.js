@@ -35,6 +35,7 @@ jest.mock('../../src/services/skip-service', () => mockSkipService);
 
 const mockCatalogService = {
     getShowByImdbId: jest.fn().mockResolvedValue(null),
+    getShowMetaByImdbId: jest.fn().mockResolvedValue(null),
     searchCatalogTitles: jest.fn().mockResolvedValue([])
 };
 jest.mock('../../src/services/catalog', () => mockCatalogService);
@@ -80,6 +81,7 @@ beforeEach(() => {
     process.env.PUBLIC_READ_ENABLED = 'true';
     apiKeyService.validateApiKey.mockResolvedValue(null);
     mockCatalogService.getShowByImdbId.mockResolvedValue(SHOW);
+    mockCatalogService.getShowMetaByImdbId.mockResolvedValue(SHOW);
     mockSkipService.getShowSegmentSummary.mockResolvedValue(null);
     mockSkipService.buildShowSegmentSummary.mockResolvedValue(null);
     mockSkipService.getShowSegmentRows.mockResolvedValue([]);
@@ -97,6 +99,7 @@ describe('episodes route and segment summaries', () => {
         mockSkipService.getShowSegmentSummary.mockResolvedValue(SUMMARY);
         const res = await request(app).get('/api/v1/shows/tt0000001/episodes');
         expect(res.statusCode).toBe(200);
+        expect(mockCatalogService.getShowMetaByImdbId).toHaveBeenCalledWith('tt0000001');
         expect(mockSkipService.getShowSegmentRows).not.toHaveBeenCalled();
         const ep1 = res.body.episodes.find(e => e.episode === 1);
         expect(ep1.live).toEqual(['Intro']);
@@ -109,7 +112,7 @@ describe('episodes route and segment summaries', () => {
         mockSkipService.getShowSegmentRows.mockResolvedValue([
             { videoId: 'tt0000002:1:1', label: 'Intro', start: 12, end: 105, votes: 5, verified: true, source: 'theintrodb' }
         ]);
-        mockCatalogService.getShowByImdbId.mockResolvedValue({
+        mockCatalogService.getShowMetaByImdbId.mockResolvedValue({
             ...SHOW,
             imdbId: 'tt0000002',
             episodes: { '1:1': { season: 1, episode: 1, count: 1, segments: [] } }

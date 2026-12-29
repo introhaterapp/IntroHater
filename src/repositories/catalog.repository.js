@@ -76,6 +76,58 @@ class CatalogRepository extends BaseRepository {
         return result;
     }
 
+    // The show doc with every episode's baked segments stripped
+    // server-side. The episodes route needs episode metadata plus
+    // segment statuses (which come from the segment summary), not
+    // the bake itself; for a long-running show the bake is most of
+    // the doc's bytes, and reads on this Atlas tier cost seconds
+    // per hundred KB, so the full doc made that route's cold build
+    // cost more than the aggregation the summary replaced. The
+    // strip filters the segments key out of each episode object
+    // rather than picking fields, so every other episode and
+    // top-level field survives untouched. Cached under its own
+    // key: a stripped doc must never reach a caller that needs
+    // the bake.
+    async findShowMetaByImdbId(imdbId) {
+        await this.ensureInit();
+        const cacheKey = `meta:${imdbId}`;
+        if (this.cache.has(cacheKey)) {
+            return this.cache.get(cacheKey);
+        }
+        const docs = await this.collection.aggregate([
+            { $match: { imdbId } },
+            {
+                $addFields: {
+                    episodes: {
+                        $arrayToObject: {
+                            $map: {
+                                input: { $objectToArray: { $ifNull: ['$episodes', {}] } },
+                                as: 'ep',
+                                in: {
+                                    k: '$$ep.k',
+                                    v: {
+                                        $arrayToObject: {
+                                            $filter: {
+                                                input: { $objectToArray: '$$ep.v' },
+                                                as: 'f',
+                                                cond: { $ne: ['$$f.k', 'segments'] }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        ]).toArray();
+        const result = docs[0] || null;
+        if (result) {
+            this.cache.set(cacheKey, result);
+        }
+        return result;
+    }
+
     async findByTitle(title) {
         await this.ensureInit();
         const normalizedTitle = title.toLowerCase().replace(/[^a-z0-9]/g, '');

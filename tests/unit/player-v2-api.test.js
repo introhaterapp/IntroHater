@@ -33,6 +33,7 @@ jest.mock('../../src/services/skip-service', () => mockSkipService);
 
 const mockCatalogService = {
     getShowByImdbId: jest.fn().mockResolvedValue(null),
+    getShowMetaByImdbId: jest.fn().mockResolvedValue(null),
     searchCatalogTitles: jest.fn().mockResolvedValue([])
 };
 jest.mock('../../src/services/catalog', () => mockCatalogService);
@@ -122,7 +123,7 @@ describe('GET /api/v1/search', () => {
 
 describe('GET /api/v1/shows/:imdbId/episodes skipTimes', () => {
     beforeEach(() => {
-        mockCatalogService.getShowByImdbId.mockResolvedValue({
+        mockCatalogService.getShowMetaByImdbId.mockResolvedValue({
             imdbId: 'tt0000001',
             title: 'Fixture Show',
             year: '2020',

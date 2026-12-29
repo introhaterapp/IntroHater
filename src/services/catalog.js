@@ -175,6 +175,14 @@ async function getShowByImdbId(imdbId) {
     return await catalogRepository.findByImdbId(imdbId);
 }
 
+// Metadata-only show read (no baked segments) for callers that
+// get their segment data from the segment summary instead of
+// the bake; see CatalogRepository.findShowMetaByImdbId.
+async function getShowMetaByImdbId(imdbId) {
+    await ensureInit();
+    return await catalogRepository.findShowMetaByImdbId(imdbId);
+}
+
 async function getShowByTitle(title) {
     await ensureInit();
     return await catalogRepository.findByTitle(title);
@@ -322,6 +330,7 @@ module.exports = {
     getCatalogStats,
     bakeShowSegments,
     getShowByImdbId,
+    getShowMetaByImdbId,
     getShowByTitle,
     searchCatalogTitles,
     fetchMetadata
