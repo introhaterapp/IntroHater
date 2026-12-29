@@ -586,6 +586,7 @@ export default function App() {
     tbItemId?: number;
     tbFileId?: number;
   }>({});
+  const streamNameRef = useRef('');
   const directRef = useRef<(() => void) | null>(null);
   const expectedRef = useRef<number | null>(null);
   const advancingRef = useRef<number | null>(null);
@@ -930,6 +931,9 @@ export default function App() {
 
   /* ---------------- the ladder ---------------- */
   function stopDirect() {
+    setNowPlaying('');
+    setVideoStarted(false);
+    streamNameRef.current = '';
     directRef.current?.();
     directRef.current = null;
     destroyHls();
@@ -983,7 +987,7 @@ export default function App() {
         setWatchStatus({ kind: 'err', msg });
       }
     };
-    directRef.current = watchDirect(v, failed, onPicture);
+    directRef.current = watchDirect(v, failed, () => onPicture(name));
     const isHls = /\.m3u8($|[?#])/i.test(url);
     if (isHls && !v.canPlayType('application/vnd.apple.mpegurl') && Hls.isSupported()) {
       const hls = new Hls();
@@ -1004,7 +1008,8 @@ export default function App() {
     });
   }
 
-  function onPicture() {
+  function onPicture(name: string) {
+    setNowPlaying(name ? 'Now playing: ' + name : '');
     setNeedsTap(false);
     setActivityOpen(false);
     setVideoStarted(true);
@@ -1100,7 +1105,6 @@ export default function App() {
     segmentsLoadedForRef.current = '';
     attachSource(resolved.url, resolved.name || c.filename);
     setBlockedPlay(null);
-    setNowPlaying('Now playing: ' + (resolved.name || c.filename));
     setWatchStatus(EMPTY_STATUS);
     // The expected length is computed in the background too:
     // it needs catalog and segments calls, and making the
@@ -1191,7 +1195,8 @@ export default function App() {
       // pulls the file into the device and repackages it: video
       // copied untouched, only undecodable audio re-encoded,
       // nothing uploaded anywhere.
-      const attemptConvert = async (u: string, label: string, door: string, olabel: string): Promise<boolean> => {
+      const attemptConvert = async (u: string, filename: string, door: string): Promise<boolean> => {
+        const label = shortName(filename);
         // Heartbeat: a conversion that goes quiet (a slow
         // source, a heavy file) must still say it is alive.
         // The overlay shows the last log line, so a periodic
@@ -1221,18 +1226,19 @@ export default function App() {
           );
         }, 8000);
         try {
-          return await attemptConvertInner(u, label, door, olabel, deadlineAt);
+          return await attemptConvertInner(u, filename, door, deadlineAt);
         } finally {
           clearInterval(heartbeat);
         }
       };
       const attemptConvertInner = async (
         u: string,
-        label: string,
+        filename: string,
         door: string,
-        olabel: string,
         deadlineAt: number,
       ): Promise<boolean> => {
+        const label = shortName(filename);
+        const olabel = sourceLabel(filename);
         // Streaming conversion first, where the platform has
         // MediaSource: playback starts on the first converted
         // fragment instead of after the whole file. A typed
@@ -1257,6 +1263,7 @@ export default function App() {
             setStreamState('converting');
             setOverlayLine({ label: olabel, stage: 'starting the conversion' });
             destroyHls();
+            streamNameRef.current = filename;
             streamingRef.current = true;
             const handle = await convertToMp4Stream(u, vEl, {
               deadlineAt,
@@ -1276,7 +1283,7 @@ export default function App() {
               onFirstFrame: () => {
                 streamPlaying = true;
                 streamPlayableRef.current = true;
-                logActivity('The converted copy of ' + label + ' is playing, the rest is still converting');
+                logActivity('The first part of ' + label + ' is ready, the rest is still converting');
                 setWatchStatus({
                   msg: 'That file would not play directly, so this is the copy your browser converted.',
                 });
@@ -1393,12 +1400,12 @@ export default function App() {
             playSeqRef.current === seqAtStart &&
             currentTargetRef.current === target
           ) {
-            logActivity('Converted ' + label + ', playing the converted copy');
+            logActivity('Converted ' + label + ', opening the converted copy');
             setWatchStatus({
               msg: 'That file would not play directly, so this is the copy your browser converted.',
             });
             segmentsLoadedForRef.current = '';
-            attachSource(blobUrl, label);
+            attachSource(blobUrl, filename);
             setConvertUi(null);
             return true;
           }
@@ -1547,7 +1554,7 @@ export default function App() {
         };
         if (apiUrl && !/\.m3u8($|\?)/i.test(apiUrl)) {
           if (await bandOk(apiUrl)) {
-            if (await attemptConvert(apiUrl, shortName(c2.filename), 'TorBox link', sourceLabel(c2.filename))) return true;
+            if (await attemptConvert(apiUrl, c2.filename, 'TorBox link')) return true;
           } else {
             logActivity(shortName(c2.filename) + ': its length does not match this episode, not converting it');
             return playSeqRef.current !== seqAtStart;
@@ -1559,7 +1566,7 @@ export default function App() {
         const srcUrl = resolved && resolved.url ? resolved.url : null;
         if (srcUrl && srcUrl !== apiUrl && !/\.m3u8($|\?)/i.test(srcUrl)) {
           if (await bandOk(srcUrl)) {
-            if (await attemptConvert(srcUrl, shortName(c2.filename), 'addon link', sourceLabel(c2.filename))) return true;
+            if (await attemptConvert(srcUrl, resolved?.name || c2.filename, 'addon link')) return true;
           }
         }
         return playSeqRef.current !== seqAtStart;
@@ -2103,7 +2110,6 @@ export default function App() {
         tbItemId: res.tbItemId,
         tbFileId: res.tbFileId,
       };
-      setNowPlaying('Now playing: ' + res.name);
       setWatchStatus(EMPTY_STATUS);
       if (!knownTarget) void identifyAndAttach(res.name);
     } catch (e) {
@@ -2163,7 +2169,6 @@ export default function App() {
     currentTargetRef.current = null;
     setWatchTarget(null);
     attachSource(url, file.name);
-    setNowPlaying('Now playing: ' + file.name);
     void identifyAndAttach(file.name);
   }
 
@@ -2403,6 +2408,7 @@ export default function App() {
       lastTimeRef.current = t;
     };
     const onEnded = () => {
+      setNowPlaying('');
       const binge = bingeRef.current;
       if (binge && binge.state === 'READY') {
         void switchToNext();
@@ -2411,7 +2417,7 @@ export default function App() {
       }
     };
     const onPlaying = () => {
-      if (streamingRef.current && v.videoWidth > 0 && !v.paused) onPicture();
+      if (streamingRef.current && v.videoWidth > 0 && !v.paused) onPicture(streamNameRef.current);
     };
 
     v.addEventListener('timeupdate', onTime);

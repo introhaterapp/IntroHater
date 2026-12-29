@@ -20,4 +20,10 @@ Production baseline arm103, local base `736612a`, branch `chatgpt/player-audit-f
 - Verification. `node node_modules/jest/bin/jest.js --runInBand convert-policy direct-watch` passed 26 tests, including fake media, cap, stalled ready state, late playing, immediate error and private constant parity. Static check found one direct src assignment. No physical iPhone or live provider test.
 - Setup. The supplied Linux native packages prevented Jest resolution on Windows. Installed Windows binaries and TypeScript locally with npm --no-save --package-lock=false --ignore-scripts. No manifest or lock changes. Initial TypeScript check reported event target and provider typing errors, reviewed below.
 
+### 2. Medium, Now playing described an unstarted or superseded file
+
+- Evidence. `web/src/player/App.tsx` set the label immediately after src assignment at base lines 1066, 2087, 2148 and 2248. The conversion pool could then choose a different candidate without changing it.
+- Fix. Teardown, reset and ended clear it. Only onPicture publishes a name, after playing with video dimensions. The direct listener captures the specific filename and the conversion paths carry the selected file's full name independently of the short log label. The first append log no longer claims playback.
+- Verification. `node node_modules/jest/bin/jest.js --runInBand direct-watch` passed 5 tests including replacing a pending file and waiting for a gesture. Checked every setNowPlaying site and both onPicture callers in the component.
+
 ## Final checks and local commits

@@ -31,6 +31,21 @@ test('ready state alone cannot strand an attach and a late playing event is igno
     expect(started).not.toHaveBeenCalled();
 });
 
+test('replacement publishes only the name of the file that actually plays', () => {
+    const v = media(), publish = jest.fn();
+    const cancel = watchDirect(v, jest.fn(), () => publish('first'));
+    cancel();
+    const stop = watchDirect(v, jest.fn(), () => publish('second'));
+    v.paused = true;
+    v.dispatchEvent(new Event('playing'));
+    jest.advanceTimersByTime(50000);
+    expect(publish).not.toHaveBeenCalled();
+    v.paused = false;
+    v.dispatchEvent(new Event('playing'));
+    expect(publish.mock.calls).toEqual([['second']]);
+    stop();
+});
+
 test('growing buffer can extend only to 45 seconds', () => {
     const v = media(), fail = jest.fn();
     v.buffered = { length: 1, start: () => 0, end: () => performance.now() / 1000 };
