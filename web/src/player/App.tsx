@@ -190,21 +190,24 @@ function PlayerControls(props: {
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const id = setInterval(() => {
-      const v = props.videoRef.current;
-      if (!v) return;
-      setT(v.currentTime || 0);
-      if (isFinite(v.duration) && v.duration > 0) setDur(v.duration);
+    const v = props.videoRef.current;
+    if (!v) return;
+    const sync = () => {
+      const time = v.currentTime || 0;
+      setT(time);
+      setDur(Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0);
       setPlaying(!v.paused && !v.ended);
       setMuted(v.muted);
       setVol(v.volume);
-      try {
-        if (v.buffered && v.buffered.length) setBuf(v.buffered.end(v.buffered.length - 1));
-      } catch {
-        /* buffered ranges can throw mid-source-change */
-      }
-    }, 250);
-    return () => clearInterval(id);
+      setBuf(bufferedEndAt(v.buffered, time));
+    };
+    const events = ['emptied', 'loadedmetadata', 'durationchange', 'timeupdate', 'progress', 'volumechange', 'play', 'pause', 'ended'];
+    events.forEach(event => v.addEventListener(event, sync));
+    sync();
+    return () => {
+      events.forEach(event => v.removeEventListener(event, sync));
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+    };
   }, [props.videoRef]);
 
   const poke = () => {
@@ -229,7 +232,7 @@ function PlayerControls(props: {
   const toggle = () => {
     const v = props.videoRef.current;
     if (!v) return;
-    if (v.paused) void v.play();
+    if (v.paused) void v.play()?.catch(() => {});
     else v.pause();
     poke();
   };
@@ -265,6 +268,20 @@ function PlayerControls(props: {
       <div
         className="pcBar"
         ref={barRef}
+        role="slider"
+        aria-label="Seek"
+        aria-valuemin={0}
+        aria-valuemax={dur}
+        aria-valuenow={Math.min(t, dur)}
+        aria-valuetext={fmtTime(t) + (props.converting ? ' elapsed' : ' of ' + fmtTime(dur))}
+        tabIndex={dur ? 0 : -1}
+        onKeyDown={(e) => {
+          if (!dur) return;
+          const delta = { ArrowLeft: -10, ArrowDown: -10, ArrowRight: 10, ArrowUp: 10, Home: -dur, End: dur }[e.key];
+          if (delta === undefined) return;
+          e.preventDefault();
+          jump(delta);
+        }}
         onClick={(e) => {
           const v = props.videoRef.current;
           if (v && dur) v.currentTime = ratioAt(e.clientX) * dur;
@@ -276,16 +293,16 @@ function PlayerControls(props: {
         }}
         onMouseLeave={() => setHover(null)}
       >
-        <div className="pcBuffered" style={{ width: (dur ? (buf / dur) * 100 : 0) + '%' }} />
+        <div className="pcBuffered" style={{ width: (dur ? Math.min(100, (buf / dur) * 100) : 0) + '%' }} />
         <div className="pcPlayed" style={{ width: (dur ? (t / dur) * 100 : 0) + '%' }} />
         {dur > 0 &&
-          props.segments.map((sg, i) => (
+          props.segments.filter(sg => sg.start < dur).map((sg, i) => (
             <div
               key={i}
               className={'segTlSeg ' + sg.label.toLowerCase()}
               style={{
                 left: (sg.start / dur) * 100 + '%',
-                width: Math.max(0.7, ((sg.end - sg.start) / dur) * 100) + '%',
+                width: Math.min(dur - sg.start, Math.max(0.007 * dur, sg.end - sg.start)) / dur * 100 + '%',
               }}
             />
           ))}
@@ -328,6 +345,7 @@ function PlayerControls(props: {
           )}
         </button>
         <input
+          aria-label="Volume"
           className="pcVol"
           type="range"
           min={0}
@@ -2660,7 +2678,7 @@ export default function App() {
           <input
             type="file"
             accept="video/*,.mkv,.ts,.m2ts"
-            style={{ display: 'none' }}
+            className="fileControl"
             onChange={(ev) => {
               const f = ev.currentTarget.files && ev.currentTarget.files[0];
               if (f) playLocalFile(f);
@@ -2773,7 +2791,7 @@ export default function App() {
             onClick={() => {
               const v = videoRef.current;
               if (!v) return;
-              if (v.paused) void v.play();
+              if (v.paused) void v.play()?.catch(() => {});
               else v.pause();
             }}
           />
@@ -2843,11 +2861,11 @@ export default function App() {
                   {overlayLine
                     ? overlayLine.label +
                       ' · ' +
-                      overlayLine.stage +
-                      ' · ' +
-                      Math.max(0, Math.round((Date.now() - (playStartedAtRef.current || Date.now())) / 1000)) +
-                      's'
+                      overlayLine.stage
                     : activity[activity.length - 1].replace(/^\d+s · /, '')}
+                  {overlayLine && <span aria-hidden="true">
+                    {' · ' + Math.max(0, Math.round((Date.now() - (playStartedAtRef.current || Date.now())) / 1000)) + 's'}
+                  </span>}
                 </p>
               )}
               {convertUi && (
@@ -3044,7 +3062,7 @@ export default function App() {
                 <input
                   type="file"
                   accept="video/*,.mkv,.ts,.m2ts"
-                  style={{ display: 'none' }}
+                  className="fileControl"
                   onChange={(ev) => {
                     const f = ev.currentTarget.files && ev.currentTarget.files[0];
                     if (f) playLocalFile(f);

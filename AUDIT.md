@@ -102,4 +102,16 @@ The commit hook flagged a pre-existing unused catch binding at skip-service.js:6
 - Fix. While converting, retain elapsed position with unknown total, hide the percentage in `components/Home.tsx` and defer duration-based binge decisions until completion. Use only a contiguous buffered range, compute the next target for direct and converted sources, and guard it by generation. Reset the binge machine on every switch. Ignore partial lengths when classifying or clamping skip targets.
 - Verification. Checked the timeupdate and seek handlers, the 95% predicate and next-state transitions. Both component runs switched to the expected next episode. Full `npm.cmd run test:unit -- --runInBand` passed 750 tests in 79 suites at this point.
 
+### 15. Medium, stale controls and inaccessible interactions
+
+- Evidence. `web/src/player/App.tsx:PlayerControls` polled every 250ms while hidden and never cleared duration or buffer on empty media. A 14px click-only seek bar had no keyboard path, conversion markers could render beyond 100%, and elapsed seconds updated a live region every second. `player.css` hid focused controls and left video height to metadata. `components/Modals.tsx` lacked dialog semantics and focus management. Four file inputs inside labels were removed from keyboard navigation by display:none.
+- Fix. Sync controls on media events including emptied. Clamp markers to available media, add keyboard and accessible slider state, label volume and keep focus visible. Enlarge the seek hit area, reserve a contained 16:9 surface, move the readout onto its own line on narrow screens, and keep elapsed ticks out of live announcements. Label dialogs, cycle and restore focus, and keep file inputs keyboard reachable. Preserve one-line status, fixed activity height and the Beta tag.
+- Verification. Both local component simulations also checked a 10s keyboard seek, opening the picker, initial dialog focus, Escape and focus restoration. TypeScript and build passed. CSS inspection only for device geometry, no physical touch or screen-reader pass.
+
+### 16. Low, repeated full-series filtering
+
+- Evidence. `web/src/player/components/ShowPage.tsx` filtered all episodes separately for each season pill on every render, in addition to active-season and intro counts.
+- Fix. Build a memoized per-season map and intro count once per show. Preserve original order within each season and numeric season order.
+- Verification. Inspected the filter, resume and pill consumers. Strict web check and Astro build passed.
+
 ## Final checks and local commits

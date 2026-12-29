@@ -94,6 +94,17 @@ export default function ShowPage(props: ShowPageProps) {
     () => new Set(props.cloudMatches.filter((m) => m.imdbId === imdbId).map((m) => m.videoId)),
     [props.cloudMatches, imdbId],
   );
+  const seasonIndex = useMemo(() => {
+    const groups = new Map<number, EpisodeInfo[]>();
+    let intros = 0;
+    for (const ep of show?.episodes ?? []) {
+      const group = groups.get(ep.season) ?? [];
+      group.push(ep);
+      groups.set(ep.season, group);
+      if (ep.live.includes('Intro')) intros++;
+    }
+    return { groups, seasons: [...groups.keys()].sort((a, b) => a - b), intros };
+  }, [show]);
 
   if (failed) {
     return (
@@ -137,10 +148,9 @@ export default function ShowPage(props: ShowPageProps) {
     );
   }
 
-  const seasons = [...new Set(show.episodes.map((e) => e.season))].sort((a, b) => a - b);
+  const { groups, seasons, intros: withIntro } = seasonIndex;
   const activeSeason = season !== null && seasons.includes(season) ? season : seasons[0];
-  const seasonEps = show.episodes.filter((e) => e.season === activeSeason);
-  const withIntro = show.episodes.filter((e) => e.live.includes('Intro')).length;
+  const seasonEps = groups.get(activeSeason) ?? [];
   const resume = props.continueFor(imdbId);
   const watched = props.watchedInSeason(imdbId, activeSeason);
 
@@ -216,7 +226,7 @@ export default function ShowPage(props: ShowPageProps) {
 
       <div className="seasonPills">
         {seasons.map((s) => {
-          const eps = show.episodes.filter((e) => e.season === s);
+          const eps = groups.get(s)!;
           const anySkips = eps.some((e) => e.segmentCount > 0);
           const seen = props.watchedInSeason(imdbId, s).size;
           return (

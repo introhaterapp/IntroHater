@@ -3,7 +3,7 @@
  * copy A, verbatim), the manual source picker, and the
  * identification chooser for ambiguous files.
  */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { fmtSize, fmtTime } from '../lib/debrid/parse';
 import { COPY_A_NO_ADDON } from '../lib/player/copy';
@@ -15,16 +15,39 @@ import { AddonForm } from './SettingsPanel';
 import type { PlayTarget } from './shared';
 
 function Back({ children, onClose }: { children: ComponentChildren; onClose: () => void }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const headingId = useId();
+  useEffect(() => {
+    const previous = document.activeElement;
+    const panel = dialog.current;
+    const heading = panel?.querySelector('h3');
+    if (heading) heading.id = headingId;
+    panel?.focus();
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, [headingId]);
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') onClose();
+      if (ev.key !== 'Tab' || !dialog.current) return;
+      const items = dialog.current.querySelectorAll<HTMLElement>(
+        'button:enabled, input:enabled:not([type="hidden"]), select:enabled, a[href], [tabindex="0"]',
+      );
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (document.activeElement === dialog.current || document.activeElement === (ev.shiftKey ? first : last)) {
+        ev.preventDefault();
+        (ev.shiftKey ? last : first)?.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
     <div className="modalBack" onClick={onClose}>
-      <div className="modal" onClick={(ev) => ev.stopPropagation()}>
+      <div className="modal" ref={dialog} role="dialog" aria-modal="true" aria-labelledby={headingId}
+        tabIndex={-1} onClick={(ev) => ev.stopPropagation()}>
         {children}
       </div>
     </div>
@@ -54,7 +77,7 @@ export function ConnectModal({
           <input
             type="file"
             accept="video/*,.mkv,.ts,.m2ts"
-            style={{ display: 'none' }}
+            className="fileControl"
             onChange={(ev) => {
               const f = ev.currentTarget.files && ev.currentTarget.files[0];
               if (f) onLocalFile(f);
@@ -209,7 +232,7 @@ export function SourcePickerModal(props: PickerProps) {
           <input
             type="file"
             accept="video/*,.mkv,.ts,.m2ts"
-            style={{ display: 'none' }}
+            className="fileControl"
             onChange={(ev) => {
               const f = ev.currentTarget.files && ev.currentTarget.files[0];
               if (f) props.onLocalFile(f);

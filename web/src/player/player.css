@@ -197,6 +197,8 @@
 }
 .ihp video {
   width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
   display: block;
   max-height: 62vh;
   background: #000;
@@ -753,6 +755,17 @@
   margin: 0 0 10px;
   font-size: 1.05rem;
 }
+.ihp input.fileControl {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.ihp label.btn:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.ihp .promptBtn, .ihp .promptDismiss, .ihp .undoToast { z-index: 1; }
 .ihp .promptBtn {
   position: absolute;
   right: 16px;
@@ -879,6 +892,7 @@
   transition: opacity 0.25s ease;
   color: #f5efe3;
 }
+.ihp .playerControls:focus-within,
 .ihp .playerControls.show { opacity: 1; pointer-events: auto; }
 .ihp .playerWrap:hover .playerControls { opacity: 1; pointer-events: auto; }
 .ihp .pcBar {
@@ -896,6 +910,15 @@
   background: rgba(245, 239, 227, 0.3);
   border-radius: 999px;
   pointer-events: none;
+}
+.ihp .pcBar::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.ihp .pcBar:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
 }
 .ihp .pcPlayed {
   position: absolute;
@@ -956,6 +979,15 @@
 .ihp .pcVol { width: 74px; accent-color: var(--accent); }
 @media (pointer: coarse) {
   .ihp .pcVol { display: none; }
+  .ihp .pcBtn { min-width: 40px; height: 40px; }
+}
+@media (max-width: 560px) {
+  .ihp .pcRow { gap: 2px; justify-content: space-between; flex-wrap: wrap; }
+  .ihp .pcBtn { padding: 0 4px; }
+  .ihp .pcTime { order: -1; flex-basis: 100%; white-space: nowrap; }
+  .ihp .pcSpacer, .ihp .pcVol { display: none; }
+  .ihp .promptBtn { bottom: 100px; right: 54px; }
+  .ihp .promptDismiss { bottom: 100px; }
 }
 .ihp .watchTitle { margin: 4px 0 10px; font-size: 1.15rem; }
 .ihp .nowPlaying { color: var(--muted); font-size: 0.88rem; margin: 8px 0 0; overflow-wrap: anywhere; }
