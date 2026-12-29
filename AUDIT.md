@@ -133,3 +133,44 @@ The commit hook flagged a pre-existing unused catch binding at skip-service.js:6
 - Verification. `tests/unit/player-media.test.js` checks lazy resolution and preservation of both IDs including file zero. `node node_modules/.audit-tools/manual.cjs timeout` and `node node_modules/.audit-tools/manual.cjs error` extend the component runs in finding 13. Both retried the previously failed file through the picker, preserved 71s, hid its label until playing and cleared the persisted failure.
 
 ## Final checks and local commits
+
+Branch `chatgpt/player-audit-fixes-2026-12-28`, based on `736612a` (arm103). Twelve local fix commits address 19 findings, including all five priorities. Direct attaches now have a 15s inactivity budget and 45s maximum, and the filename follows the playing picture. Season and search optimizations preserved response bytes in the local comparisons. The iOS change narrows the silent-audio case when the probe can identify an unsupported track. No push, deployment or production change.
+
+### Verification on the final player changes
+
+| Command | Outcome |
+|---|---|
+| `npm.cmd run test:unit -- --runInBand` | 752 passed in 79 suites. Jest warned about delayed exit, then exited with code 0 without force. |
+| `node node_modules/jest/bin/jest.js --runInBand --detectOpenHandles direct-watch player-media conversion-attempt convert-policy show-rows-repository show-summary-routes` | 61 passed in 6 suites, no open handles reported. |
+| `npm.cmd run test:integration -- --runInBand` | 10 passed in 3 suites. Two existing valid report and submission cases are explicitly skipped in `tests/integration/api.test.js`. Some service initialization logs report no MongoDB connection. The isolated database comparisons are separate. |
+| `node_modules/.bin/tsc.cmd --noEmit -p web/tsconfig.json` | Passed. |
+| `npm.cmd run build` with `ASTRO_TELEMETRY_DISABLED=1` | 18 pages built. The wrapper restored the public conversion stub. Vite warned about the 741.00 kB player chunk (234.40 kB gzip). |
+| `git diff --check 736612a..HEAD` | Passed. Inspected all changed paths in the commit range. No private engine, environment files, generated output or dependency changes. No credential literals found in added lines. |
+| `git check-ignore -v web/src/player/lib/player/private/convert.impl.ts` and `Get-FileHash -Algorithm MD5 web/src/player/lib/player/private/convert.impl.ts` | Ignored by .gitignore line 50, untracked, unchanged MD5 `53bfb591a61ef60d0150da8feb32b402`. |
+
+The local simulation and comparison scripts referenced above remain in ignored `node_modules/.audit-tools` in this working copy. The regression suites in `tests/unit` are committed. No private engine source is needed by the simulations.
+
+### Remaining limits and deferred work
+
+- **Medium.** Finding 11 documents two private engine limitations. The public interface cannot cancel a worker before it returns a handle, and a hidden Content-Range can mislead its size probe. Both require coordinated private changes.
+- **Medium.** Findings 3 and 5 retain the cost of reading store-only episode documents and uncertainty for unreadable or mixed audio headers. Further reduction needs representative production profiling or reliable track selection evidence. Neither production latency nor physical iOS playback, touch, screen reader or real provider behavior was measured.
+- **Low.** The build warning identifies a large player bundle. No measured startup regression justified changing the loading strategy in this audit. The full Jest run also logged process listener warnings. The targeted handle check did not isolate a player leak, so no shared test infrastructure was changed.
+
+### Fix commits in order
+
+| Commit | Change |
+|---|---|
+| `bf5059a` | Direct watchdog and episode fallback ladder |
+| `527024e` | Filename tied to actual playback |
+| `ec67aff` | Concurrent season reads with independent fallback |
+| `c5babc6` | Indexed search coverage reads |
+| `39db473` | MP4 sample entries and late iOS audio recovery |
+| `14724ad` | Grouped season parsing and runtime validation |
+| `83042b9` | Provider and catalog timeouts, read-only link prefetch |
+| `634b926` | Conversion deadlines and media ownership |
+| `0422451` | Retry isolation, resume and episode progress |
+| `5c839b3` | Accessible controls and per-season episode indexing |
+| `c606551` | Picture dimensions arriving after playing |
+| `6dda170` | Source cache invalidation, provider IDs and successful retry history |
+
+The final documentation-only commit records this summary.
