@@ -746,15 +746,18 @@ router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAn
         // season's episode numbers; it now reads only this season's
         // docs.
         const episodeNumbers = new Set();
+        let seasonShow;
         try {
             // Season-sliced catalog read: only this season's
             // episode entries cross the wire. The enumeration
             // below applies the same season test to the sliced
             // keys the full doc would have produced, so the
             // candidate set (and therefore the response) is
-            // unchanged; only the bytes moved are fewer.
-            const show = await catalogService.getShowSeasonByImdbId(imdbId, season);
-            for (const key of Object.keys((show && show.episodes) || {})) {
+            // unchanged; only the bytes moved are fewer. The
+            // doc itself is kept: the batched read below serves
+            // the bake from these same entries.
+            seasonShow = await catalogService.getShowSeasonByImdbId(imdbId, season);
+            for (const key of Object.keys((seasonShow && seasonShow.episodes) || {})) {
                 const [s, e] = key.split(':').map(Number);
                 if (s === season && Number.isInteger(e)) episodeNumbers.add(e);
             }
@@ -797,34 +800,56 @@ router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAn
         try {
             medians = await durationObs.getMedianDurations(sortedEpisodes.map(ep => `${imdbId}:${season}:${ep}`));
         } catch { medians = new Map(); }
-        // Bounded fan-out: the per-episode reads are independent,
-        // so run a few at a time instead of one after another.
         const built = new Map();
-        const queue = [...sortedEpisodes];
-        const workers = Array.from({ length: Math.min(6, queue.length) }, async () => {
-            for (;;) {
-                const ep = queue.shift();
-                if (ep === undefined) return;
-                const videoId = `${imdbId}:${season}:${ep}`;
-                const raw = await skipService.getSegments(videoId) || [];
-                if (!raw.length) continue;
-                const durationMedian = medians.get(videoId) ?? null;
-                const byLabel = {};
-                for (const seg of raw) {
-                    const { source: _source, contributors: _contributors, ...rest } = seg;
-                    const shaped = {
-                        ...rest,
-                        referenceDuration: (typeof rest.sourceDuration === 'number' && Number.isFinite(rest.sourceDuration)) ? rest.sourceDuration : null,
-                        durationObservations: durationMedian
-                    };
-                    const label = shaped.label || 'Intro';
-                    if (!byLabel[label]) byLabel[label] = [];
-                    byLabel[label].push(shaped);
-                }
-                if (Object.keys(byLabel).length) built.set(ep, byLabel);
+        const shapeEpisode = (ep, raw) => {
+            if (!raw.length) return;
+            const videoId = `${imdbId}:${season}:${ep}`;
+            const durationMedian = medians.get(videoId) ?? null;
+            const byLabel = {};
+            for (const seg of raw) {
+                const { source: _source, contributors: _contributors, ...rest } = seg;
+                const shaped = {
+                    ...rest,
+                    referenceDuration: (typeof rest.sourceDuration === 'number' && Number.isFinite(rest.sourceDuration)) ? rest.sourceDuration : null,
+                    durationObservations: durationMedian
+                };
+                const label = shaped.label || 'Intro';
+                if (!byLabel[label]) byLabel[label] = [];
+                byLabel[label].push(shaped);
             }
-        });
-        await Promise.all(workers);
+            if (Object.keys(byLabel).length) built.set(ep, byLabel);
+        };
+        // Batched season read first: the season's stored docs in
+        // one range read plus the slice above, with getSegments'
+        // own per-episode computation run in memory (see
+        // skipService.getSeasonSegmentsBatched). It returns
+        // null whenever it cannot vouch for the season, and the
+        // route then takes the per-episode fan-out below, so a
+        // batch failure can never serve less than today.
+        let batched = null;
+        try {
+            batched = await skipService.getSeasonSegmentsBatched(imdbId, season, sortedEpisodes, seasonShow);
+        } catch { batched = null; }
+        if (batched) {
+            for (const ep of sortedEpisodes) {
+                shapeEpisode(ep, batched.get(ep) || []);
+            }
+        } else {
+            // Bounded fan-out: the per-episode reads are
+            // independent, so run a few at a time instead of one
+            // after another.
+            const queue = [...sortedEpisodes];
+            const workers = Array.from({ length: Math.min(6, queue.length) }, async () => {
+                for (;;) {
+                    const ep = queue.shift();
+                    if (ep === undefined) return;
+                    const videoId = `${imdbId}:${season}:${ep}`;
+                    const raw = await skipService.getSegments(videoId) || [];
+                    shapeEpisode(ep, raw);
+                }
+            });
+            await Promise.all(workers);
+        }
         const episodes = {};
         for (const ep of sortedEpisodes) {
             if (built.has(ep)) episodes[String(ep)] = built.get(ep);

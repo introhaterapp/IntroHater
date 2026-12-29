@@ -326,6 +326,32 @@ class SkipRepository extends BaseRepository {
         }
         return [...episodes].sort((a, b) => a - b);
     }
+    // Every episode doc of one season of one show in a single
+    // range read, full stored segments included. The season
+    // route used to fan out into one findByFullId per episode
+    // (over a thousand round trips for the longest seasons);
+    // this is the batched replacement, bounded to exactly one
+    // season's docs by the same prefix range
+    // getSeasonStoreEpisodes enumerates with. Docs come back
+    // whole: the caller runs their segments through the same
+    // serve/merge pipeline the per-episode read uses, and the
+    // field-dropping projection getShowSegmentRows applies for
+    // the summary fold would change what that pipeline can
+    // serve here. Each doc also lands in the findByFullId
+    // cache under its own key, the same entries (same whole-doc
+    // shape) the fan-out would have populated.
+    async getSeasonEpisodeDocs(imdbId, season) {
+        const prefix = `${imdbId}:${season}:`;
+        const docs = await this.find(
+            { fullId: { $gte: prefix, $lt: `${prefix}~` } },
+            { batchSize: 1000 }
+        );
+        for (const doc of docs || []) {
+            if (doc && doc.fullId) this.cache.set(`full:${doc.fullId}`, doc);
+        }
+        return docs;
+    }
+
     // Review queue grouped by episode + label, candidates side by side
     // (the side-by-side review: compare timings on one timeline, pick
     // the right one). Only community submissions are reviewable here.

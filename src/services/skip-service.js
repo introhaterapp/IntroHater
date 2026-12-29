@@ -1155,6 +1155,110 @@ async function getSeasonStoreEpisodes(imdbId, season) {
     }
 }
 
+// Batched season read for the season route: what getSegments
+// would return for every candidate episode of one season,
+// computed from a constant number of reads instead of one
+// fan-out per episode (over a thousand sequential round trips
+// for the longest seasons, which is where that route's cold
+// cost lived). The per-episode computation is
+// getSegmentsUncached's own, step for step: the read cache
+// first; then the catalog bake for the episode when it holds
+// segments, and nothing else (series skips never join the bake
+// path); otherwise the episode's stored doc plus the series
+// doc's series-wide skips; and the same serve/merge tail, so
+// the verified pick, the unverified fallback and the
+// visibility gate all behave exactly as the per-episode read
+// behaves. The bake comes from the season slice the route
+// already fetched (slicedShow): the slice carries the same
+// episode entries the full doc getSegments reads, only the
+// other seasons never cross the wire. The season's stored
+// docs arrive in one range read (skipRepository
+// .getSeasonEpisodeDocs, which also fills the findByFullId
+// cache the fan-out would have filled), and every computed
+// episode lands in the read cache, so warm per-episode reads
+// after a batched season read hit the same entries the
+// fan-out would have left behind.
+//
+// Returns a Map of episode number -> served segments, or
+// null when the batch cannot vouch for the season: a read
+// failed, a stored shape was not the array the per-episode
+// read expects (its own read would throw and serve nothing
+// for the episode; the fallback reproduces that faithfully),
+// or the batch found no raw segment anywhere (a silent miss
+// must never serve less than the fan-out would). The route
+// falls back to the per-episode fan-out on null.
+async function getSeasonSegmentsBatched(imdbId, season, episodeNumbers, slicedShow) {
+    await ensureInit();
+    try {
+        const results = new Map();
+        const misses = [];
+        for (const ep of episodeNumbers || []) {
+            const cached = readCacheGet(`${imdbId}:${season}:${ep}`);
+            if (cached !== undefined) results.set(ep, cached);
+            else misses.push(ep);
+        }
+        if (!misses.length) return results;
+
+        // A failed slice fetch throws into the catch below and
+        // returns null (the fan-out then reproduces whatever
+        // the per-episode catalog read does); a null result is
+        // a show with no catalog doc, where the per-episode
+        // read takes the store path for every episode, exactly
+        // as the batch does with show = null.
+        const show = slicedShow !== undefined
+            ? slicedShow
+            : await catalogService.getShowSeasonByImdbId(imdbId, season);
+
+        const [docs, seriesDoc] = await Promise.all([
+            skipRepository.getSeasonEpisodeDocs(imdbId, season),
+            skipRepository.findByFullId(imdbId)
+        ]);
+        const byFullId = new Map();
+        for (const doc of docs || []) {
+            if (doc && doc.fullId) byFullId.set(doc.fullId, doc);
+        }
+        if (seriesDoc && seriesDoc.segments != null && !Array.isArray(seriesDoc.segments)) {
+            return null;
+        }
+        const seriesSkips = (seriesDoc && Array.isArray(seriesDoc.segments))
+            ? seriesDoc.segments.filter(s => s.seriesSkip)
+            : [];
+
+        let sawRaw = seriesSkips.length > 0;
+        for (const ep of misses) {
+            const videoId = `${imdbId}:${season}:${ep}`;
+            const epKey = `${season}:${ep}`;
+            const bake = show && show.episodes && show.episodes[epKey]
+                ? show.episodes[epKey].segments
+                : null;
+            let raw;
+            if (Array.isArray(bake) && bake.length > 0) {
+                sawRaw = true;
+                raw = bake.map(s => ({ ...s, videoId }));
+            } else {
+                if (bake != null && !Array.isArray(bake)) return null;
+                const doc = byFullId.get(videoId);
+                if (doc && doc.segments != null && !Array.isArray(doc.segments)) return null;
+                raw = doc && Array.isArray(doc.segments)
+                    ? doc.segments.map(s => ({ ...s, videoId }))
+                    : [];
+                if (raw.length) sawRaw = true;
+                if (seriesSkips.length) {
+                    raw = [...raw, ...seriesSkips.map(s => ({ ...s, videoId }))];
+                }
+            }
+            const served = mergeSegments(serveSegments(raw));
+            readCacheSet(videoId, served);
+            results.set(ep, served);
+        }
+        if (!sawRaw) return null;
+        return results;
+    } catch (e) {
+        log.error({ err: e.message, imdbId, season }, 'getSeasonSegmentsBatched error');
+        return null;
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Per-show segment summaries
 // ---------------------------------------------------------------------------
@@ -1423,6 +1527,7 @@ module.exports = {
     getSegmentsForShowWithTimes,
     getShowSegmentRows,
     getSeasonStoreEpisodes,
+    getSeasonSegmentsBatched,
     getShowSegmentSummary,
     buildShowSegmentSummary,
     refreshShowSegmentSummary,

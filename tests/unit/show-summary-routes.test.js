@@ -23,6 +23,7 @@ const mockSkipService = {
     getSegmentsForShowWithTimes: jest.fn().mockResolvedValue([]),
     getShowSegmentRows: jest.fn().mockResolvedValue([]),
     getSeasonStoreEpisodes: jest.fn().mockResolvedValue([]),
+    getSeasonSegmentsBatched: jest.fn().mockResolvedValue(null),
     getShowSegmentSummary: jest.fn().mockResolvedValue(null),
     buildShowSegmentSummary: jest.fn().mockResolvedValue(null),
     getShowCoverage: jest.fn().mockResolvedValue({ episodesWithSkips: 0, episodesTracked: 0, seasonsCovered: 0 }),
@@ -88,6 +89,7 @@ beforeEach(() => {
     mockSkipService.buildShowSegmentSummary.mockResolvedValue(null);
     mockSkipService.getShowSegmentRows.mockResolvedValue([]);
     mockSkipService.getSeasonStoreEpisodes.mockResolvedValue([]);
+    mockSkipService.getSeasonSegmentsBatched.mockResolvedValue(null);
     mockSkipService.getSegments.mockResolvedValue([]);
     mockDurationObs.getMedianDurations.mockResolvedValue(new Map());
 });
@@ -190,5 +192,44 @@ describe('season route and segment summaries', () => {
         expect(res.statusCode).toBe(200);
         expect(mockSkipService.getSeasonStoreEpisodes).toHaveBeenCalledWith('tt0000001', 1);
         expect(mockSkipService.buildShowSegmentSummary).toHaveBeenCalledWith('tt0000001');
+    });
+});
+
+describe('season route and the batched read', () => {
+    beforeEach(() => {
+        mockSkipService.getShowSegmentSummary.mockResolvedValue(SUMMARY);
+        mockSkipService.getSegments.mockImplementation(async (videoId) => {
+            if (videoId === 'tt0000001:1:1') {
+                return [{ start: 12, end: 105, label: 'Intro', votes: 5, verified: true, source: 'theintrodb' }];
+            }
+            return [];
+        });
+    });
+
+    it('serves from the batched read when it vouches for the season and never fans out', async () => {
+        mockSkipService.getSeasonSegmentsBatched.mockResolvedValue(new Map([
+            [1, [{ start: 12, end: 105, label: 'Intro', votes: 5, verified: true, source: 'theintrodb', sourceDuration: 1500 }]]
+        ]));
+        const res = await request(app).get('/api/v1/segments/tt0000001/1');
+        expect(res.statusCode).toBe(200);
+        expect(mockSkipService.getSegments).not.toHaveBeenCalled();
+        expect(Object.keys(res.body.episodes)).toEqual(['1']);
+        const seg = res.body.episodes['1'].Intro[0];
+        expect(seg).toMatchObject({ start: 12, end: 105, referenceDuration: 1500 });
+        expect(seg).not.toHaveProperty('source');
+    });
+
+    it('hands the batch the candidate episodes and the slice the enumeration read', async () => {
+        mockSkipService.getSeasonSegmentsBatched.mockResolvedValue(new Map());
+        await request(app).get('/api/v1/segments/tt0000001/1');
+        expect(mockSkipService.getSeasonSegmentsBatched).toHaveBeenCalledWith('tt0000001', 1, [1, 2], SHOW);
+    });
+
+    it('falls back to the per-episode fan-out when the batch returns null', async () => {
+        mockSkipService.getSeasonSegmentsBatched.mockResolvedValue(null);
+        const res = await request(app).get('/api/v1/segments/tt0000001/1');
+        expect(res.statusCode).toBe(200);
+        expect(mockSkipService.getSegments).toHaveBeenCalledWith('tt0000001:1:1');
+        expect(res.body.episodes['1'].Intro).toHaveLength(1);
     });
 });
