@@ -607,6 +607,23 @@ router.get('/shows/:imdbId/episodes', publicReadAuth, readRateLimiter, dailyAnon
     }
 });
 
+// Boot-time prewarm hook (services/prewarm): run the episodes
+// route's own cold path for one show, in-process, so its first
+// real reader lands on the SWR cache instead of paying the
+// payload build. This is the route's cache-miss branch verbatim
+// (build, then cache); a fresh hit is left alone. Returns true
+// when the show is cached afterwards.
+async function warmShowEpisodesCache(imdbId) {
+    const hit = showEpisodesCache.get(imdbId);
+    if (hit && Date.now() - hit.at < SHOW_EPISODES_FRESH_MS) return true;
+    const payload = await buildShowEpisodesPayload(imdbId);
+    if (payload) {
+        showEpisodesCache.set(imdbId, { at: Date.now(), payload });
+    }
+    return !!payload;
+}
+router.warmShowEpisodesCache = warmShowEpisodesCache;
+
 /**
  * @swagger
  * /api/v1/search:
@@ -730,7 +747,13 @@ router.get('/segments/:imdbId/:season', publicReadAuth, readRateLimiter, dailyAn
         // docs.
         const episodeNumbers = new Set();
         try {
-            const show = await catalogService.getShowByImdbId(imdbId);
+            // Season-sliced catalog read: only this season's
+            // episode entries cross the wire. The enumeration
+            // below applies the same season test to the sliced
+            // keys the full doc would have produced, so the
+            // candidate set (and therefore the response) is
+            // unchanged; only the bytes moved are fewer.
+            const show = await catalogService.getShowSeasonByImdbId(imdbId, season);
             for (const key of Object.keys((show && show.episodes) || {})) {
                 const [s, e] = key.split(':').map(Number);
                 if (s === season && Number.isInteger(e)) episodeNumbers.add(e);

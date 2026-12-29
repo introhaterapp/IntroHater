@@ -36,6 +36,7 @@ jest.mock('../../src/services/skip-service', () => mockSkipService);
 const mockCatalogService = {
     getShowByImdbId: jest.fn().mockResolvedValue(null),
     getShowMetaByImdbId: jest.fn().mockResolvedValue(null),
+    getShowSeasonByImdbId: jest.fn().mockResolvedValue(null),
     searchCatalogTitles: jest.fn().mockResolvedValue([])
 };
 jest.mock('../../src/services/catalog', () => mockCatalogService);
@@ -82,6 +83,7 @@ beforeEach(() => {
     apiKeyService.validateApiKey.mockResolvedValue(null);
     mockCatalogService.getShowByImdbId.mockResolvedValue(SHOW);
     mockCatalogService.getShowMetaByImdbId.mockResolvedValue(SHOW);
+    mockCatalogService.getShowSeasonByImdbId.mockResolvedValue(SHOW);
     mockSkipService.getShowSegmentSummary.mockResolvedValue(null);
     mockSkipService.buildShowSegmentSummary.mockResolvedValue(null);
     mockSkipService.getShowSegmentRows.mockResolvedValue([]);
@@ -144,6 +146,34 @@ describe('season route and segment summaries', () => {
         expect(mockSkipService.getSeasonStoreEpisodes).not.toHaveBeenCalled();
         expect(Object.keys(res.body.episodes)).toEqual(['1']);
         expect(res.body.episodes['1'].Intro).toHaveLength(1);
+    });
+
+    it('enumerates catalog episodes from the season slice, never the full doc', async () => {
+        mockSkipService.getShowSegmentSummary.mockResolvedValue(SUMMARY);
+        const res = await request(app).get('/api/v1/segments/tt0000001/1');
+        expect(res.statusCode).toBe(200);
+        expect(mockCatalogService.getShowSeasonByImdbId).toHaveBeenCalledWith('tt0000001', 1);
+        expect(mockCatalogService.getShowByImdbId).not.toHaveBeenCalled();
+    });
+
+    it('serves the same body from a sliced doc as from the full doc', async () => {
+        // The slice returns only the requested season's entries;
+        // the full doc also carries season 2. The season 1
+        // response must be identical either way.
+        mockSkipService.getShowSegmentSummary.mockResolvedValue(SUMMARY);
+        mockCatalogService.getShowSeasonByImdbId.mockResolvedValue({
+            ...SHOW,
+            episodes: { '1:1': SHOW.episodes['1:1'], '1:2': SHOW.episodes['1:2'] }
+        });
+        const sliced = await request(app).get('/api/v1/segments/tt0000001/1');
+        mockCatalogService.getShowSeasonByImdbId.mockResolvedValue({
+            ...SHOW,
+            episodes: { ...SHOW.episodes, '2:1': { season: 2, episode: 1, count: 1, segments: [] } }
+        });
+        const full = await request(app).get('/api/v1/segments/tt0000001/1');
+        expect(sliced.statusCode).toBe(200);
+        expect(full.statusCode).toBe(200);
+        expect(full.body).toEqual(sliced.body);
     });
 
     it('keeps the live store scan for shows with series-wide skips', async () => {

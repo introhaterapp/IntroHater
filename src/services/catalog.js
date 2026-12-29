@@ -183,6 +183,16 @@ async function getShowMetaByImdbId(imdbId) {
     return await catalogRepository.findShowMetaByImdbId(imdbId);
 }
 
+// Season-sliced show read for the season route: the doc with
+// only the requested season's episodes, cut server-side; see
+// CatalogRepository.findShowSeasonByImdbId. The route only
+// enumerates episode keys from the doc, so the other seasons'
+// entries (most of a large show's bytes) never cross the wire.
+async function getShowSeasonByImdbId(imdbId, season) {
+    await ensureInit();
+    return await catalogRepository.findShowSeasonByImdbId(imdbId, season);
+}
+
 async function getShowByTitle(title) {
     await ensureInit();
     return await catalogRepository.findByTitle(title);
@@ -331,6 +341,7 @@ module.exports = {
     bakeShowSegments,
     getShowByImdbId,
     getShowMetaByImdbId,
+    getShowSeasonByImdbId,
     getShowByTitle,
     searchCatalogTitles,
     fetchMetadata

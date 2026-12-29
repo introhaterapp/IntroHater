@@ -128,6 +128,82 @@ class CatalogRepository extends BaseRepository {
         return result;
     }
 
+    // The show doc with the episodes map cut down server-side to
+    // one season. The season route enumerates its candidate
+    // episodes from the catalog's keys for the requested season
+    // only; reading the full doc to do that moved every season's
+    // bake across the wire (867 KB for the largest show, ~10 s on
+    // this Atlas tier) to use a few dozen keys. The filter keeps
+    // an episode entry when the numeric season part of its key
+    // equals the requested season, which is exactly the test the
+    // route applies in JS (Number(parts[0]) === season): $convert
+    // with onError reproduces Number() semantics for zero-padded
+    // or malformed parts (they convert or fall to -1, which no
+    // valid season equals), and the route still re-checks every
+    // returned key itself, so the slice can only ever change how
+    // many bytes move, never what the route serves. $addFields,
+    // not $project, so every other field survives untouched.
+    // Cached under its own key, like the meta read: a sliced doc
+    // must never reach a caller that needs the full episodes map.
+    async findShowSeasonByImdbId(imdbId, season) {
+        await this.ensureInit();
+        const cacheKey = `season:${imdbId}:${season}`;
+        if (this.cache.has(cacheKey)) {
+            return this.cache.get(cacheKey);
+        }
+        const docs = await this.collection.aggregate([
+            { $match: { imdbId } },
+            {
+                $addFields: {
+                    episodes: {
+                        $arrayToObject: {
+                            $filter: {
+                                input: { $objectToArray: { $ifNull: ['$episodes', {}] } },
+                                as: 'ep',
+                                cond: {
+                                    $eq: [
+                                        {
+                                            $convert: {
+                                                input: { $arrayElemAt: [{ $split: ['$$ep.k', ':'] }, 0] },
+                                                to: 'int',
+                                                onError: -1,
+                                                onNull: -1
+                                            }
+                                        },
+                                        season
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        ]).toArray();
+        const result = docs[0] || null;
+        if (result) {
+            this.cache.set(cacheKey, result);
+        }
+        return result;
+    }
+
+    // Shows ranked by tracked episode count, largest first. The
+    // boot-time prewarm's supplement signal: the catalog's own
+    // size ranking for shows the segment summaries do not cover
+    // yet. Only the id and the count cross the wire.
+    async getLargestShows(limit) {
+        await this.ensureInit();
+        return await this.aggregate([
+            {
+                $project: {
+                    imdbId: 1,
+                    episodeCount: { $size: { $objectToArray: { $ifNull: ['$episodes', {}] } } }
+                }
+            },
+            { $sort: { episodeCount: -1 } },
+            { $limit: limit }
+        ]);
+    }
+
     async findByTitle(title) {
         await this.ensureInit();
         const normalizedTitle = title.toLowerCase().replace(/[^a-z0-9]/g, '');

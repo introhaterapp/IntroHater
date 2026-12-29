@@ -39,6 +39,7 @@ const wsTicker = require('./src/services/ws-ticker');
 
 const apiRoutes = require('./src/routes/api');
 const v1Routes = require('./src/routes/v1');
+const prewarmService = require('./src/services/prewarm');
 const clientEventsRoutes = require('./src/routes/events');
 const apiKeyRoutes = require('./src/routes/apiKeys');
 const installTokenRoutes = require('./src/routes/installTokens');
@@ -517,6 +518,14 @@ if (require.main === module) {
 
     const server = app.listen(PORT, () => {
         log.info({ port: PORT, publicUrl: PUBLIC_URL }, 'IntroHater running');
+        // Boot-time prewarm of the top shows' read paths
+        // (services/prewarm): fire-and-forget from inside the
+        // listen callback, so the server is already accepting
+        // requests and startup is never delayed by it.
+        // PREWARM=off disables it.
+        if (process.env.PREWARM !== 'off') {
+            prewarmService.prewarmTopShows().catch(() => { });
+        }
     });
 
 

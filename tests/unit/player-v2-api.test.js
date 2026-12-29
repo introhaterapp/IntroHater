@@ -34,6 +34,7 @@ jest.mock('../../src/services/skip-service', () => mockSkipService);
 const mockCatalogService = {
     getShowByImdbId: jest.fn().mockResolvedValue(null),
     getShowMetaByImdbId: jest.fn().mockResolvedValue(null),
+    getShowSeasonByImdbId: jest.fn().mockResolvedValue(null),
     searchCatalogTitles: jest.fn().mockResolvedValue([])
 };
 jest.mock('../../src/services/catalog', () => mockCatalogService);
@@ -169,14 +170,21 @@ describe('GET /api/v1/shows/:imdbId/episodes skipTimes', () => {
 
 describe('GET /api/v1/segments/:imdbId/:season', () => {
     beforeEach(() => {
-        mockCatalogService.getShowByImdbId.mockResolvedValue({
-            imdbId: 'tt0000001',
-            episodes: {
-                '1:1': { season: 1, episode: 1 },
-                '1:2': { season: 1, episode: 2 },
-                '2:1': { season: 2, episode: 1 }
-            }
-        });
+        // The season route reads the catalog through the
+        // season slice: the mock reproduces the repository's
+        // contract over the full fixture (seasons 1 and 2),
+        // returning only the requested season's entries.
+        const fullEpisodes = {
+            '1:1': { season: 1, episode: 1 },
+            '1:2': { season: 1, episode: 2 },
+            '2:1': { season: 2, episode: 1 }
+        };
+        mockCatalogService.getShowSeasonByImdbId.mockImplementation(async (imdbId, season) => ({
+            imdbId,
+            episodes: Object.fromEntries(
+                Object.entries(fullEpisodes).filter(([key]) => Number(key.split(':')[0]) === season)
+            )
+        }));
         // The store knows episodes 1 and 3 of this season (the
         // catalog above knows 1 and 2); the route unions the two.
         mockSkipService.getSeasonStoreEpisodes.mockResolvedValue([1, 3]);
@@ -232,7 +240,7 @@ describe('GET /api/v1/segments/:imdbId/:season', () => {
     });
 
     it('an unknown show answers 200 with an empty grouping', async () => {
-        mockCatalogService.getShowByImdbId.mockResolvedValue(null);
+        mockCatalogService.getShowSeasonByImdbId.mockResolvedValue(null);
         mockSkipService.getSeasonStoreEpisodes.mockResolvedValue([]);
         const res = await request(app).get('/api/v1/segments/tt9999999/1');
         expect(res.statusCode).toBe(200);

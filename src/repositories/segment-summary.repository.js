@@ -40,6 +40,26 @@ class SegmentSummaryRepository extends BaseRepository {
         return result;
     }
 
+    // Completed summaries ranked by episode count, largest
+    // first. The boot-time prewarm's primary signal: the shows
+    // whose episodes fold is most expensive are the ones whose
+    // summaries hold the most episodes. Only the id and the
+    // count cross the wire.
+    async getLargestSummaries(limit) {
+        await this.ensureInit();
+        return await this.aggregate([
+            { $match: { complete: true } },
+            {
+                $project: {
+                    imdbId: 1,
+                    episodeCount: { $size: { $objectToArray: { $ifNull: ['$episodes', {}] } } }
+                }
+            },
+            { $sort: { episodeCount: -1 } },
+            { $limit: limit }
+        ]);
+    }
+
     // Full build: replace the whole summary doc.
     async upsertSummary(imdbId, summary) {
         await this.ensureInit();
