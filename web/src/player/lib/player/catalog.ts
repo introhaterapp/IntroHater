@@ -329,7 +329,23 @@ export function mapEpisodesPayload(data: unknown, imdbId: string): ShowEpisodes 
   };
 }
 
-export async function fetchShowEpisodes(
+// Reuse the show page read during Play and concurrent ranking, but
+// never pin a failed response (Retry must make a new request).
+const shows = new Map<string, { at: number; result: Promise<ShowEpisodes | null> }>();
+
+export function fetchShowEpisodes(imdbId: string, fetchFn?: FetchFn): Promise<ShowEpisodes | null> {
+  if (fetchFn) return readShow(imdbId, fetchFn);
+  const hit = shows.get(imdbId);
+  if (hit && Date.now() - hit.at < 45_000) return hit.result;
+  const result = readShow(imdbId).catch(() => null);
+  shows.set(imdbId, { at: Date.now(), result });
+  void result.then(show => {
+    if (!show && shows.get(imdbId)?.result === result) shows.delete(imdbId);
+  });
+  return result;
+}
+
+async function readShow(
   imdbId: string,
   fetchFn?: FetchFn,
 ): Promise<ShowEpisodes | null> {
@@ -558,12 +574,16 @@ export function parseSeasonPayload(data: unknown): SeasonSegmentSet | null {
   const takeEpisode = (ep: number, value: unknown) => {
     if (!value || typeof value !== 'object') return;
     const v = value as Record<string, unknown>;
-    const segments = mapSegmentList(v.segments);
+    // v1 returns { Intro: [...], Credits: [...] } per episode.
+    // Keep compatibility with the earlier { segments: [...] } shape.
+    const rows = Array.isArray(v.segments) ? v.segments : Object.entries(v).flatMap(([label, group]) =>
+      Array.isArray(group) ? group.map(row => ({ label, ...row })) : []);
+    const segments = mapSegmentList(rows);
     if (!segments.length && !Array.isArray(v.segments)) return;
     byEpisode.set(ep, {
       segments,
-      referenceDuration: num(v.referenceDuration),
-      durationObservations: num(v.durationObservations) ?? 0,
+      referenceDuration: num(v.referenceDuration) ?? segments.find(s => s.referenceDuration)?.referenceDuration ?? null,
+      durationObservations: num(v.durationObservations) ?? num(rows[0]?.durationObservations) ?? 0,
     });
   };
 
@@ -593,19 +613,17 @@ export function parseSeasonPayload(data: unknown): SeasonSegmentSet | null {
       byEpisode.set(ep, cur);
     }
   }
-  if (!byEpisode.size) return null;
+  if (!byEpisode.size && !(o.episodes && typeof o.episodes === 'object' && !Object.keys(o.episodes).length)) return null;
   return { byEpisode, fromSeasonEndpoint: true };
 }
 
 const seasonCache = new Map<string, { at: number; set: SeasonSegmentSet }>();
 export const SEASON_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Segments for a whole season, one call (SPEC section 12). Falls
- * back to per-episode reads against the long-standing endpoint
- * when the season endpoint is absent; reference durations are
- * null on that path. Cached locally for 24 hours per the spec.
- */
+// Coalesce the parallel warm, duration check and segment setup. A
+// failed season read falls back only for the active episode in App.
+const seasonReads = new Map<string, Promise<SeasonSegmentSet>>();
+
 export async function fetchSeasonSegments(
   imdbId: string,
   season: number,
@@ -615,26 +633,16 @@ export async function fetchSeasonSegments(
   const key = imdbId + ':' + season;
   const hit = seasonCache.get(key);
   if (hit && now - hit.at < SEASON_CACHE_TTL_MS) return hit.set;
-  const data = await getJson(
-    fetchFn,
-    `${BASE}/api/v1/segments/${encodeURIComponent(imdbId)}/${season}`,
-  );
-  const parsed = parseSeasonPayload(data);
-  if (parsed) {
-    seasonCache.set(key, { at: now, set: parsed });
-    return parsed;
-  }
-  // Fallback: per-episode reads. The caller passes the episode list
-  // it cares about via fetchSeasonSegmentsForEpisodes; here we can
-  // only discover episodes from the episodes endpoint.
-  const show = await fetchShowEpisodes(imdbId, fetchFn);
-  const eps = show ? show.episodes.filter((e) => e.season === season) : [];
-  const set = await fetchEpisodesIndividually(imdbId, season, eps.map((e) => e.episode), fetchFn);
-  // A set built from failed requests is never cached: caching an
-  // empty result for 24 hours would keep a transient failure
-  // serving as "this season has no timings" all day.
-  if (!set.degraded) seasonCache.set(key, { at: now, set });
-  return set;
+  const pending = seasonReads.get(key);
+  if (pending) return pending;
+  const read = getJson(fetchFn, `${BASE}/api/v1/segments/${encodeURIComponent(imdbId)}/${season}`)
+    .then(data => {
+      const parsed = parseSeasonPayload(data);
+      if (parsed) seasonCache.set(key, { at: now, set: parsed });
+      return parsed ?? { byEpisode: new Map(), fromSeasonEndpoint: false, degraded: true };
+    }).finally(() => seasonReads.delete(key));
+  seasonReads.set(key, read);
+  return read;
 }
 
 export async function fetchEpisodesIndividually(

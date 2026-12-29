@@ -95,11 +95,11 @@ export function parseMp4(bytes: Uint8Array): Omit<ProbeResult, 'ok' | 'error' | 
       }
       if (size < header) break;
       const boxEnd = Math.min(off + size, bytes.length, end);
-      if (type === 'mvhd' && off + header + 32 <= bytes.length) {
+      if (type === 'mvhd' && off + header < boxEnd) {
         const version = bytes[off + header];
-        const tsOff = off + header + (version === 1 ? 28 : 16);
+        const tsOff = off + header + (version === 1 ? 20 : 12);
         const durOff = tsOff + 4;
-        if (durOff + 4 <= bytes.length) {
+        if (version <= 1 && durOff + (version === 1 ? 8 : 4) <= boxEnd) {
           const timescale = u32(bytes, tsOff);
           const duration = version === 1 ? u64(bytes, durOff) : u32(bytes, durOff);
           if (timescale > 0 && duration > 0) out.durationSec = duration / timescale;

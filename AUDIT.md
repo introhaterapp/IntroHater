@@ -47,4 +47,16 @@ The commit hook flagged a pre-existing unused catch binding at skip-service.js:6
 - Limits. With blocked range reads, a trailing moov outside the first 512 KiB, unknown entries, or mixed codecs, the selected audio may remain unknown. Avoid interrupting playback on ambiguous evidence. Standalone files without a ranked ladder still rely on native decoding.
 - Verification. `node node_modules/jest/bin/jest.js --runInBand player-media` passed 5 tests for nested AVC/AAC/AC3/E-AC3, mixed and truncated data, hints, filename parsing and an AAC fallback in the same container. Device audio was not tested.
 
+### 6. High, valid seasons triggered hundreds of unnecessary requests
+
+- Evidence. `src/routes/v1.js:shapeEpisode` returns an episode map of label arrays. `web/src/player/lib/player/catalog.ts:parseSeasonPayload` only accepted an episode with a segments array. A valid grouped response fell through to episode discovery and four-worker reads of every episode. Concurrent warm, duration and setup calls duplicated this work. `App.tsx` also cached failed shows forever and bypassed the season TTL.
+- Fix. Parse and order label groups with references and observations, recognize valid empty seasons, share in-flight reads and briefly reuse successful show reads including ShowPage. Degraded season reads request only the active episode. No server payload change.
+- Verification. `node node_modules/jest/bin/jest.js --runInBand player-media` passed 9 tests. Two concurrent consumers made one request, grouped labels and durations survived, failure retried, and a valid empty response caused no fan-out.
+
+### 7. High, incorrect runtime could reject a correct file
+
+- Evidence. `lib/player/probe.ts:parseMp4` read version 0/1 movie timescales at payload offsets 16/28 instead of 12/20, mistaking duration or rate for timebase. `App.tsx:startCandidate` also treated the last skip end as episode runtime. A 90s intro alone made a 24-minute episode fail the 180% upper bound.
+- Fix. Read the correct 32/64-bit fields within the box, and only compare against actual runtime or reference duration. Retain the placeholder floor.
+- Verification. The same player-media suite reads 1,400 seconds from both mvhd versions. Inspected the duration-band callers.
+
 ## Final checks and local commits

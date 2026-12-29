@@ -4,10 +4,11 @@ const os = require('os');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ih-media-'));
 const base = path.resolve(__dirname, '../../web/src/player/lib/player');
 require('esbuild').buildSync({
-    entryPoints: ['probe', 'ranker'].map(file => path.join(base, file + '.ts')),
+    entryPoints: ['probe', 'ranker', 'catalog'].map(file => path.join(base, file + '.ts')),
     platform: 'node', bundle: true, outdir: dir,
 });
 const { parseMp4 } = require(path.join(dir, 'probe.js'));
+const { fetchSeasonSegments } = require(path.join(dir, 'catalog.js'));
 const { parseRelease, needsIOSAudioConversion, nextCandidate, rankCandidates } = require(path.join(dir, 'ranker.js'));
 
 function box(name, ...data) {
@@ -23,6 +24,36 @@ function track(codec) {
     return ['stbl', 'minf', 'mdia', 'trak'].reduce((child, parent) => box(parent, child),
         box('stsd', flags, box(codec, Buffer.alloc(28))));
 }
+
+test.each([0, 1])('reads mvhd version %i without confusing duration and timescale', version => {
+    const data = Buffer.alloc(100);
+    data[0] = version;
+    data.writeUInt32BE(1000, version ? 20 : 12);
+    data.writeUInt32BE(1400000, version ? 28 : 16);
+    expect(parseMp4(box('moov', box('mvhd', data))).durationSec).toBe(1400);
+});
+
+test('parallel readers share a grouped v1 season response without episode fan-out', async () => {
+    const read = jest.fn(async () => ({ ok: true, json: async () => ({ episodes: {
+        2: { Credits: [{ start: 1300, end: 1400, referenceDuration: 1400, durationObservations: 1399 }],
+            Intro: [{ start: 10, end: 90 }] }
+    } }) }));
+    const [one, two] = await Promise.all([1, 2].map(() => fetchSeasonSegments('tt100', 1, read)));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(one).toBe(two);
+    const ep = one.byEpisode.get(2);
+    expect(ep.segments.map(s => s.label)).toEqual(['Intro', 'Credits']);
+    expect(ep.referenceDuration).toBe(1400);
+    expect(ep.durationObservations).toBe(1399);
+});
+
+test('failure is retryable and a valid empty response does not trigger a catalog sweep', async () => {
+    const read = jest.fn().mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue({ ok: true, json: async () => ({ episodes: {} }) });
+    expect((await fetchSeasonSegments('tt101', 0, read)).degraded).toBe(true);
+    expect((await fetchSeasonSegments('tt101', 0, read)).fromSeasonEndpoint).toBe(true);
+    expect(read).toHaveBeenCalledTimes(2);
+});
 
 test.each([['ac-3', 'ac3'], ['ec-3', 'eac3'], ['mp4a', 'aac']])(
     'reads %s within actual MP4 sample description nesting', (code, codec) => {

@@ -514,7 +514,7 @@ export default function App() {
   const ladderRef = useRef<LadderState>({ failedKeys: new Set(), failures: [] });
   const seasonSegsRef = useRef<{ key: string; set: SeasonSegmentSet } | null>(null);
   const probeChaptersRef = useRef<{ start: number }[] | null>(null);
-  const episodesCacheRef = useRef(new Map<string, Awaited<ReturnType<typeof fetchShowEpisodes>>>());
+  const episodeReads = useRef(new Map<string, Promise<SeasonSegmentSet>>());
   // Stream lists per episode, cached briefly: reopening the
   // picker or replaying an episode inside the window skips the
   // addon round trip entirely.
@@ -721,12 +721,7 @@ export default function App() {
   }
 
   /* ---------------- catalog helpers ---------------- */
-  async function episodesFor(imdbId: string) {
-    if (!episodesCacheRef.current.has(imdbId)) {
-      episodesCacheRef.current.set(imdbId, await fetchShowEpisodes(imdbId));
-    }
-    return episodesCacheRef.current.get(imdbId) ?? null;
-  }
+  const episodesFor = fetchShowEpisodes;
 
   async function nextEpisodeOf(t: PlayTarget): Promise<PlayTarget | null> {
     const show = await episodesFor(t.imdbId);
@@ -739,9 +734,18 @@ export default function App() {
 
   async function seasonSegmentsFor(t: PlayTarget): Promise<SeasonSegmentSet> {
     const key = t.imdbId + ':' + t.season;
-    if (seasonSegsRef.current && seasonSegsRef.current.key === key) return seasonSegsRef.current.set;
-    const set = await fetchSeasonSegments(t.imdbId, t.season);
-    seasonSegsRef.current = { key, set };
+    let set = await fetchSeasonSegments(t.imdbId, t.season);
+    if (set.degraded) {
+      const vid = videoIdOf(t);
+      let single = episodeReads.current.get(vid);
+      if (!single) {
+        single = fetchEpisodesIndividually(t.imdbId, t.season, [t.episode])
+          .finally(() => episodeReads.current.delete(vid));
+        episodeReads.current.set(vid, single);
+      }
+      set = await single;
+    }
+    if (currentTargetRef.current === t) seasonSegsRef.current = { key, set };
     return set;
   }
 
@@ -1127,9 +1131,6 @@ export default function App() {
           const epSegs = set.byEpisode.get(target.episode);
           if (epSegs && epSegs.referenceDuration) {
             exp = epSegs.referenceDuration;
-          } else if (epSegs && epSegs.segments.length) {
-            const maxEnd = Math.max(...epSegs.segments.map((s) => s.end || 0));
-            if (maxEnd > 0) exp = maxEnd;
           }
         }
       } catch {
@@ -1810,11 +1811,7 @@ export default function App() {
     if (segmentsLoadedForRef.current === vid) return;
     segmentsLoadedForRef.current = vid;
     const set = await seasonSegmentsFor(target);
-    let epSegs = set.byEpisode.get(target.episode);
-    if (!epSegs) {
-      const single = await fetchEpisodesIndividually(target.imdbId, target.season, [target.episode]);
-      epSegs = single.byEpisode.get(target.episode);
-    }
+    const epSegs = set.byEpisode.get(target.episode);
     const segs = epSegs ? epSegs.segments : [];
     // Duration observation for reference medians (Phase 0 write
     // path). A streaming conversion's element duration is only
