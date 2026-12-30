@@ -83,7 +83,8 @@ Your items need IMDb IDs from normal metadata scanning. The plugin works out of 
 | `/api/leaderboard` | GET | Top contributors |
 | `/api/catalog` | GET | Searchable segment catalog |
 | `/api/activity` | GET | Recent contributions |
-| `/api/v1/segments/:videoId` | GET | Segments for a video (IMDb, Kitsu, MAL or AniList ID) |
+| `/api/v1/segments/:videoId` | GET | Segments for a video (IMDb, Kitsu, MAL, AniList, TMDB or TVDB ID) |
+| `/api/v1/segments/:videoId/absence` | GET | Confirmed-none flags for an episode (no Intro / Recap / Credits) |
 | `/api/v1/skipSegments` | GET | SponsorBlock-compatible segment lookup |
 
 Segment reads also accept anime IDs: address an episode as
@@ -92,6 +93,22 @@ IMDb episode ID, or use the query form
 `GET /api/v1/segments?mal_id=<malId>&episode=<episode>` (the same
 `mal_id` / `anilist_id` / `episode` parameters work on `/api/v1/skipSegments`).
 The episode number is the number inside the anime entry.
+
+Reads also accept TMDB and TVDB show IDs: address an episode as
+`tmdb:<showId>:<season>:<episode>` or `tvdb:<showId>:<season>:<episode>`
+(TVDB's default episode order), the bare `tmdb:<showId>` or
+`tvdb:<showId>` for a series or movie root, or the query form
+`GET /api/v1/segments?tmdb_id=<showId>&season=<season>&episode=<episode>`
+(likewise `tvdb_id`). Coverage at launch (December 2026): TMDB IDs
+resolve for 7,652 of the 8,669 shows in the catalog and segment store,
+TVDB IDs for 6,107; an unmapped ID answers like an unknown IMDb ID.
+
+An episode can also be confirmed to have no segment of a label:
+`GET /api/v1/segments/:videoId/absence` reports which of Intro, Recap
+and Credits carry a moderator-approved absence assertion, and a
+`POST /api/v1/segments` body of `{ "videoId": ..., "absent": true,
+"label": "Intro" }` files such an assertion into the moderation queue
+(it never creates a segment).
 
 Overview: [introhater.com/api.html](https://introhater.com/api.html) · Full reference: [introhater.com/api-docs](https://introhater.com/api-docs/) · Rate limits: [docs/RATE-LIMITS.md](docs/RATE-LIMITS.md)
 

@@ -114,6 +114,15 @@ async function prewarmTopShows(options = {}) {
         animeIdMap.ensureFresh().catch(() => { });
         animeIdMap.startRefresher();
     } catch { /* anime ID map warming is best-effort */ }
+    // The external ID map (TMDB/TVDB -> IMDb, arm109) warms the
+    // same way: build if empty or stale, then keep current on the
+    // slow refresher. A failed refresh only means provider IDs
+    // miss until the next check.
+    try {
+        const externalIdMap = require('./external-id-map');
+        externalIdMap.ensureFresh().catch(() => { });
+        externalIdMap.startRefresher();
+    } catch { /* external ID map warming is best-effort */ }
     const limit = Math.max(1, options.limit || parseInt(process.env.PREWARM_LIMIT, 10) || DEFAULT_LIMIT);
     const concurrency = Math.max(1, options.concurrency || CONCURRENCY);
     const delayMs = options.delayMs !== undefined ? options.delayMs : DELAY_MS;

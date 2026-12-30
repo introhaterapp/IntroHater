@@ -36,6 +36,35 @@ All endpoints below are under `/api/v1`. Auth depends on the surface:
   season of its IMDb show. An anime ID with no known IMDb mapping
   answers exactly like an unknown IMDb ID (empty list, or 404 on the
   SponsorBlock endpoint).
+- **TMDB and TVDB IDs:** on the same read endpoints, an episode can
+  also be addressed by its TMDB or TVDB show ID:
+  `tmdb:<showId>:<season>:<episode>` or
+  `tvdb:<showId>:<season>:<episode>` in place of the IMDb episode
+  ID, the bare `tmdb:<showId>` / `tvdb:<showId>` for a series or
+  movie root, or with query parameters
+  (`GET /api/v1/segments?tmdb_id=1396&season=1&episode=1`, and the
+  same `tmdb_id` / `tvdb_id` / `season` / `episode` parameters on
+  `/api/v1/skipSegments`). Season and episode are the provider's
+  own numbers; TVDB addressing uses TVDB's default (official)
+  episode order, not its DVD or absolute orders. Coverage at
+  launch (December 2026): TMDB IDs resolve for 7,652 of the 8,669
+  shows in the catalog and segment store, TVDB IDs for 6,107; the
+  translation table rebuilds daily from public cross-reference
+  data and only carries entries whose mapping is unambiguous. An
+  ID with no known IMDb mapping answers exactly like an unknown
+  IMDb ID.
+- **Confirmed-none flags:** an empty segment list cannot say
+  whether an episode's intro is untimed or genuinely absent.
+  `GET /api/v1/segments/{videoId}/absence` separates the two: it
+  answers `{ videoId, absent: { Intro, Recap, Credits } }` with a
+  boolean per label, true only when a moderator-approved absence
+  assertion confirms the episode has no such segment. The same
+  flags appear on the per-episode payloads of
+  `GET /api/v1/shows/{imdbId}/episodes` as an `absent` object on
+  the episodes that carry one (and the label leaves that
+  episode's `missing` list). See
+  [Asserting an absence](#asserting-an-absence) for how flags get
+  set.
 - **Times:** seconds into the episode (numbers; per-item reads round to
   whole seconds because overlapping community segments are merged).
 
@@ -167,6 +196,40 @@ Content-Type: application/json
 - **Limits:** self-serve write keys are capped at 100 submissions
   per hour and 500 per day per key, on top of the general keyed
   request budget.
+
+## Asserting an absence
+
+When an episode has no intro (or no recap, or no credits) at all,
+say so instead of leaving it indistinguishable from an untimed
+episode. The same submit endpoint takes an absence assertion:
+
+```
+POST /api/v1/segments
+X-API-Key: <redacted>
+Content-Type: application/json
+
+{ "videoId": "tt0903747:1:1", "absent": true, "label": "Intro" }
+```
+
+- **Body:** `videoId` (an episode ID), `absent: true`, and
+  `label`, one of Intro, Recap or Credits. No `start` or `end`;
+  an assertion never creates a segment.
+- **Answers:** `201` with the assertion pending; `409` when a
+  live assertion for that episode and label is already on file,
+  or a verified segment of that label already exists; `400` for a
+  non-episode ID or a label outside the three; `403` when the key
+  lacks `write:segments`. The device-identity door
+  (`X-Device-Id`, no key) accepts the same body shape.
+  Assertions count toward the same per-key submit caps as
+  segment submissions.
+- **Moderation:** assertions land pending in the same moderation
+  queue as unverified segments, under the submitter's account,
+  and count toward the submitter's source reputation the same
+  way (approved and standing counts in their favor; rejected, or
+  later contradicted by an approved segment, counts against).
+  Only a moderator-approved assertion sets the confirmed-none
+  flag on reads, and a verified segment of that label supersedes
+  the assertion: the flag clears and stays clear.
 
 Native read responses also carry two evidence fields per segment:
 `submissionCount` (how many stored submissions agree on the timing;

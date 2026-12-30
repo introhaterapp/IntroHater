@@ -381,6 +381,33 @@ function serveInfoForSegment(seg, cluster) {
     return { confidence, submissionCount };
 }
 
+// Absence-assertion reputation (arm109): resolved assertions are
+// reputation evidence for their source, tallied in the same shape
+// as tallyReputation so the nightly pass can merge the two by
+// source. An assertion the moderator approved and that still
+// stands counts as agreement; one the moderator rejected, or one
+// a verified segment later superseded (the claim was wrong),
+// counts against. Pending assertions are not evidence yet.
+function tallyAbsenceReputation(absences) {
+    const tally = new Map();
+    const bump = (source, agreed) => {
+        if (!source) return;
+        if (!tally.has(source)) tally.set(source, { source, total: 0, agreed: 0 });
+        const entry = tally.get(source);
+        entry.total++;
+        if (agreed) entry.agreed++;
+    };
+    for (const a of absences || []) {
+        if (!a || !a.source) continue;
+        if (a.status === 'approved') bump(a.source, true);
+        else if (a.status === 'rejected' || a.status === 'superseded') bump(a.source, false);
+    }
+    return [...tally.values()].map(entry => ({
+        ...entry,
+        agreement: entry.total ? Math.round((entry.agreed / entry.total) * 10000) / 10000 : null
+    })).sort((a, b) => b.total - a.total);
+}
+
 module.exports = {
     CLUSTER_TOLERANCE_SEC,
     VERIFIED_MIN_SOURCES,
@@ -399,6 +426,7 @@ module.exports = {
     sanityViolation,
     isLiveSegment,
     tallyReputation,
+    tallyAbsenceReputation,
     behaviorFlags,
     triageForSegment,
     serveInfoForSegment

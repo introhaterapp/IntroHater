@@ -9,7 +9,8 @@ jest.mock('../../src/services/skip-service', () => ({}));
 jest.mock('../../src/services/catalog', () => ({}));
 jest.mock('../../src/services/user-service', () => ({
     getContributorBoard: jest.fn(),
-    formatContributorId: jest.fn((id) => String(id).slice(0, 8) + '...')
+    formatContributorId: jest.fn((id) => String(id).slice(0, 8) + '...'),
+    pseudonymFor: jest.fn((id) => 'Pseudonym' + String(id).length)
 }));
 jest.mock('../../src/services/cache-service', () => ({}));
 jest.mock('../../src/middleware/debridAuth', () => ({

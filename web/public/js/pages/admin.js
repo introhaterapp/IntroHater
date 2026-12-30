@@ -122,6 +122,7 @@
                     document.getElementById('pending-count').textContent = rawPending.length;
                     document.getElementById('reported-count').textContent = rawReported.length;
 
+                    renderAbsences(data.absences || []);
                     applyFilters();
                     loadExceptions();
                 } else if (res.status === 401) {
@@ -263,6 +264,63 @@
                     body: JSON.stringify({ fullId, index, action })
                 });
 
+                if (res.ok) {
+                    loadQueue();
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        // ---- Absence assertions (arm109) ----------------------------
+        // "This episode has no intro" claims from the same queue
+        // payload. Approve publishes the confirmed-none flag;
+        // delete rejects the claim. Resolution runs through
+        // /api/admin/absences/resolve with the assertion's own id
+        // (these are not segments and have no array index).
+        function renderAbsences(items) {
+            const cont = document.getElementById('absence-list');
+            const count = document.getElementById('absence-count');
+            if (!cont) return;
+            if (count) count.textContent = items.length;
+            cont.innerHTML = '';
+            if (items.length === 0) {
+                cont.innerHTML = '<p style="color:var(--text-muted); font-size:0.9rem;">No absence assertions waiting.</p>';
+                return;
+            }
+            items.forEach((item) => {
+                const row = document.createElement('div');
+                row.className = 'glass-panel';
+                row.style.padding = '15px';
+                row.innerHTML = `
+                    <div style="margin-bottom: 10px;">
+                        <strong style="color:var(--primary); font-size: 1.1rem;">${esc(item.displayTitle || item.fullId)}</strong>
+                        <div style="font-size: 0.75rem; color: #6f6a61; margin-top: 4px;">ID: ${esc(item.fullId)}</div>
+                        <div style="font-size: 0.9rem; margin-top: 8px;">No <span style="opacity:0.7">(${esc(item.label)})</span> in this episode</div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
+                            Source: <span style="color: #6f6a61;">${esc(item.source || 'User')}</span>
+                            ${item.contributors ? `| Contributors: ${esc(item.contributors.join(', '))}` : ''}
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 10px;">
+                        <button class="btn btn-primary absence-approve" style="flex:1; font-size:0.75rem;">Approve</button>
+                        <button class="btn btn-secondary absence-delete" style="flex:1; font-size:0.75rem; background:#ef4444; border-color:#ef4444;">Delete</button>
+                    </div>
+                `;
+                row.querySelector('.absence-approve').addEventListener('click', () => resolveAbsence(item.absenceId, 'approve'));
+                row.querySelector('.absence-delete').addEventListener('click', () => resolveAbsence(item.absenceId, 'delete'));
+                cont.appendChild(row);
+            });
+        }
+
+        async function resolveAbsence(id, action) {
+            if (action === 'delete' && !confirm('Reject this absence assertion? This cannot be undone.')) return;
+            try {
+                const res = await fetch('/api/admin/absences/resolve', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, action })
+                });
                 if (res.ok) {
                     loadQueue();
                 }

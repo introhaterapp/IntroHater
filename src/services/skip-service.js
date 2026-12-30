@@ -24,6 +24,7 @@ const mergeV2 = () => process.env.MERGE_V2 === 'true';
 const moderationV2 = () => process.env.MODERATION_V2 === 'true';
 const consensus = require('./consensus');
 const moderationV2Svc = require('./moderation-v2');
+const absenceAssertions = require('./absence-assertions');
 const durationObs = require('./duration-observations');
 // Read-path fallback (Dec 21): when on, an episode-level local miss on
 // the API read routes runs the same fallback chain getSkipSegment uses
@@ -1066,6 +1067,13 @@ async function addSkipSegmentInner(fullId, start, end, label = "Intro", userId =
 
     await skipRepository.addSegment(cleanFullId, newSegment, seriesId);
 
+    // Absence assertions (arm109): a segment stored already
+    // verified (a trusted origin) supersedes any live "there is
+    // no such segment" claim for the same episode and label.
+    if (newSegment.verified) {
+        await absenceAssertions.supersedeForSegment(cleanFullId, cleanLabel, 'segment-verified');
+    }
+
     // A stored sourceDuration doubles as a duration observation for
     // the episode (fire-and-forget; capture only, nothing serves it).
     if (newSegment.sourceDuration != null) {
@@ -1094,6 +1102,7 @@ async function getPendingModeration() {
     await ensureInit();
     const pending = [];
     const reported = [];
+    let absences = [];
 
     try {
         const docs = await skipRepository.getPendingModeration();
@@ -1146,7 +1155,15 @@ async function getPendingModeration() {
         log.error({ err: e }, 'Error fetching pending moderation');
     }
 
-    return { pending, reported };
+    // Absence assertions (arm109) share this queue: a failure to
+    // load them must not take the segment queue down with it.
+    try {
+        absences = await absenceAssertions.getPendingAbsences();
+    } catch (e) {
+        log.error({ err: e }, 'Error fetching pending absence assertions');
+    }
+
+    return { pending, reported, absences };
 }
 
 async function resolveModerationBulk(items, action) {
@@ -1166,6 +1183,7 @@ async function resolveModerationBulk(items, action) {
         if (!doc || !doc.segments) continue;
 
         let changed = false;
+        const approvedLabels = [];
         indices.forEach(idx => {
             if (action === 'delete') {
                 if (softDeleteV2()) {
@@ -1184,6 +1202,7 @@ async function resolveModerationBulk(items, action) {
             } else if (action === 'approve') {
                 if (doc.segments[idx]) {
                     doc.segments[idx].verified = true;
+                    approvedLabels.push(doc.segments[idx].label);
                     doc.segments[idx].reportCount = 0;
                     // WS3: approving a held series-wide segment releases it.
                     if (validationV2()) delete doc.segments[idx].heldSeries;
@@ -1204,6 +1223,12 @@ async function resolveModerationBulk(items, action) {
             await skipRepository.updateSegments(fullId, doc.segments);
             modifiedCount += indices.length;
             if (softDeleteV2()) await refreshCatalogEpisode(fullId);
+            // Absence assertions (arm109): approving a segment
+            // supersedes any live "there is no such segment"
+            // claim for the same episode and label.
+            for (const label of approvedLabels) {
+                await absenceAssertions.supersedeForSegment(fullId, label, 'segment-approved');
+            }
         }
     }
     return modifiedCount;

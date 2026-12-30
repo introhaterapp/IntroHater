@@ -17,6 +17,7 @@
 
 const log = require('../utils/logger').child({ component: '[ModerationV2]' });
 const skipRepository = require('../repositories/skip.repository');
+const absenceRepository = require('../repositories/absence.repository');
 const cacheRepository = require('../repositories/cache.repository');
 const mongoService = require('./mongodb');
 const consensus = require('./consensus');
@@ -357,7 +358,30 @@ async function behaviorPass(mode, thresholds) {
 async function reputationAndConflictsPass() {
     const docs = [];
     for await (const doc of streamSkipDocs()) docs.push(doc);
-    const reputation = consensus.tallyReputation(docs);
+    let reputation = consensus.tallyReputation(docs);
+    // Absence assertions (arm109) are reputation evidence for
+    // their source in the same tally: approved-and-standing
+    // counts as agreement, rejected or superseded counts against.
+    // Merged by source before the write so a source's stored
+    // rate reflects both kinds of submission.
+    try {
+        const absences = await absenceRepository.findResolved();
+        const absenceTally = consensus.tallyAbsenceReputation(absences);
+        if (absenceTally.length) {
+            const bySource = new Map(reputation.map(e => [e.source, { ...e }]));
+            for (const a of absenceTally) {
+                const cur = bySource.get(a.source) || { source: a.source, total: 0, agreed: 0 };
+                cur.total += a.total;
+                cur.agreed += a.agreed;
+                bySource.set(a.source, cur);
+            }
+            reputation = [...bySource.values()]
+                .map(e => ({ ...e, agreement: e.total ? Math.round((e.agreed / e.total) * 10000) / 10000 : null }))
+                .sort((a, b) => b.total - a.total);
+        }
+    } catch (e) {
+        log.warn({ err: e.message }, 'Absence reputation merge failed; writing segment reputation only');
+    }
     const repCol = await mongoService.getCollection('sourceReputation');
     if (repCol) {
         for (const entry of reputation) {

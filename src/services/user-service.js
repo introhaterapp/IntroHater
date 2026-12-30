@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const userRepository = require('../repositories/user.repository');
 const skipRepository = require('../repositories/skip.repository');
 const log = require('../utils/logger').users;
@@ -266,6 +267,49 @@ function formatContributorId(userId) {
     return id.slice(0, 8) + '...';
 }
 
+// Friendly board names for accounts with no stored display name
+// (arm109). The pseudonym is a pure function of the full account
+// ID: a SHA-256 of the ID picks an adjective, a noun, and a
+// two-digit number, so the same account renders the same name on
+// every request and every deploy, with nothing stored. 80 x 80 x
+// 100 combinations make a collision on a 100-row board unlikely.
+// Partner identities do not come through here: their class label
+// (partner:<name>) is already meaningful and the board keeps it.
+const PSEUDONYM_ADJECTIVES = [
+    'Amber', 'Arctic', 'Autumn', 'Azure', 'Bold', 'Brave', 'Breezy', 'Bright',
+    'Calm', 'Cedar', 'Cheerful', 'Clever', 'Cobalt', 'Comet', 'Copper', 'Coral',
+    'Cosmic', 'Cozy', 'Crimson', 'Crystal', 'Dapper', 'Dawn', 'Dusky', 'Eager',
+    'Early', 'Ember', 'Fair', 'Fern', 'Flint', 'Frosty', 'Gentle', 'Gilded',
+    'Golden', 'Happy', 'Harbor', 'Hazel', 'Honest', 'Indigo', 'Ivory', 'Jade',
+    'Jolly', 'Keen', 'Kind', 'Lively', 'Lucky', 'Lunar', 'Maple', 'Mellow',
+    'Merry', 'Mighty', 'Misty', 'Noble', 'Ocean', 'Olive', 'Onyx', 'Opal',
+    'Patient', 'Pearl', 'Pilot', 'Playful', 'Polished', 'Proud', 'Quiet', 'Rapid',
+    'Regal', 'Royal', 'Ruby', 'Rustic', 'Sable', 'Sapphire', 'Scarlet', 'Serene',
+    'Silver', 'Solar', 'Steady', 'Stellar', 'Sunny', 'Swift', 'Teal', 'Tender'
+];
+const PSEUDONYM_NOUNS = [
+    'Anchor', 'Badger', 'Beacon', 'Birch', 'Bison', 'Brook', 'Canyon', 'Cedar',
+    'Comet', 'Condor', 'Coral', 'Coyote', 'Crane', 'Creek', 'Dolphin', 'Eagle',
+    'Elm', 'Falcon', 'Fern', 'Finch', 'Fox', 'Glacier', 'Grove', 'Harbor',
+    'Heron', 'Horizon', 'Ibis', 'Juniper', 'Kestrel', 'Lagoon', 'Lark', 'Linden',
+    'Lotus', 'Lynx', 'Maple', 'Meadow', 'Mesa', 'Meteor', 'Moose', 'Nectar',
+    'Newt', 'Oak', 'Ocelot', 'Osprey', 'Otter', 'Panda', 'Peak', 'Pine',
+    'Plover', 'Quail', 'Quarry', 'Raven', 'Reef', 'Ridge', 'Robin', 'Sable',
+    'Salmon', 'Sequoia', 'Sparrow', 'Summit', 'Tern', 'Timber', 'Vale', 'Vole',
+    'Walnut', 'Willow', 'Wren', 'Zinnia', 'Alpaca', 'Aspen', 'Aurora', 'Beryl',
+    'Boulder', 'Breeze', 'Cinder', 'Citadel', 'Dune', 'Ember', 'Fjord', 'Garnet'
+];
+
+function pseudonymFor(userId) {
+    const id = String(userId || '');
+    if (!id) return null;
+    const digest = crypto.createHash('sha256').update(id, 'utf8').digest();
+    const adjective = PSEUDONYM_ADJECTIVES[digest[0] % PSEUDONYM_ADJECTIVES.length];
+    const noun = PSEUDONYM_NOUNS[digest[1] % PSEUDONYM_NOUNS.length];
+    const number = String(digest[2] % 100).padStart(2, '0');
+    return `${adjective}${noun}${number}`;
+}
+
 async function getContributorBoard() {
     await ensureInit();
     const counts = await skipRepository.aggregateContributorCounts();
@@ -284,6 +328,7 @@ module.exports = {
     getContributorBoard,
     buildBoardRows,
     formatContributorId,
+    pseudonymFor,
     getStats,
     getUserToken,
     storeUserToken,

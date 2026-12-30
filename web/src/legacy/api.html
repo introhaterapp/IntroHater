@@ -37,7 +37,15 @@
                     <ul class="api-endpoints">
                         <li>
                             <code>GET /api/v1/segments/{videoId}</code>
-                            <span>The skip segments for one episode, in IntroHater's native format: label, start and end in seconds, votes, verified status, a confidence score, and how many submissions agree on the timing. No key needed. Anime episodes can also be addressed by MyAnimeList or AniList entry ID, as mal:&lt;malId&gt;:&lt;episode&gt; or anilist:&lt;anilistId&gt;:&lt;episode&gt;, or with the query form below.</span>
+                            <span>The skip segments for one episode, in IntroHater's native format: label, start and end in seconds, votes, verified status, a confidence score, and how many submissions agree on the timing. No key needed. Anime episodes can also be addressed by MyAnimeList or AniList entry ID, as mal:&lt;malId&gt;:&lt;episode&gt; or anilist:&lt;anilistId&gt;:&lt;episode&gt;, or with the query form below. Episodes can also be addressed by TMDB or TVDB show ID, as tmdb:&lt;showId&gt;:&lt;season&gt;:&lt;episode&gt; or tvdb:&lt;showId&gt;:&lt;season&gt;:&lt;episode&gt; (TVDB's default episode order), with the bare tmdb:&lt;showId&gt; or tvdb:&lt;showId&gt; form for a series or movie root.</span>
+                        </li>
+                        <li>
+                            <code>GET /api/v1/segments?tmdb_id={showId}&amp;season={season}&amp;episode={episode}</code>
+                            <span>The same lookup addressed by TMDB or TVDB ID instead of IMDb ID: send exactly one of tmdb_id or tvdb_id, plus season and episode in that provider's numbering. Coverage at launch (December 2026): TMDB IDs resolve for 7,652 of the 8,669 shows in the catalog and segment store, TVDB IDs for 6,107. An ID with no known IMDb mapping answers exactly like an unknown IMDb ID.</span>
+                        </li>
+                        <li>
+                            <code>GET /api/v1/segments/{videoId}/absence</code>
+                            <span>Whether an episode is confirmed to have no Intro, Recap or Credits: a moderator-approved absence assertion sets the flag for that label. The answer names the episode and gives one boolean per label, for example { "videoId": "tt0903747:1:1", "absent": { "Intro": true, "Recap": false, "Credits": false } }. A false flag means nobody has timed that segment, or nobody has asserted its absence; it never means "timed and removed". A verified segment of a label always overrides an assertion for it.</span>
                         </li>
                         <li>
                             <code>GET /api/v1/segments?mal_id={malId}&amp;episode={episode}</code>
@@ -45,11 +53,11 @@
                         </li>
                         <li>
                             <code>GET /api/v1/skipSegments</code>
-                            <span>The same segments in the SponsorBlock wire format, for clients that already speak it. No key needed. The videoID parameter is required — an IMDb ID with season and episode, e.g. GET /api/v1/skipSegments?videoID=tt0903747:1:1. Anime entries work as videoID too (mal:&lt;malId&gt;:&lt;episode&gt;), or via the mal_id / anilist_id and episode parameters instead. A lookup with no match returns 404 here; the native endpoint above returns an empty list instead.</span>
+                            <span>The same segments in the SponsorBlock wire format, for clients that already speak it. No key needed. The videoID parameter is required — an IMDb ID with season and episode, e.g. GET /api/v1/skipSegments?videoID=tt0903747:1:1. Anime entries work as videoID too (mal:&lt;malId&gt;:&lt;episode&gt;), or via the mal_id / anilist_id and episode parameters instead. TMDB and TVDB forms work the same way (tmdb:&lt;showId&gt;:&lt;season&gt;:&lt;episode&gt; as videoID, or the tmdb_id / tvdb_id, season and episode parameters). A lookup with no match returns 404 here; the native endpoint above returns an empty list instead.</span>
                         </li>
                         <li>
                             <code>POST /api/v1/segments</code>
-                            <span>Submit a new or corrected timing. Needs a key with the write:segments permission, which any signed-in user can create in the API console (or enable on an existing key). Send videoId, start, end, and a label (Intro, Recap, Outro, Credits, Preview), plus sourceDuration when you know the runtime of the file you timed. A fresh segment answers 201 and lands unverified in the moderation queue; an exact duplicate answers 409. Self-serve keys are capped at 100 submissions per hour and 500 per day.</span>
+                            <span>Submit a new or corrected timing. Needs a key with the write:segments permission, which any signed-in user can create in the API console (or enable on an existing key). Send videoId, start, end, and a label (Intro, Recap, Outro, Credits, Preview), plus sourceDuration when you know the runtime of the file you timed. A fresh segment answers 201 and lands unverified in the moderation queue; an exact duplicate answers 409. Self-serve keys are capped at 100 submissions per hour and 500 per day. To assert instead that an episode has no segment of a label, send videoId and label (Intro, Recap or Credits) with absent set to true and no start or end: the assertion lands pending in the same moderation queue, and once a moderator approves it, the absence endpoint above reports the episode as confirmed to have no such segment. An assertion never creates a segment.</span>
                         </li>
                         <li>
                             <code>GET /api/stats</code>
@@ -100,6 +108,16 @@ curl "https://introhater.com/api/v1/segments?anilist_id=154587&amp;episode=1"</d
                     <p style="margin-top: 16px;">Both return the segments of the IMDb episode the entry
                         belongs to (here, Frieren, season 1, episode 1). An anime ID with no known IMDb
                         mapping returns an empty list, exactly like an unknown IMDb ID.</p>
+                    <p style="margin-top: 16px;">Clients that hold a TMDB or TVDB show ID instead can
+                        address the episode with it, keeping the provider's season and episode numbers
+                        (TVDB's default episode order):</p>
+                    <div class="api-code">curl "https://introhater.com/api/v1/segments/tmdb:1396:1:1"
+curl "https://introhater.com/api/v1/segments?tvdb_id=81189&amp;season=1&amp;episode=1"</div>
+                    <p style="margin-top: 16px;">Both return Breaking Bad, season 1, episode 1, exactly
+                        as the IMDb-addressed lookup does. And when an episode has no intro at all,
+                        the absence endpoint says so, once a moderator has approved the assertion:
+                        GET /api/v1/segments/tt0903747:1:1/absence answers which of Intro, Recap and
+                        Credits are confirmed absent for that episode.</p>
                 </div>
 
                 <div class="glass-panel p-40 mt-24">

@@ -129,7 +129,7 @@ describe('admin session auth (moderation routes)', () => {
 
         const pending = await request(app).post('/api/admin/pending').set('Cookie', cookie).send({});
         expect(pending.statusCode).toBe(200);
-        expect(pending.body).toEqual({ pending: [], reported: [] });
+        expect(pending.body).toEqual({ pending: [], reported: [], absences: [] });
     });
 
     itImpl('session cookie unlocks the private indexer admin routes', async () => {

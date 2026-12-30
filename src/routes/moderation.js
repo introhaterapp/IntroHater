@@ -214,8 +214,9 @@ router.post('/admin/pending', async (req, res) => {
 
     const pending = await enrich(data.pending);
     const reported = await enrich(data.reported);
+    const absences = await enrich(data.absences || []);
 
-    res.json({ pending, reported });
+    res.json({ pending, reported, absences });
   } catch (error) {
     console.error('Error loading moderation queue:', error);
     res.status(500).json({ error: 'Failed to load moderation queue' });
@@ -328,6 +329,30 @@ router.post('/admin/resolve-bulk', async (req, res) => {
     }
 });
 
+
+// ---- Absence assertions (arm109) --------------------------------
+// "This episode has no intro" claims share the moderation queue:
+// they arrive in the /admin/pending payload under `absences` and
+// resolve here with the same approve / delete actions as segment
+// items. Approve publishes the confirmed-none flag (or supersedes
+// it on the spot when a verified segment has since landed);
+// delete rejects the claim.
+const absenceAssertions = require('../services/absence-assertions');
+
+router.post('/admin/absences/resolve', async (req, res) => {
+    try {
+        const { id, action } = req.body || {};
+        if (!id || typeof id !== 'string' || !/^[0-9a-f]{24}$/i.test(id)) {
+            return res.status(400).json({ error: "Invalid absence id" });
+        }
+        if (!MODERATION_ACTIONS.includes(action)) return res.status(400).json({ error: "Invalid action" });
+        const updated = await absenceAssertions.resolveAbsence(id, action);
+        res.json({ success: !!updated, status: updated ? updated.status : null });
+    } catch (error) {
+        console.error('Error resolving absence assertion:', error);
+        res.status(500).json({ error: 'Failed to resolve absence assertion' });
+    }
+});
 
 // Indexer and dump-import admin routes live in a private module
 // (src/routes/private/moderation-indexer.impl.js); when it is

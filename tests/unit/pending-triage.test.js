@@ -146,6 +146,6 @@ describe('getPendingModeration — community-signal triage order', () => {
     it('an empty repository result stays an empty queue', async () => {
         skipService = loadService();
         skipRepository.getPendingModeration.mockResolvedValue([]);
-        await expect(skipService.getPendingModeration()).resolves.toEqual({ pending: [], reported: [] });
+        await expect(skipService.getPendingModeration()).resolves.toEqual({ pending: [], reported: [], absences: [] });
     });
 });

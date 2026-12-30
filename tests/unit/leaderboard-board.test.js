@@ -1,4 +1,4 @@
-const { buildBoardRows, formatContributorId } = require('../../src/services/user-service');
+const { buildBoardRows, formatContributorId, pseudonymFor } = require('../../src/services/user-service');
 
 describe('contributor board rows (arm108)', () => {
     const counts = [
@@ -58,5 +58,43 @@ describe('formatContributorId', () => {
     it('handles empty input', () => {
         expect(formatContributorId('')).toBe('anonymous');
         expect(formatContributorId(null)).toBe('anonymous');
+    });
+});
+
+describe('pseudonymFor', () => {
+    it('is deterministic: the same account always gets the same pseudonym', () => {
+        const id = 'google-oauth2|106169573405949360708';
+        expect(pseudonymFor(id)).toBe(pseudonymFor(id));
+        expect(pseudonymFor('635f3e502d3f4aabbccddeeff0011223'))
+            .toBe(pseudonymFor('635f3e502d3f4aabbccddeeff0011223'));
+        expect(pseudonymFor('dev:9f8e7d6c5b4a3210')).toBe(pseudonymFor('dev:9f8e7d6c5b4a3210'));
+    });
+
+    it('renders the AdjectiveNounNumber shape', () => {
+        expect(pseudonymFor('google-oauth2|106169573405949360708')).toMatch(/^[A-Z][a-z]+[A-Z][a-z]+\d{2}$/);
+        expect(pseudonymFor('635f3e502d3f4aabbccddeeff0011223')).toMatch(/^[A-Z][a-z]+[A-Z][a-z]+\d{2}$/);
+    });
+
+    it('gives different pseudonyms to different accounts across a sample', () => {
+        const ids = [
+            'google-oauth2|106169573405949360708',
+            'github|9988776655',
+            '635f3e502d3f4aabbccddeeff0011223',
+            'aa10f3e502d3f4aabbccddeeff0011223',
+            'dev:9f8e7d6c5b4a3210',
+            'dev:0123456789abcdef',
+            'auth0|5f8d0d55e1b3c80001abcdef',
+            'windowslive|000340014B8B2C11',
+            'facebook|10223456789012345',
+            'apple|001122.33445566778899aabbccddeeff.1122'
+        ];
+        const names = ids.map(pseudonymFor);
+        expect(new Set(names).size).toBe(ids.length);
+    });
+
+    it('returns null for an empty identity', () => {
+        expect(pseudonymFor('')).toBeNull();
+        expect(pseudonymFor(null)).toBeNull();
+        expect(pseudonymFor(undefined)).toBeNull();
     });
 });

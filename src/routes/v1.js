@@ -12,6 +12,8 @@ const { toSponsorBlockResponse } = require('../utils/sponsorblock');
 const { isValidVideoId, isValidReadId, isValidSegmentTimes } = require('../utils/validate');
 const { foldShowSegmentRows, mapsFromSegmentSummary } = require('../utils/segment-summary');
 const animeIdMap = require('../services/anime-id-map');
+const externalIdMap = require('../services/external-id-map');
+const absenceAssertions = require('../services/absence-assertions');
 const log = require('../utils/logger').api;
 
 // OpenAPI components (security schemes, schemas) live in
@@ -99,9 +101,14 @@ const readRateLimiter = (req, res, next) => {
  *           instead address an episode by its MyAnimeList or
  *           AniList entry: `mal:<malId>:<episode>` or
  *           `anilist:<anilistId>:<episode>`, where the episode is
- *           the number inside that anime entry. Mapped entries
+ *           the number inside that anime entry. Clients holding a
+ *           TMDB or TVDB show ID may address an episode as
+ *           `tmdb:<showId>:<season>:<episode>` or
+ *           `tvdb:<showId>:<season>:<episode>` (TVDB's default
+ *           episode order), or a series/movie root as
+ *           `tmdb:<showId>` or `tvdb:<showId>`. Mapped entries
  *           answer exactly what the IMDb episode ID answers; an
- *           unmapped anime ID answers with an empty list, like an
+ *           unmapped ID answers with an empty list, like an
  *           unknown IMDb ID.
  *     responses:
  *       200:
@@ -143,7 +150,35 @@ function animeQueryId(query) {
     return `${ns}:${raw}:${episode}`;
 }
 
-// Shared body of the two segment read routes (the path-ID route
+// Build the provider ID form of a read ID from query parameters:
+// exactly one of tmdb_id / tvdb_id, plus season and episode (the
+// provider's own season numbering; TVDB's default order). Returns
+// the prefixed ID (tmdb:<id>:<season>:<episode> /
+// tvdb:<id>:<season>:<episode>), or null when the parameters do
+// not form one.
+function providerQueryId(query) {
+    const hasTmdb = query.tmdb_id !== undefined;
+    const hasTvdb = query.tvdb_id !== undefined;
+    if (hasTmdb === hasTvdb) return null;
+    const raw = hasTmdb ? query.tmdb_id : query.tvdb_id;
+    if (typeof raw !== 'string' || !/^\d{1,10}$/.test(raw)) return null;
+    if (typeof query.season !== 'string' || !/^\d{1,3}$/.test(query.season)) return null;
+    if (typeof query.episode !== 'string' || !/^\d{1,4}$/.test(query.episode)) return null;
+    const season = parseInt(query.season, 10);
+    const episode = parseInt(query.episode, 10);
+    if (!Number.isInteger(season) || season < 0 || !Number.isInteger(episode) || episode < 1) return null;
+    return `${hasTmdb ? 'tmdb' : 'tvdb'}:${raw}:${season}:${episode}`;
+}
+
+// Translate a requested read ID through both ID maps: anime IDs
+// (mal: / anilist:) first, then provider IDs (tmdb: / tvdb:).
+// The namespaces never overlap, and each map returns anything it
+// does not own unchanged, so IMDb-addressed responses are
+// untouched byte for byte.
+async function resolveReadIdChain(requestedId) {
+    const afterAnime = await animeIdMap.resolveReadId(requestedId);
+    return externalIdMap.resolveReadId(afterAnime);
+}
 // and the anime query-form route below). requestedId is the ID
 // exactly as the client addressed it; it is what the lookup
 // event records. The lookup itself runs on the resolved ID:
@@ -156,7 +191,7 @@ async function handleSegmentsRead(req, res, requestedId) {
             return res.status(400).json({ error: "Invalid videoId" });
         }
         const startedAt = Date.now();
-        const lookupId = await animeIdMap.resolveReadId(requestedId);
+        const lookupId = await resolveReadIdChain(requestedId);
         const rawSegments = await skipService.getSegmentsWithFallback(lookupId, { withInfo: true, communityOnly: req.query.communityOnly === '1' || req.query.communityOnly === 'true', partner: req.query.partner === 'mystremio' ? 'mystremio' : null }) || [];
         // Lookup event recording (restored in Loop 3 — the deploy36
         // rebuild dropped every recording call from this file).
@@ -213,45 +248,67 @@ router.get('/segments/:videoId', publicReadAuth, readRateLimiter, dailyAnonReadC
  * @swagger
  * /api/v1/segments:
  *   get:
- *     summary: Get skip segments by anime ID
+ *     summary: Get skip segments by anime or provider ID
  *     description: >
  *       The query-parameter form of `GET /api/v1/segments/{videoId}`
- *       for anime clients that hold a MyAnimeList or AniList entry
- *       ID instead of an IMDb ID. Send exactly one of `mal_id` or
- *       `anilist_id`, plus `episode`: the episode number inside
- *       that anime entry (its own episode 1, 2, 3...). The entry
- *       is translated to the IMDb episode it belongs to and the
+ *       for clients that hold a MyAnimeList or AniList entry ID, or
+ *       a TMDB or TVDB show ID, instead of an IMDb ID. Send exactly
+ *       one of `mal_id` or `anilist_id`, plus `episode`: the
+ *       episode number inside that anime entry (its own episode
+ *       1, 2, 3...). Or send exactly one of `tmdb_id` or
+ *       `tvdb_id`, plus `season` and `episode` in that provider's
+ *       numbering (TVDB's default episode order). The ID is
+ *       translated to the IMDb episode it belongs to and the
  *       answer is exactly what the IMDb-addressed route returns
- *       for it. An anime ID with no known IMDb mapping answers
- *       with an empty list, like an unknown IMDb ID. Public read,
- *       no API key required.
+ *       for it. An ID with no known IMDb mapping answers with an
+ *       empty list, like an unknown IMDb ID. Public read, no API
+ *       key required.
  *     tags: [Segments]
  *     security: []
  *     parameters:
  *       - in: query
  *         name: mal_id
  *         schema: { type: integer }
- *         description: MyAnimeList entry ID (exactly one of mal_id / anilist_id)
+ *         description: MyAnimeList entry ID (exactly one of mal_id / anilist_id / tmdb_id / tvdb_id)
  *       - in: query
  *         name: anilist_id
  *         schema: { type: integer }
- *         description: AniList entry ID (exactly one of mal_id / anilist_id)
+ *         description: AniList entry ID (exactly one of mal_id / anilist_id / tmdb_id / tvdb_id)
+ *       - in: query
+ *         name: tmdb_id
+ *         schema: { type: integer }
+ *         description: TMDB show ID (exactly one of mal_id / anilist_id / tmdb_id / tvdb_id); combine with season and episode
+ *       - in: query
+ *         name: tvdb_id
+ *         schema: { type: integer }
+ *         description: TVDB series ID (exactly one of mal_id / anilist_id / tmdb_id / tvdb_id); combine with season and episode
+ *       - in: query
+ *         name: season
+ *         schema: { type: integer }
+ *         description: Season number in the provider's numbering, for the tmdb_id / tvdb_id form
  *       - in: query
  *         name: episode
  *         schema: { type: integer }
- *         description: Episode number inside the anime entry
+ *         description: Episode number inside the anime entry, or in the provider season for the tmdb_id / tvdb_id form
  *     responses:
  *       200:
  *         description: A list of skip segments
  *       400:
- *         description: Missing or malformed anime ID parameters
+ *         description: Missing or malformed ID parameters
  *       401:
  *         description: Unauthorized
  *       403:
  *         description: API key lacks the read:segments permission
  */
 router.get('/segments', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), (req, res) => {
-    const built = animeQueryId(req.query);
+    // Exactly one ID family per request: mixing anime and
+    // provider parameters is ambiguous and rejected, like a
+    // doubled parameter inside one family.
+    const hasAnimeParams = req.query.mal_id !== undefined || req.query.anilist_id !== undefined;
+    const hasProviderParams = req.query.tmdb_id !== undefined || req.query.tvdb_id !== undefined;
+    const built = (hasAnimeParams && hasProviderParams)
+        ? null
+        : (animeQueryId(req.query) || providerQueryId(req.query));
     if (!built) {
         return res.status(400).json({ error: "Invalid videoId" });
     }
@@ -295,6 +352,18 @@ router.get('/segments', publicReadAuth, readRateLimiter, dailyAnonReadCap, requi
  *         schema: { type: integer }
  *         description: Episode number inside the anime entry, for the mal_id / anilist_id form
  *       - in: query
+ *         name: tmdb_id
+ *         schema: { type: integer }
+ *         description: TMDB show ID, as an alternative to videoID; combine with season and episode. Send exactly one of videoID, mal_id, anilist_id, tmdb_id or tvdb_id.
+ *       - in: query
+ *         name: tvdb_id
+ *         schema: { type: integer }
+ *         description: TVDB series ID, as an alternative to videoID; combine with season and episode. Send exactly one of videoID, mal_id, anilist_id, tmdb_id or tvdb_id.
+ *       - in: query
+ *         name: season
+ *         schema: { type: integer }
+ *         description: Season number in the provider's numbering, for the tmdb_id / tvdb_id form
+ *       - in: query
  *         name: categories
  *         schema: { type: string }
  *         description: 'JSON array of SponsorBlock categories, e.g. ["intro","outro"]. Omit for all categories.'
@@ -333,11 +402,17 @@ router.get('/skipSegments', publicReadAuth, readRateLimiter, dailyAnonReadCap, r
         if (!videoID) {
             // Anime query form: mal_id / anilist_id + episode, as
             // an alternative to videoID (same parameters as the
-            // query form of GET /segments).
-            const built = animeQueryId(req.query);
+            // query form of GET /segments). Provider query form:
+            // tmdb_id / tvdb_id + season + episode.
+            const hasAnimeParams = req.query.mal_id !== undefined || req.query.anilist_id !== undefined;
+            const hasProviderParams = req.query.tmdb_id !== undefined || req.query.tvdb_id !== undefined;
+            const built = (hasAnimeParams && hasProviderParams)
+                ? null
+                : (animeQueryId(req.query) || providerQueryId(req.query));
             if (built) {
                 videoID = built;
-            } else if (req.query.mal_id !== undefined || req.query.anilist_id !== undefined || req.query.episode !== undefined) {
+            } else if (req.query.mal_id !== undefined || req.query.anilist_id !== undefined || req.query.episode !== undefined
+                || req.query.tmdb_id !== undefined || req.query.tvdb_id !== undefined || req.query.season !== undefined) {
                 return res.status(400).json({ error: "Invalid videoID" });
             } else {
                 return res.status(400).json({ error: "Query parameter 'videoID' is required" });
@@ -352,7 +427,7 @@ router.get('/skipSegments', publicReadAuth, readRateLimiter, dailyAnonReadCap, r
         // what the SponsorBlock response derives its UUIDs from,
         // so an anime-addressed answer is identical to the
         // IMDb-addressed one. Unmapped IDs pass through unchanged.
-        const lookupId = await animeIdMap.resolveReadId(videoID);
+        const lookupId = await resolveReadIdChain(videoID);
         const segments = await skipService.getSegmentsWithFallback(lookupId, { withInfo: true, communityOnly: req.query.communityOnly === '1' || req.query.communityOnly === 'true', partner: req.query.partner === 'mystremio' ? 'mystremio' : null });
         const result = toSponsorBlockResponse(segments, lookupId, req.query);
         eventsService.recordFromRequest({
@@ -387,6 +462,70 @@ router.get('/skipSegments', publicReadAuth, readRateLimiter, dailyAnonReadCap, r
 
 /**
  * @swagger
+ * /api/v1/segments/{videoId}/absence:
+ *   get:
+ *     summary: Get confirmed-none flags for an episode
+ *     description: >
+ *       The episode's confirmed-none flags: for each of Intro,
+ *       Recap and Credits, whether a moderator-approved absence
+ *       assertion says this episode has no such segment. `true`
+ *       means "confirmed none" (someone checked and a moderator
+ *       agreed); `false` means either nobody has timed one or
+ *       nobody has asserted its absence, and a verified segment
+ *       of that label always overrides an assertion. Accepts the
+ *       same ID forms as the segment read (IMDb, anime and
+ *       provider IDs). Public read, no API key required.
+ *     tags: [Segments]
+ *     security: []
+ *     parameters:
+ *       - in: path
+ *         name: videoId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: An episode ID, e.g. tt0903747:1:1
+ *     responses:
+ *       200:
+ *         description: The episode's absence flags
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 videoId:
+ *                   type: string
+ *                 absent:
+ *                   type: object
+ *                   properties:
+ *                     Intro:
+ *                       type: boolean
+ *                     Recap:
+ *                       type: boolean
+ *                     Credits:
+ *                       type: boolean
+ *       400:
+ *         description: Not an episode ID
+ */
+router.get('/segments/:videoId/absence', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const requestedId = req.params.videoId;
+        if (!isValidReadId(requestedId)) {
+            return res.status(400).json({ error: "Invalid videoId" });
+        }
+        const lookupId = await resolveReadIdChain(requestedId);
+        if (!/^tt\d{7,10}:\d{1,3}:\d{1,4}$/.test(lookupId)) {
+            return res.status(400).json({ error: "Absence flags require an episode ID" });
+        }
+        const absent = await absenceAssertions.getApprovedAbsences(lookupId);
+        res.json({ videoId: lookupId, absent });
+    } catch (error) {
+        log.error({ err: error, videoId: req.params.videoId }, "Error fetching absence flags in v1 API");
+        res.status(500).json({ error: "Failed to retrieve absence flags" });
+    }
+});
+
+/**
+ * @swagger
  * /api/v1/segments:
  *   post:
  *     summary: Submit a new skip segment
@@ -396,7 +535,12 @@ router.get('/skipSegments', publicReadAuth, readRateLimiter, dailyAnonReadCap, r
  *       submissions on an existing key there); submissions land
  *       unverified in the moderation queue under the key's account.
  *       Self-serve keys are capped at 100 submissions per hour and
- *       500 per day per key.
+ *       500 per day per key. To assert instead that an episode has
+ *       no segment of a label, send `absent: true` with `videoId`
+ *       and `label` (Intro, Recap or Credits) and no start/end:
+ *       the assertion lands pending in the same moderation queue
+ *       and, once approved, reads report the episode as confirmed
+ *       to have no such segment. Assertions never create segments.
  *     tags: [Segments]
  *     security:
  *       - ApiKeyAuth: []
@@ -406,17 +550,22 @@ router.get('/skipSegments', publicReadAuth, readRateLimiter, dailyAnonReadCap, r
  *         application/json:
  *           schema:
  *             type: object
- *             required: [videoId, start, end]
+ *             required: [videoId]
  *             properties:
  *               videoId:
  *                 type: string
  *               start:
  *                 type: number
+ *                 description: Required unless absent is true
  *               end:
  *                 type: number
+ *                 description: Required unless absent is true
  *               label:
  *                 type: string
  *                 default: Intro
+ *               absent:
+ *                 type: boolean
+ *                 description: When true, asserts the episode has no segment of the label (Intro, Recap or Credits); start and end are omitted
  *     responses:
  *       201:
  *         description: Segment submitted successfully
@@ -443,12 +592,54 @@ const DEVICE_ID_PATTERN = /^dev_[0-9a-f]{32}$/;
 const VIDEO_ID_PATTERN = /^tt\d{7,10}(:\d{1,3}:\d{1,4})?$/;
 const SEGMENT_LABELS = ['Intro', 'Recap', 'Credits', 'Preview', 'Outro'];
 
+// Absence assertions (arm109) share the segment submit doors:
+// a POST body of { videoId, absent: true, label } with no times
+// asserts that the episode has no segment of that label. The
+// assertion lands pending in the moderation queue; it never
+// creates a segment. Used by both the device door and the keyed
+// door below, with each door's own identity.
+async function handleAbsenceSubmission(req, res, userId, eventExtra) {
+    const { videoId, label } = req.body || {};
+    try {
+        const result = await absenceAssertions.submitAbsence({ fullId: videoId, label, userId });
+        if (result.conflict) {
+            return res.status(409).json({
+                message: result.conflict === 'verified-exists'
+                    ? "A verified segment already exists for that label"
+                    : "An absence assertion for that label is already on file"
+            });
+        }
+        eventsService.recordFromRequest({
+            type: 'submit',
+            videoId,
+            segmentType: result.assertion.label,
+            endpoint: '/api/v1/segments',
+            ...(eventExtra || {})
+        }, req, '/api/v1/segments');
+        return res.status(201).json({
+            message: "Absence submitted for moderation",
+            status: "pending",
+            absence: { videoId, label: result.assertion.label, status: "pending" }
+        });
+    } catch (error) {
+        if (error && error.isValidationError) {
+            return res.status(400).json({ error: error.message });
+        }
+        log.error({ err: error }, "Error submitting absence assertion in v1 API");
+        return res.status(500).json({ error: "Failed to submit absence assertion" });
+    }
+}
+
 router.post('/segments', deviceSubmitLimiter, async (req, res, next) => {
     const deviceId = req.headers['x-device-id'];
     if (!deviceId || req.headers['x-api-key']) return next();
     try {
         if (!DEVICE_ID_PATTERN.test(deviceId)) {
             return res.status(400).json({ error: "Malformed device ID" });
+        }
+        if ((req.body || {}).absent === true) {
+            const userId = 'dev:' + crypto.createHash('sha256').update(deviceId).digest('hex').substring(0, 32);
+            return handleAbsenceSubmission(req, res, userId, { auth: 'device', client: 'extension' });
         }
         const { videoId, start, end, label } = req.body || {};
         // Phase 0 WS3 (restored in Loop 3 — deploy36 regressed this
@@ -522,6 +713,10 @@ const submitDailyLimiter = createRateLimiter({
 
 router.post('/segments', apiKeyAuth, apiLimiter, requirePermission('write:segments'), submitHourlyLimiter, submitDailyLimiter, async (req, res) => {
     try {
+        if ((req.body || {}).absent === true) {
+            const userId = req.apiKey?.userId || req.apiKey?.name || 'api_user';
+            return handleAbsenceSubmission(req, res, userId);
+        }
         const { videoId, start, end, label, sourceDuration } = req.body || {};
 
         if (!videoId || typeof start !== 'number' || typeof end !== 'number') {
@@ -710,6 +905,33 @@ async function buildShowEpisodesPayload(imdbId) {
             };
         })
         .sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+    // Confirmed-none flags (arm109): an episode with a
+    // moderator-approved absence assertion for a label carries
+    // `absent: { <label>: true }` for that label and the label
+    // leaves the missing list (it is not missing, it is confirmed
+    // absent). The fold's verified labels win: an assertion never
+    // displays for a label with a verified segment. Episodes with
+    // no approved assertions get no `absent` field at all, so the
+    // payload is unchanged for them. A failure here must never
+    // break the payload, so it is guarded end to end.
+    try {
+        const absenceByEpisode = await absenceAssertions.getApprovedAbsenceLabelsByEpisode(imdbId);
+        if (absenceByEpisode && absenceByEpisode.size > 0) {
+            for (const ep of episodes) {
+                const labels = absenceByEpisode.get(`${imdbId}:${ep.season}:${ep.episode}`);
+                if (!labels) continue;
+                const absent = {};
+                for (const label of labels) {
+                    if (ep.live.includes(label)) continue;
+                    absent[label] = true;
+                }
+                if (Object.keys(absent).length > 0) {
+                    ep.absent = absent;
+                    ep.missing = ep.missing.filter(l => !absent[l]);
+                }
+            }
+        }
+    } catch { /* absence flags decorate the payload; they never gate it */ }
     return {
         imdbId,
         title: show.title || null,

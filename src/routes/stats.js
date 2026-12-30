@@ -207,7 +207,15 @@ function leaderboardPayload(rows, sortBy) {
         users: sorted.slice(0, 100).map((u, i) => ({
             rank: i + 1,
             userId: userService.formatContributorId(u.userId),
-            name: u.name || null,
+            // A stored display name wins. Without one, partner
+            // identities keep their class label (the truncated
+            // userId above is already partner:<name>), and every
+            // other account renders a friendly pseudonym derived
+            // deterministically from its full ID (arm109). The
+            // "You" highlight keys off userId, never this label.
+            name: u.name || (String(u.userId || '').startsWith('partner:')
+                ? null
+                : userService.pseudonymFor(u.userId)),
             segments: u.segments,
             votes: u.votes
         })),
