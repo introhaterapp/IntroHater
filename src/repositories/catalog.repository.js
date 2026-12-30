@@ -240,6 +240,16 @@ class CatalogRepository extends BaseRepository {
         this.cache.delete(imdbId);
         return await this.replaceOne({ imdbId }, { imdbId, ...entry }, { upsert: true });
     }
+
+    // Every catalog IMDb ID, sorted. The sitemap's carried-show
+    // set (arm110): one /show/<id> URL per catalog show.
+    async listAllImdbIds() {
+        await this.ensureInit();
+        const ids = await this.collection.distinct('imdbId');
+        return ids
+            .filter(id => typeof id === 'string' && /^tt\d+$/.test(id))
+            .sort();
+    }
 }
 
 module.exports = new CatalogRepository();

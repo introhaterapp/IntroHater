@@ -1,0 +1,298 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import EpisodeBreakdown, { fmtTime, groupSegmentsByVideo } from './EpisodeBreakdown';
+
+// Universal show page (arm110). One built page serves every
+// /show/<id> URL; this island reads the ID from the path and
+// renders the show behind it:
+//
+// - identity (title, year, every known ID form, carried or not)
+//   comes from /api/v1/universe/<id>, the resolver shared with
+//   the server route that let the request through;
+// - a carried show renders the same per-episode breakdown as
+//   the catalog modal (arm108), from the same two endpoints,
+//   with the modal's flat-list fallback when the show has no
+//   episode list (a movie, or a failed worklist fetch);
+// - a show we do not carry yet renders its work-queue state:
+//   what a complete entry needs, stated at the level the data
+//   supports (never an invented episode list), with the
+//   Contribute path one click away.
+
+type Identity = {
+    canonicalId: string;
+    imdbId: string | null;
+    tmdbId: number | null;
+    tvdbId: number | null;
+    title: string | null;
+    year: number | null;
+    type: string | null;
+    carried: boolean;
+    totalSegments: number;
+    trackedEpisodes: number;
+};
+
+type AnimeEntry = { malId: number; anilistId: number | null; season: number | null; type: string };
+
+function idFromPath(): string {
+    const parts = window.location.pathname.split('/').filter(Boolean);
+    return parts.length >= 2 ? decodeURIComponent(parts[1]) : '';
+}
+
+export default function ShowApp() {
+    const [phase, setPhase] = useState<'loading' | 'ready' | 'notfound' | 'error'>('loading');
+    const [identity, setIdentity] = useState<Identity | null>(null);
+    const [segments, setSegments] = useState<any[]>([]);
+    const [episodes, setEpisodes] = useState<any[]>([]);
+    const [episodesOk, setEpisodesOk] = useState(false);
+    const [animeIds, setAnimeIds] = useState<AnimeEntry[]>([]);
+    const [segLoading, setSegLoading] = useState(false);
+
+    useEffect(() => {
+        const id = idFromPath();
+        if (!id) { setPhase('notfound'); return; }
+        let cancelled = false;
+        (async () => {
+            let ident: Identity | null = null;
+            try {
+                const res = await fetch(`/api/v1/universe/${encodeURIComponent(id)}`);
+                if (res.status === 404 || res.status === 400) { if (!cancelled) setPhase('notfound'); return; }
+                if (!res.ok) throw new Error('universe failed');
+                ident = await res.json();
+            } catch {
+                if (!cancelled) setPhase('error');
+                return;
+            }
+            if (cancelled || !ident) return;
+            setIdentity(ident);
+            setPhase('ready');
+            const title = ident.title || 'Untitled show';
+            document.title = `${title} · IntroHater`;
+            const canonical = document.querySelector('link[rel="canonical"]');
+            if (canonical) canonical.setAttribute('href', `https://introhater.com/show/${ident.canonicalId}`);
+            if (!ident.imdbId) return;
+            setSegLoading(true);
+            const showId = ident.imdbId;
+            const epsPromise = fetch(`/api/v1/shows/${showId}/episodes`)
+                .then((r) => (r.ok ? r.json() : null))
+                .then((data) => {
+                    if (!cancelled && data && Array.isArray(data.episodes)) {
+                        setEpisodes(data.episodes);
+                        setEpisodesOk(true);
+                    }
+                })
+                .catch(() => { });
+            const idsPromise = fetch(`/api/catalog/${showId}/anime-ids`)
+                .then((r) => (r.ok ? r.json() : null))
+                .then((data) => {
+                    if (!cancelled && data && Array.isArray(data.entries)) setAnimeIds(data.entries);
+                })
+                .catch(() => { });
+            try {
+                const res = await fetch(`/api/segments/${showId}`);
+                const data = res.ok ? await res.json() : [];
+                if (!cancelled) setSegments(Array.isArray(data) ? data : []);
+            } catch {
+                if (!cancelled) setSegments([]);
+            } finally {
+                if (!cancelled) setSegLoading(false);
+            }
+            await epsPromise;
+            await idsPromise;
+        })();
+        return () => { cancelled = true; };
+    }, []);
+
+    const segByVideo = useMemo(() => groupSegmentsByVideo(segments), [segments]);
+
+    const sortedSegments = useMemo(() => {
+        return [...segments].sort((a, b) => {
+            const parse = (vid: string) => {
+                const parts = String(vid || '').split(':');
+                return { s: parseInt(parts[1], 10) || 0, e: parseInt(parts[2], 10) || 0 };
+            };
+            const A = parse(a.videoId);
+            const B = parse(b.videoId);
+            if (A.s !== B.s) return A.s - B.s;
+            if (A.e !== B.e) return A.e - B.e;
+            return (a.start || 0) - (b.start || 0);
+        }).slice(0, 500);
+    }, [segments]);
+
+    if (phase === 'loading') {
+        return (
+            <div class="show-app" role="status" aria-label="Loading the show">
+                <div class="page-hero">
+                    <div class="skl" style={{ width: '38%', height: '34px' }} />
+                    <div class="skl" style={{ width: '55%', height: '16px', marginTop: '12px' }} />
+                </div>
+                <div class="skeleton-rows">
+                    {Array.from({ length: 5 }, (_, i) => (
+                        <div class="skeleton-row" key={i}>
+                            <div class="skl" style={{ width: `${30 + ((i * 11) % 24)}%`, height: '14px' }} />
+                            <div class="skl" style={{ width: '52px', height: '14px', marginLeft: 'auto' }} />
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+    }
+
+    if (phase === 'notfound') {
+        return (
+            <div class="show-app">
+                <div class="page-hero">
+                    <p class="eyebrow">Show page</p>
+                    <h1 class="page-hero-title">We do not know this show yet</h1>
+                    <p class="page-hero-subtitle">No catalog entry and no cross-reference record matches that ID. It may be mistyped, or the show may not be in the public cross-reference data yet.</p>
+                </div>
+                <div class="glass-panel">
+                    <p>Browse the shows we do carry, or add a show yourself:</p>
+                    <div class="show-cta-row">
+                        <a class="btn btn-primary" href="/catalog.html">Browse the catalog</a>
+                        <a class="btn btn-secondary" href="/contribute.html">Contribute a show</a>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (phase === 'error' || !identity) {
+        return (
+            <div class="show-app">
+                <div class="page-hero">
+                    <p class="eyebrow">Show page</p>
+                    <h1 class="page-hero-title">This page did not load</h1>
+                    <p class="page-hero-subtitle">Check your connection and try again.</p>
+                </div>
+                <button class="btn btn-primary" type="button" onClick={() => window.location.reload()}>Try again</button>
+            </div>
+        );
+    }
+
+    const title = identity.title || 'Untitled show';
+    const isMovie = identity.type === 'movie';
+    const coveredEpisodes = episodesOk
+        ? episodes.filter((ep) => (ep.live || []).length > 0).length
+        : 0;
+    const absentRows = episodesOk
+        ? episodes.filter((ep) => ep.absent && Object.keys(ep.absent).length > 0)
+        : [];
+
+    return (
+        <div class="show-app">
+            <div class="page-hero">
+                <p class="eyebrow">{identity.carried ? 'Show page' : 'Show page · in the work queue'}</p>
+                <h1 class="page-hero-title">{title}</h1>
+                <p class="page-hero-subtitle">
+                    {[identity.year ? String(identity.year) : null, isMovie ? 'Movie' : 'Series']
+                        .filter(Boolean)
+                        .join(' · ')}
+                    {identity.carried && identity.totalSegments > 0
+                        ? ` · ${identity.totalSegments.toLocaleString('en-US')} skip times recorded`
+                        : ''}
+                </p>
+                <div class="show-ids">
+                    {identity.imdbId && (
+                        <a class="badge" href={`https://www.imdb.com/title/${identity.imdbId}/`} target="_blank" rel="noreferrer">IMDb {identity.imdbId}</a>
+                    )}
+                    {identity.tmdbId && !isMovie && (
+                        <a class="badge" href={`https://www.themoviedb.org/tv/${identity.tmdbId}`} target="_blank" rel="noreferrer">TMDB {identity.tmdbId}</a>
+                    )}
+                    {identity.tmdbId && isMovie && <span class="badge">TMDB {identity.tmdbId}</span>}
+                    {identity.tvdbId && <span class="badge">TVDB {identity.tvdbId}</span>}
+                </div>
+            </div>
+
+            {animeIds.length > 0 && (
+                <div style={{ margin: '4px 0 14px', fontSize: '0.9rem' }}>
+                    <strong>Anime IDs</strong>
+                    <ul style={{ margin: '6px 0 0', paddingLeft: '18px' }}>
+                        {animeIds.map((entry) => (
+                            <li key={entry.malId}>
+                                {entry.type === 'TV' ? `Season ${entry.season}: ` : ''}
+                                MyAnimeList{' '}
+                                <a href={`https://myanimelist.net/anime/${entry.malId}`} target="_blank" rel="noreferrer">{entry.malId}</a>
+                                {entry.anilistId != null && (
+                                    <>
+                                        {' · '}AniList{' '}
+                                        <a href={`https://anilist.co/anime/${entry.anilistId}`} target="_blank" rel="noreferrer">{entry.anilistId}</a>
+                                    </>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
+            {identity.carried && (
+                <div>
+                    {episodesOk && episodes.length > 0 && (
+                        <p class="show-coverage">
+                            Skip times are recorded for {coveredEpisodes.toLocaleString('en-US')} of {episodes.length.toLocaleString('en-US')} tracked episodes.
+                            Lines marked Missing are the ones still open in the work queue.
+                        </p>
+                    )}
+                    {segLoading && <p class="text-muted">Loading skip times...</p>}
+                    {!segLoading && episodesOk && episodes.length > 0 && identity.imdbId && (
+                        <EpisodeBreakdown showId={identity.imdbId} episodes={episodes} segByVideo={segByVideo} segments={segments} />
+                    )}
+                    {!segLoading && !(episodesOk && episodes.length > 0) && sortedSegments.length === 0 && (
+                        <p class="text-muted">No segments found.</p>
+                    )}
+                    {!segLoading && !(episodesOk && episodes.length > 0) && sortedSegments.length > 0 && (
+                        <div class="table-container">
+                            <table>
+                                <thead><tr><th>Episode</th><th>Time</th></tr></thead>
+                                <tbody>
+                                    {sortedSegments.map((seg, i) => {
+                                        const parts = String(seg.videoId || '').split(':');
+                                        const label = parts.length >= 3 ? `S${parts[1]}E${parts[2]}` : 'Global';
+                                        return (
+                                            <tr key={`${seg.videoId}-${i}`}>
+                                                <td><span class="badge">{label}</span></td>
+                                                <td>{fmtTime(seg.start)} – {fmtTime(seg.end)}</td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                    {absentRows.length > 0 && (
+                        <div class="show-absent">
+                            <h3>Confirmed to have none</h3>
+                            <p class="text-muted">A moderator has confirmed these episodes genuinely lack the segment, so they are not missing work:</p>
+                            {absentRows.slice(0, 100).map((ep) => (
+                                <p class="ep-seg" key={`${ep.season}:${ep.episode}`}>
+                                    <span class="badge">S{ep.season}E{ep.episode}</span>
+                                    <span>{Object.keys(ep.absent).join(' · ')}</span>
+                                </p>
+                            ))}
+                        </div>
+                    )}
+                    <div class="glass-panel show-cta-panel">
+                        <p>Something missing? Timings are added by the people who watch.</p>
+                        <div class="show-cta-row">
+                            <a class="btn btn-primary" href="/contribute.html">Add a timing</a>
+                            <a class="btn btn-secondary" href="/catalog.html">Browse the catalog</a>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {!identity.carried && (
+                <div class="glass-panel show-queue">
+                    <h2 class="show-queue-title">No skip times yet</h2>
+                    {isMovie ? (
+                        <p>This movie is in the public work queue. Nobody has timed its intro, recap, or credits yet, so players have nothing to skip. The first timing added goes through review and then appears here.</p>
+                    ) : (
+                        <p>This show is in the public work queue. Nobody has timed an episode yet: every episode still needs its intro, recap, and credits times, and each one added goes through review before it appears here. There is no episode list on this page because we do not track this show's episodes yet; the list appears with the first timings.</p>
+                    )}
+                    <div class="show-cta-row">
+                        <a class="btn btn-primary" href="/contribute.html">Add the first timing</a>
+                        <a class="btn btn-secondary" href="/catalog.html">Browse shows with timings</a>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

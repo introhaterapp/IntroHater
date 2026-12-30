@@ -357,6 +357,44 @@ const docsDir = path.join(__dirname, 'docs');
 // see src/middleware/pageRedirects.js for the guard list.
 const { createPageRedirects } = require('./src/middleware/pageRedirects');
 app.use(createPageRedirects(distDir));
+
+// Universal show pages (arm110): /show/<id> serves the one built
+// show page for any IMDb, TMDB, or TVDB show ID. The route owns
+// the identity decisions the static shell cannot make: a
+// provider ID that resolves (arm109 map, or the show universe)
+// to a show with a stronger canonical ID 301s to it, a known
+// show serves the shell, and an ID no source knows answers the
+// branded 404. Mounted before static serving; the two-segment
+// path can never collide with the single-segment page redirects.
+const showPageService = require('./src/services/show-page');
+app.get('/show/:id', async (req, res) => {
+    try {
+        const identity = await showPageService.resolveShowIdentity(req.params.id);
+        if (identity.status !== 'ok') {
+            return res.status(404).sendFile(path.join(distDir, '404.html'));
+        }
+        if (identity.canonicalId !== String(req.params.id).trim().toLowerCase()) {
+            return res.redirect(301, `/show/${identity.canonicalId}`);
+        }
+        return res.sendFile(path.join(distDir, 'show.html'));
+    } catch (e) {
+        log.warn({ err: e.message, id: req.params.id }, 'Show page route failed');
+        return res.status(404).sendFile(path.join(distDir, '404.html'));
+    }
+});
+
+// The sitemap is generated in process (services/sitemap): the
+// static pages plus one /show/<id> URL per carried show. The
+// route is mounted before static serving so it wins over the
+// old hand-kept file, which no longer ships.
+const sitemapService = require('./src/services/sitemap');
+app.get('/sitemap.xml', async (req, res) => {
+    const xml = await sitemapService.getSitemap();
+    res.setHeader('Content-Type', 'application/xml');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.send(xml);
+});
+
 if (fs.existsSync(distDir)) {
     app.use(express.static(distDir, {
         setHeaders: (res, filePath) => {

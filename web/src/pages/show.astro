@@ -1,0 +1,18 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ShowApp from '../islands/ShowApp.tsx';
+import PageIsland from '../islands/PageIsland.tsx';
+---
+
+<BaseLayout
+    title="Show"
+    description="Every show IntroHater knows about has a page: the skip times we carry, what is still missing, and the work queue for the rest."
+>
+    <section class="section">
+        <div class="container">
+            <PageIsland client:load name="show">
+                <ShowApp client:load />
+            </PageIsland>
+        </div>
+    </section>
+</BaseLayout>

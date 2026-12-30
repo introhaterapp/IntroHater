@@ -22,6 +22,15 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
             <div class="changelog">
                 <article class="changelog-entry">
+                    <h2>December 30, 2026: A page for every show</h2>
+                    <ul>
+                        <li>Every show we know about now has its own page: introhater.com/show/ followed by its IMDb, TMDB, or TVDB ID. Shows we carry show their full episode-by-episode skip times, the same view the catalog pop-up has, as a full page you can link to.</li>
+                        <li>Shows we do not carry yet get a page too, marked as part of the public work queue: what a complete entry needs, and a straight path to add the first timing. The show list comes from the public Wikidata cross-reference data, the same source behind the TMDB and TVDB lookups: 83,742 series in all.</li>
+                        <li>The sitemap now lists every carried show's page.</li>
+                        <li>The browser extension gained a fallback for sites it does not have a dedicated integration for: when a page carries a TMDB ID and a clear season and episode, it looks the episode up by TMDB ID and skips with it. Pages without a confident match are left completely alone, and this path is read-only: no timing submissions from it.</li>
+                    </ul>
+                </article>
+                <article class="changelog-entry">
                     <h2>December 29, 2026: TMDB and TVDB lookups, confirmed-none flags</h2>
                     <ul>
                         <li>Episodes can now be looked up by TMDB or TVDB show ID anywhere the IMDb and anime ID forms work, in the API and the SponsorBlock format. Coverage today: TMDB IDs resolve for 7,653 of the 8,670 shows in the catalog, TVDB IDs for 6,107; an unmapped ID answers like an unknown IMDb ID.</li>

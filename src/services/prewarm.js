@@ -123,6 +123,16 @@ async function prewarmTopShows(options = {}) {
         externalIdMap.ensureFresh().catch(() => { });
         externalIdMap.startRefresher();
     } catch { /* external ID map warming is best-effort */ }
+    // The show universe (Wikidata series set behind the /show/
+    // pages, arm110) warms the same way. It lives in memory
+    // only, so every boot rebuilds it in the background; until
+    // the first build lands, universe-only show pages answer
+    // 404 while carried shows are unaffected.
+    try {
+        const showUniverse = require('./show-universe');
+        showUniverse.ensureFresh().catch(() => { });
+        showUniverse.startRefresher();
+    } catch { /* show universe warming is best-effort */ }
     const limit = Math.max(1, options.limit || parseInt(process.env.PREWARM_LIMIT, 10) || DEFAULT_LIMIT);
     const concurrency = Math.max(1, options.concurrency || CONCURRENCY);
     const delayMs = options.delayMs !== undefined ? options.delayMs : DELAY_MS;

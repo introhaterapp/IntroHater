@@ -13,6 +13,7 @@ const { isValidVideoId, isValidReadId, isValidSegmentTimes } = require('../utils
 const { foldShowSegmentRows, mapsFromSegmentSummary } = require('../utils/segment-summary');
 const animeIdMap = require('../services/anime-id-map');
 const externalIdMap = require('../services/external-id-map');
+const showPage = require('../services/show-page');
 const absenceAssertions = require('../services/absence-assertions');
 const log = require('../utils/logger').api;
 
@@ -997,6 +998,30 @@ async function warmShowEpisodesCache(imdbId) {
     return !!payload;
 }
 router.warmShowEpisodesCache = warmShowEpisodesCache;
+
+// Universal show identity (arm110): the data behind the public
+// /show/<id> pages. Answers for any IMDb, TMDB, or TVDB show ID:
+// the show's canonical ID, every known ID form, title, year, and
+// whether IntroHater carries it. The universe behind it is the
+// Wikidata cross-reference set (services/show-universe), so a
+// show we carry no segments for still resolves; a show no source
+// knows answers 404 like any unknown ID.
+router.get('/universe/:id', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const identity = await showPage.resolveShowIdentity(req.params.id);
+        if (identity.status === 'invalid') {
+            return res.status(400).json({ error: 'Invalid show ID' });
+        }
+        if (identity.status === 'notfound') {
+            return res.status(404).json({ error: 'Show not found' });
+        }
+        const { status, ...body } = identity;
+        return res.json(body);
+    } catch (error) {
+        log.error({ err: error }, "Error resolving show identity in v1 API");
+        res.status(500).json({ error: "Failed to resolve show" });
+    }
+});
 
 /**
  * @swagger

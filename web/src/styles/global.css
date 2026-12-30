@@ -608,3 +608,24 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 .changelog-entry h2 { font-size: 1.15rem; margin: 0 0 10px; }
 .changelog-entry ul { margin: 0; padding-left: 20px; }
 .changelog-entry li { margin-bottom: 7px; }
+
+/* Universal show pages (arm110). */
+.show-app { animation: show-rise 0.45s var(--ease) both; }
+@keyframes show-rise {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .show-app { animation: none; }
+}
+.show-ids { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.show-ids .badge { font-family: var(--mono); font-size: 0.82rem; }
+a.badge:hover { background: var(--accent); color: var(--accent-ink); }
+.show-coverage { color: var(--muted); margin: 0 0 6px; }
+.show-cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.show-cta-panel { margin-top: 26px; }
+.show-cta-panel p { margin: 0; }
+.show-queue h2.show-queue-title { font-size: 1.35rem; margin-bottom: 8px; }
+.show-queue p { max-width: 62ch; }
+.show-absent { margin-top: 22px; }
+.show-absent h3 { font-size: 1rem; margin-bottom: 4px; }
