@@ -38,6 +38,7 @@ Third-party projects that read IntroHater timings and skip with them in their ow
 |---------|--------------|
 | [Jacktook](https://github.com/Sam-Max/plugin.video.jacktook) | Kodi add-on. Uses IntroHater as a skip source for intros, recaps, and endings during playback. |
 | [AnimES](https://github.com/Pigamer37/animeflv-stremio-addon) | Stremio anime add-on. Works with IntroHater when playback opens through Cinemeta (or any IMDb-ID meta addon): the client reads IntroHater timings by IMDb ID while AnimES supplies the streams. |
+| [Skippy](https://github.com/jonnypuma/service.skippy) | Kodi add-on. Reads IntroHater as a selectable segment source with a user-controlled source order, and can submit segments back with a write key. |
 
 One more addon is in pilot and will be listed here once its integration is confirmed working.
 
