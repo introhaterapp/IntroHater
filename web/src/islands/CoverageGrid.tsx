@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks';
-import { fmtTime, EPISODE_CAP } from './EpisodeBreakdown';
+import { useMemo, useState } from 'preact/hooks';
+import { fmtTime } from './EpisodeBreakdown';
 
 // Coverage grid (arm112): the show page's primary episode view.
 // The arm110 page rendered the catalog modal's list component as a
@@ -14,8 +14,10 @@ import { fmtTime, EPISODE_CAP } from './EpisodeBreakdown';
 // the per-episode merge below mirrors EpisodeBreakdown exactly
 // (a label the served list shows is never repeated from the
 // worklist sets, and a missing label the show already has is
-// never called missing). Show-page only: the catalog modal keeps
-// the list component, untouched.
+// never called missing). Since arm117 the grid is the only
+// episode surface: the catalog modal is a quick-look summary and
+// renders no episode list, so every episode the payload carries
+// must be reachable here (see the season windowing below).
 
 type SegRow = {
     label: string;
@@ -41,6 +43,31 @@ const STATE_TEXT: Record<EpModel['state'], string> = {
     missing: 'Missing',
     none: 'Confirmed to have none',
 };
+
+// Season windowing (arm117): the grid used to slice the whole
+// show at 500 episodes (EPISODE_CAP in EpisodeBreakdown), which
+// cut Bleach off partway through season 6 and One Piece (4,006
+// tracked episodes) off far earlier, even though the payload
+// carried every season. There is no show-wide cap anymore.
+// Each season renders its first SEASON_WINDOW cells and offers
+// a show-more step of the same size, so every episode stays
+// reachable while the initial render stays bounded per season
+// instead of per show.
+export const SEASON_WINDOW = 250;
+
+export function groupIntoSeasons(models: EpModel[]): { season: number; eps: EpModel[] }[] {
+    const seasons: { season: number; eps: EpModel[] }[] = [];
+    for (const m of models) {
+        const last = seasons[seasons.length - 1];
+        if (last && last.season === m.season) last.eps.push(m);
+        else seasons.push({ season: m.season, eps: [m] });
+    }
+    return seasons;
+}
+
+export function seasonVisibleCount(total: number, expansions: number): number {
+    return Math.min(total, SEASON_WINDOW * (expansions + 1));
+}
 
 export function episodeModel(showId: string, ep: any, segByVideo: Map<string, any[]>): EpModel {
     const fullId = `${showId}:${ep.season}:${ep.episode}`;
@@ -131,6 +158,7 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
     segments: any[];
 }) {
     const [openId, setOpenId] = useState<string | null>(null);
+    const [expansions, setExpansions] = useState<Record<number, number>>({});
     const episodeIds = new Set(episodes.map((ep) => `${showId}:${ep.season}:${ep.episode}`));
     const seriesWide = segments.filter((seg) => !episodeIds.has(String(seg.videoId || '')));
     // arm116: sort numerically by season, then episode, before
@@ -138,16 +166,17 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
     // payload that arrives out of order (the audit caught cells
     // reading 1, 2, 7, 10, 12 ... 3, 8, 11) must not scramble
     // the grid or split one season into two blocks.
-    const shown = [...episodes]
-        .sort((a, b) => (a.season - b.season) || (a.episode - b.episode))
-        .slice(0, EPISODE_CAP);
-    const models = shown.map((ep) => episodeModel(showId, ep, segByVideo));
-    const seasons: { season: number; eps: EpModel[] }[] = [];
-    for (const m of models) {
-        const last = seasons[seasons.length - 1];
-        if (last && last.season === m.season) last.eps.push(m);
-        else seasons.push({ season: m.season, eps: [m] });
-    }
+    // arm117: no show-wide slice. Every episode gets a model and
+    // a season block; the windowing happens per season at render
+    // time (seasonVisibleCount), so the whole show is reachable.
+    // Memoized: at One Piece scale (4,006 episodes) rebuilding
+    // every model on each cell click would make the grid lag.
+    const seasons = useMemo(() => {
+        const models = [...episodes]
+            .sort((a, b) => (a.season - b.season) || (a.episode - b.episode))
+            .map((ep) => episodeModel(showId, ep, segByVideo));
+        return groupIntoSeasons(models);
+    }, [episodes, segByVideo, showId]);
     return (
         <div>
             {seasons.length > 1 && (
@@ -180,6 +209,8 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
             {seasons.map((s) => {
                 const timedCount = s.eps.filter((m) => m.state === 'complete' || m.state === 'partial').length;
                 const open = s.eps.find((m) => m.fullId === openId) || null;
+                const visible = seasonVisibleCount(s.eps.length, expansions[s.season] || 0);
+                const visibleEps = s.eps.slice(0, visible);
                 return (
                     <section key={s.season} class="cov-season" id={`season-${s.season}`}>
                         <h4 class="ep-season cov-season-title">
@@ -187,7 +218,7 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
                             <span class="cov-season-count">{s.eps.length} episodes · {timedCount} with timings</span>
                         </h4>
                         <div class="cov-grid">
-                            {s.eps.map((m) => (
+                            {visibleEps.map((m) => (
                                 <button
                                     key={m.fullId}
                                     type="button"
@@ -200,13 +231,19 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
                                 </button>
                             ))}
                         </div>
+                        {visible < s.eps.length && (
+                            <button
+                                class="btn btn-secondary btn-sm cov-more"
+                                type="button"
+                                onClick={() => setExpansions((prev) => ({ ...prev, [s.season]: (prev[s.season] || 0) + 1 }))}
+                            >
+                                Show more episodes ({(s.eps.length - visible).toLocaleString('en-US')} more in this season)
+                            </button>
+                        )}
                         {open && <EpisodeDetail model={open} />}
                     </section>
                 );
             })}
-            {episodes.length > EPISODE_CAP && (
-                <p class="text-muted">Showing the first {EPISODE_CAP} episodes of {episodes.length.toLocaleString('en-US')}.</p>
-            )}
         </div>
     );
 }

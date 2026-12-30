@@ -158,6 +158,51 @@ describe('skip-service: getShowCoverage', () => {
     });
 });
 
+describe('skip-service: getShowCoverageFull (arm117)', () => {
+    beforeEach(() => { jest.clearAllMocks(); });
+
+    test('returns all four figures from the same derivation, totalSegments included', async () => {
+        catalogService.getShowMetaByImdbId.mockResolvedValue(metaWith(['1:1', '1:2', '2:1']));
+        segmentSummaryRepository.findByImdbId.mockResolvedValue(summaryWith({
+            '1:1': { Intro: { verified: true, community: false, serving: SERVING } },
+            '2:1': { Intro: { verified: true, community: false, serving: SERVING } },
+            '3:5': { Intro: { verified: true, community: false, serving: SERVING } }
+        }));
+        const coverage = await skipService.getShowCoverageFull('tt0903747');
+        // tracked / timed / seasons match the getShowCoverage case
+        // above exactly (the same computation); totalSegments is
+        // the catalog's baked count sum: 3 keys at count 1. The
+        // summary-only 3:5 adds no catalog count, exactly as the
+        // episodes payload derives it.
+        expect(coverage).toEqual({ episodesTracked: 4, episodesWithTimings: 3, seasonsCovered: 3, totalSegments: 3 });
+    });
+
+    test('implausible keys are quarantined out of totalSegments too', async () => {
+        catalogService.getShowMetaByImdbId.mockResolvedValue(metaWith(['1:1', '46474:11']));
+        segmentSummaryRepository.findByImdbId.mockResolvedValue(summaryWith({
+            '1:1': { Intro: { verified: true, community: false, serving: SERVING } }
+        }));
+        const coverage = await skipService.getShowCoverageFull('tt0903747');
+        expect(coverage).toEqual({ episodesTracked: 1, episodesWithTimings: 1, seasonsCovered: 1, totalSegments: 1 });
+    });
+
+    test('a movie with a series-level skip reads one tracked, timed item and no segments', async () => {
+        catalogService.getShowMetaByImdbId.mockResolvedValue({ imdbId: 'tt0137523', episodes: {} });
+        segmentSummaryRepository.findByImdbId.mockResolvedValue(
+            summaryWith({}, { imdbId: 'tt0137523', hasSeriesSkip: true })
+        );
+        const coverage = await skipService.getShowCoverageFull('tt0137523');
+        expect(coverage).toEqual({ episodesTracked: 1, episodesWithTimings: 1, seasonsCovered: 0, totalSegments: 0 });
+    });
+
+    test('answers null when neither baked store knows the show', async () => {
+        catalogService.getShowMetaByImdbId.mockResolvedValue(null);
+        segmentSummaryRepository.findByImdbId.mockResolvedValue(null);
+        skipRepository.getShowSegmentRows.mockResolvedValue([]);
+        await expect(skipService.getShowCoverageFull('tt0903747')).resolves.toBeNull();
+    });
+});
+
 describe('skip-service: getSegmentsForShowWithTimes wrapper', () => {
     beforeEach(() => { jest.clearAllMocks(); });
 

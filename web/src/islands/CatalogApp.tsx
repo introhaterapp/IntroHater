@@ -1,9 +1,61 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import EpisodeBreakdown, { fmtTime } from './EpisodeBreakdown';
+import { useEffect, useRef, useState } from 'preact/hooks';
+
+// Catalog (arm108 table, arm111 ID chips, arm112 title links,
+// arm117 quick-look and row posters).
+//
+// The View pop-up used to be a second episode surface: it waited
+// on two full payloads (about 1.36 MB for One Piece) behind a
+// bare "Loading skip times..." line, then rendered every episode
+// as one flat list (about 5,989 DOM nodes for One Piece) with
+// segments out of order and a "Missing:" line under nearly every
+// episode (audit round 2, D4). Since arm112 the show page is the
+// one episode surface, so arm117 demotes the pop-up to a
+// quick-look: it paints instantly from what the catalog row
+// already carries (title, year, IMDb ID, skip-time count, poster),
+// fills in the four shared coverage figures from the coverage-only
+// endpoint (the same derivation the show page and search quote,
+// utils/coverage via getShowCoverageFull), and makes the Full
+// show page button the primary action. No episode list, no
+// segment payload, nothing that can stall on a cold cache.
 
 type Row = [string, string | number, unknown, number, string];
 
 type AnimeEntry = { malId: number; anilistId: number | null; season: number | null; type: string };
+
+type Coverage = {
+    episodesTracked: number;
+    episodesWithTimings: number;
+    seasonsCovered: number;
+    totalSegments: number;
+};
+
+function tileInitials(title: string): string {
+    const words = title.split(/\s+/).filter(Boolean);
+    return words.slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('') || '?';
+}
+
+// Metahub poster with the arm112 fallback behavior: art that is
+// missing or fails to load becomes a designed tile with the
+// show's initials, never a broken image. The box has a fixed
+// size in CSS, so rows never shift as posters arrive.
+function Poster({ id, title, sizeClass }: { id: string; title: string; sizeClass: string }) {
+    const [failed, setFailed] = useState(false);
+    const usable = /^tt\d+$/.test(id) && !failed;
+    return (
+        <span class={`poster-box ${sizeClass}`} aria-hidden="true">
+            {usable ? (
+                <img
+                    src={`https://images.metahub.space/poster/medium/${id}/img`}
+                    alt=""
+                    loading="lazy"
+                    onError={() => setFailed(true)}
+                />
+            ) : (
+                <span class="poster-tile">{tileInitials(title)}</span>
+            )}
+        </span>
+    );
+}
 
 export default function CatalogApp() {
     const [query, setQuery] = useState('');
@@ -15,12 +67,11 @@ export default function CatalogApp() {
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
-    const [modal, setModal] = useState<{ title: string; id: string } | null>(null);
-    const [segments, setSegments] = useState<any[]>([]);
-    const [episodes, setEpisodes] = useState<any[]>([]);
-    const [episodesOk, setEpisodesOk] = useState(false);
+    const [modal, setModal] = useState<{ title: string; id: string; year: string | number; segments: number } | null>(null);
+    const [coverage, setCoverage] = useState<Coverage | null>(null);
+    const [coverageFailed, setCoverageFailed] = useState(false);
     const [animeIds, setAnimeIds] = useState<AnimeEntry[]>([]);
-    const [segLoading, setSegLoading] = useState(false);
+    const openSeq = useRef(0);
     const pageSize = 25;
 
     useEffect(() => {
@@ -67,73 +118,45 @@ export default function CatalogApp() {
 
     const pages = Math.max(1, Math.ceil(total / pageSize));
 
-    const openShow = async (title: string, id: string) => {
-        setModal({ title, id });
-        setSegLoading(true);
+    // Quick-look open: everything the first paint needs is already
+    // on the row, so the pop-up renders in the same frame as the
+    // click. Two small fetches follow: the coverage figures (one
+    // tiny payload, the shared derivation) and the anime ID
+    // entries (arm106; a mapped show shows its MyAnimeList /
+    // AniList entries, and any failure renders nothing extra).
+    // The sequence counter keeps a slow answer for a show the
+    // visitor already clicked away from from landing in the
+    // pop-up now showing a different show.
+    const openShow = (row: Row) => {
+        const seq = ++openSeq.current;
+        setModal({ title: row[0], id: row[4], year: row[1], segments: row[3] || 0 });
+        setCoverage(null);
+        setCoverageFailed(false);
         setAnimeIds([]);
-        setEpisodes([]);
-        setEpisodesOk(false);
-        // Per-episode breakdown (arm108): the Contribute worklist
-        // endpoint already computes, per episode, which labels are
-        // live, in review, unverified, or missing. Merged with the
-        // served segments it drives the episode view; if it fails
-        // or the show has no episode list (a movie), the modal
-        // falls back to the flat segment list below.
-        const epsPromise = fetch(`/api/v1/shows/${id}/episodes`)
+        fetch(`/api/v1/shows/${row[4]}/coverage`)
             .then((r) => (r.ok ? r.json() : null))
             .then((data) => {
-                if (data && Array.isArray(data.episodes)) {
-                    setEpisodes(data.episodes);
-                    setEpisodesOk(true);
-                }
+                if (openSeq.current !== seq) return;
+                if (data && data.coverage) setCoverage(data.coverage);
+                else setCoverageFailed(true);
             })
-            .catch(() => { });
-        // Anime IDs ride along with the segment fetch: a mapped
-        // show shows its MyAnimeList / AniList entries in the
-        // modal, and any failure or empty result renders nothing
-        // extra, exactly as before this existed.
-        const idsPromise = fetch(`/api/catalog/${id}/anime-ids`)
+            .catch(() => { if (openSeq.current === seq) setCoverageFailed(true); });
+        fetch(`/api/catalog/${row[4]}/anime-ids`)
             .then((r) => (r.ok ? r.json() : null))
             .then((data) => {
-                if (data && Array.isArray(data.entries)) setAnimeIds(data.entries);
+                if (openSeq.current === seq && data && Array.isArray(data.entries)) setAnimeIds(data.entries);
             })
             .catch(() => { });
-        try {
-            const res = await fetch(`/api/segments/${id}`);
-            const data = res.ok ? await res.json() : [];
-            setSegments(Array.isArray(data) ? data : []);
-        } catch {
-            setSegments([]);
-        } finally {
-            setSegLoading(false);
-        }
-        await idsPromise;
-        await epsPromise;
     };
 
-    const segByVideo = useMemo(() => {
-        const map = new Map<string, any[]>();
-        for (const seg of segments) {
-            const key = String(seg.videoId || '');
-            if (!map.has(key)) map.set(key, []);
-            map.get(key)!.push(seg);
-        }
-        return map;
-    }, [segments]);
+    const closeModal = () => {
+        openSeq.current++;
+        setModal(null);
+    };
 
-    const sortedSegments = useMemo(() => {
-        return [...segments].sort((a, b) => {
-            const parse = (vid: string) => {
-                const parts = String(vid || '').split(':');
-                return { s: parseInt(parts[1], 10) || 0, e: parseInt(parts[2], 10) || 0 };
-            };
-            const A = parse(a.videoId);
-            const B = parse(b.videoId);
-            if (A.s !== B.s) return A.s - B.s;
-            if (A.e !== B.e) return A.e - B.e;
-            return (a.start || 0) - (b.start || 0);
-        }).slice(0, 500);
-    }, [segments]);
+    const coveragePct = coverage && coverage.episodesTracked > 0
+        ? Math.round((coverage.episodesWithTimings / coverage.episodesTracked) * 100)
+        : 0;
 
     return (
         <div>
@@ -187,6 +210,7 @@ export default function CatalogApp() {
                         <table class="catalog-table">
                             <thead>
                                 <tr>
+                                    <th><span class="sr-only">Poster</span></th>
                                     <th>Title</th>
                                     <th>Year</th>
                                     <th>Segments</th>
@@ -195,14 +219,17 @@ export default function CatalogApp() {
                             </thead>
                             <tbody>
                                 {rows.length === 0 && (
-                                    <tr><td colSpan={4}>Nothing in the catalog matches yet. Try a different spelling, or add this show on the Contribute page.</td></tr>
+                                    <tr><td colSpan={5}>Nothing in the catalog matches yet. Try a different spelling, or add this show on the Contribute page.</td></tr>
                                 )}
                                 {rows.map((row) => (
                                     <tr key={row[4]}>
+                                        <td class="catalog-poster-cell">
+                                            <Poster id={row[4]} title={row[0]} sizeClass="poster-row" />
+                                        </td>
                                         <td>
                                             {/* arm112: the title links to the show's own
-                                                page; the View button keeps opening the
-                                                modal, so both paths stay one click away. */}
+                                                page; the View button opens the quick-look,
+                                                so both paths stay one click away. */}
                                             <a class="catalog-title-link" href={`/show/${row[4]}`}>{row[0]}</a>
                                             {/* arm111: same-title rows (the two One Piece
                                                 entries, the two Dragon Ball Z entries) were
@@ -214,7 +241,7 @@ export default function CatalogApp() {
                                         <td>{(row[3] || 0).toLocaleString('en-US')}</td>
                                         <td>
                                             {row[3] > 0 ? (
-                                                <button class="btn btn-secondary btn-sm" type="button" onClick={() => openShow(row[0], row[4])}>
+                                                <button class="btn btn-secondary btn-sm" type="button" onClick={() => openShow(row)}>
                                                     View
                                                 </button>
                                             ) : '—'}
@@ -256,12 +283,60 @@ export default function CatalogApp() {
                 </>
             )}
             {modal && (
-                <div class="modal" style={{ display: 'flex' }} onClick={() => setModal(null)}>
+                <div class="modal" style={{ display: 'flex' }} onClick={closeModal}>
                     <div class="modal-content glass-panel" onClick={(e) => e.stopPropagation()}>
                         <div class="modal-header" style={{ display: 'flex', justifyContent: 'space-between' }}>
                             <h3>{modal.title}</h3>
-                            <button class="modal-close" type="button" onClick={() => setModal(null)} aria-label="Close">&times;</button>
+                            <button class="modal-close" type="button" onClick={closeModal} aria-label="Close">&times;</button>
                         </div>
+                        <div class="ql-head">
+                            <Poster id={modal.id} title={modal.title} sizeClass="poster-ql" />
+                            <div class="ql-id">
+                                <p class="ql-sub">
+                                    {[modal.year ? String(modal.year) : null, `${modal.segments.toLocaleString('en-US')} skip times recorded`]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                </p>
+                                <span class="badge catalog-id-chip">{modal.id}</span>
+                            </div>
+                        </div>
+                        {!coverage && !coverageFailed && (
+                            <div class="show-stats ql-stats" role="status" aria-label="Loading coverage">
+                                {Array.from({ length: 4 }, (_, i) => (
+                                    <div class="show-stat" key={i}>
+                                        <div class="skl" style={{ width: '58px', height: '26px' }} />
+                                        <div class="skl" style={{ width: '86px', height: '13px', marginTop: '5px' }} />
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        {coverageFailed && (
+                            <p class="text-muted">Coverage details did not load. The full show page has everything.</p>
+                        )}
+                        {coverage && (
+                            <div class="show-stats ql-stats">
+                                <div class="show-stat">
+                                    <span class="show-stat-num">{coverage.episodesTracked.toLocaleString('en-US')}</span>
+                                    <span class="show-stat-label">episodes tracked</span>
+                                </div>
+                                <div class="show-stat">
+                                    <span class="show-stat-num">{coverage.episodesWithTimings.toLocaleString('en-US')}</span>
+                                    <span class="show-stat-label">episodes with timings</span>
+                                </div>
+                                <div class="show-stat">
+                                    <span class="show-stat-num">{coverage.seasonsCovered.toLocaleString('en-US')}</span>
+                                    <span class="show-stat-label">seasons covered</span>
+                                </div>
+                                <div class="show-stat">
+                                    <span class="show-stat-num">{coverage.totalSegments.toLocaleString('en-US')}</span>
+                                    <span class="show-stat-label">skip times</span>
+                                </div>
+                                <div class="show-stat">
+                                    <span class="show-stat-num">{coveragePct}%</span>
+                                    <span class="show-stat-label">of episodes timed</span>
+                                </div>
+                            </div>
+                        )}
                         {animeIds.length > 0 && (
                             <div style={{ margin: '4px 0 10px', fontSize: '0.9rem' }}>
                                 <strong>Anime IDs</strong>
@@ -282,32 +357,8 @@ export default function CatalogApp() {
                                 </ul>
                             </div>
                         )}
-                        {segLoading && <p class="text-muted">Loading skip times...</p>}
-                        {!segLoading && episodesOk && episodes.length > 0 && (
-                            <EpisodeBreakdown showId={modal.id} episodes={episodes} segByVideo={segByVideo} segments={segments} />
-                        )}
-                        {!segLoading && !(episodesOk && episodes.length > 0) && sortedSegments.length === 0 && <p class="text-muted">No segments found.</p>}
-                        {!segLoading && !(episodesOk && episodes.length > 0) && sortedSegments.length > 0 && (
-                            <div class="table-container">
-                                <table>
-                                    <thead><tr><th>Episode</th><th>Time</th></tr></thead>
-                                    <tbody>
-                                        {sortedSegments.map((seg, i) => {
-                                            const parts = String(seg.videoId || '').split(':');
-                                            const label = parts.length >= 3 ? `S${parts[1]}E${parts[2]}` : 'Global';
-                                            return (
-                                                <tr key={`${seg.videoId}-${i}`}>
-                                                    <td><span class="badge">{label}</span></td>
-                                                    <td>{fmtTime(seg.start)} – {fmtTime(seg.end)}</td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
                         <a class="btn btn-primary" style={{ display: 'block', width: '100%', marginTop: '16px', textAlign: 'center' }} href={`/show/${modal.id}`}>Full show page</a>
-                        <button class="btn btn-secondary" style={{ width: '100%', marginTop: '10px' }} type="button" onClick={() => setModal(null)}>Close</button>
+                        <button class="btn btn-secondary" style={{ width: '100%', marginTop: '10px' }} type="button" onClick={closeModal}>Close</button>
                     </div>
                 </div>
             )}

@@ -10,7 +10,7 @@ const tsx = fs.readFileSync(path.join(__dirname, '..', '..', 'web', 'src', 'isla
 
 describe('CatalogApp anime IDs block (arm106)', () => {
     test('fetches the anime-ids endpoint for the opened show', () => {
-        expect(tsx).toContain('fetch(`/api/catalog/${id}/anime-ids`)');
+        expect(tsx).toContain('fetch(`/api/catalog/${row[4]}/anime-ids`)');
         expect(tsx).toContain('data.entries');
     });
 

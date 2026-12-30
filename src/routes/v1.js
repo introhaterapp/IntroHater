@@ -1043,6 +1043,34 @@ router.get('/shows/:imdbId/episodes', publicReadAuth, readRateLimiter, dailyAnon
     }
 });
 
+// Coverage-only read (arm117): the four shared coverage figures
+// for one show, without the episodes payload. The catalog
+// quick-look needs the counts the show page header and search
+// quote, and the full episodes payload is a poor way to fetch
+// four numbers (about 693 KB for One Piece, nearly all of it the
+// episode list the quick-look no longer renders). The figures
+// come from skipService.getShowCoverageFull, the same assembly
+// over the same two baked stores feeding the same derivation
+// (utils/coverage) as the episodes payload, so the surfaces
+// agree by construction. 404 mirrors the episodes route: a show
+// neither baked store knows is not in the catalog yet.
+router.get('/shows/:imdbId/coverage', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), async (req, res) => {
+    try {
+        const imdbId = String(req.params.imdbId || '').toLowerCase();
+        if (!/^tt\d+$/.test(imdbId)) {
+            return res.status(400).json({ error: 'Invalid IMDb ID' });
+        }
+        const coverage = await skipService.getShowCoverageFull(imdbId);
+        if (!coverage) {
+            return res.status(404).json({ error: 'Show not in the catalog yet' });
+        }
+        return res.json({ imdbId, coverage });
+    } catch (error) {
+        log.error({ err: error }, "Error fetching show coverage in v1 API");
+        res.status(500).json({ error: "Failed to retrieve show coverage" });
+    }
+});
+
 // Boot-time prewarm hook (services/prewarm): run the episodes
 // route's own cold path for one show, in-process, so its first
 // real reader lands on the SWR cache instead of paying the

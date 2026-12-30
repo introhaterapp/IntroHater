@@ -1570,27 +1570,40 @@ skipRepository.onSegmentsWritten = (fullId) => {
 // derivation's episodesWithTimings: episodes carrying at least one
 // serving timing, the quantity the show page labels "episodes
 // with timings".
-async function getShowCoverage(imdbId) {
+// The input assembly behind both coverage adapters: the two
+// baked stores (catalog episode map + segment summary), with the
+// live fold standing in for a summary the show does not have yet.
+// The derivation itself is the ONE shared computation
+// (utils/coverage.computeCoverage); the adapters below only map
+// its fields, so no surface can drift from the others.
+async function computeShowCoverage(imdbId) {
     await ensureInit();
+    const [meta, summary] = await Promise.all([
+        catalogService.getShowMetaByImdbId(imdbId).catch(() => null),
+        getShowSegmentSummary(imdbId)
+    ]);
+    let summaryLike = summary;
+    if (!summaryLike) {
+        const rows = await skipRepository.getShowSegmentRows(imdbId);
+        const { byEpisode, servingByEpisode } = foldShowSegmentRows(rows);
+        let hasSeriesSkip = false;
+        try {
+            hasSeriesSkip = docHasSeriesSkip(await skipRepository.findByFullId(imdbId));
+        } catch { /* the flag only guards the movie fallback below */ }
+        summaryLike = {
+            episodes: summaryEpisodesFromFold(imdbId, byEpisode, servingByEpisode),
+            hasSeriesSkip
+        };
+    }
+    return {
+        coverage: computeCoverage(meta ? meta.episodes : null, summaryLike),
+        found: !!(meta || summary)
+    };
+}
+
+async function getShowCoverage(imdbId) {
     try {
-        const [meta, summary] = await Promise.all([
-            catalogService.getShowMetaByImdbId(imdbId).catch(() => null),
-            getShowSegmentSummary(imdbId)
-        ]);
-        let summaryLike = summary;
-        if (!summaryLike) {
-            const rows = await skipRepository.getShowSegmentRows(imdbId);
-            const { byEpisode, servingByEpisode } = foldShowSegmentRows(rows);
-            let hasSeriesSkip = false;
-            try {
-                hasSeriesSkip = docHasSeriesSkip(await skipRepository.findByFullId(imdbId));
-            } catch { /* the flag only guards the movie fallback below */ }
-            summaryLike = {
-                episodes: summaryEpisodesFromFold(imdbId, byEpisode, servingByEpisode),
-                hasSeriesSkip
-            };
-        }
-        const coverage = computeCoverage(meta ? meta.episodes : null, summaryLike);
+        const { coverage } = await computeShowCoverage(imdbId);
         return {
             episodesWithSkips: coverage.episodesWithTimings,
             episodesTracked: coverage.episodesTracked,
@@ -1599,6 +1612,29 @@ async function getShowCoverage(imdbId) {
     } catch (e) {
         log.error({ err: e.message, imdbId }, 'getShowCoverage error');
         return { episodesWithSkips: 0, episodesTracked: 0, seasonsCovered: 0 };
+    }
+}
+
+// The full derivation for the catalog quick-look (arm117): all
+// four figures, named as the episodes payload names them, from
+// the same assembly and the same computation as getShowCoverage.
+// Answers null when neither baked store knows the show, so the
+// route can 404 the way the episodes route does; a failure reads
+// as all zeros rather than failing the caller, matching
+// getShowCoverage.
+async function getShowCoverageFull(imdbId) {
+    try {
+        const { coverage, found } = await computeShowCoverage(imdbId);
+        if (!found) return null;
+        return {
+            episodesTracked: coverage.episodesTracked,
+            episodesWithTimings: coverage.episodesWithTimings,
+            seasonsCovered: coverage.seasonsCovered,
+            totalSegments: coverage.totalSegments
+        };
+    } catch (e) {
+        log.error({ err: e.message, imdbId }, 'getShowCoverageFull error');
+        return { episodesTracked: 0, episodesWithTimings: 0, seasonsCovered: 0, totalSegments: 0 };
     }
 }
 
@@ -1734,6 +1770,7 @@ module.exports = {
     buildShowSegmentSummary,
     refreshShowSegmentSummary,
     getShowCoverage,
+    getShowCoverageFull,
     countVisibleSegmentsForEpisode,
     getReviewGroups,
     getCurrentSegment,

@@ -476,6 +476,26 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .catalog-table tbody tr { transition: background-color var(--dur) var(--ease); }
 .catalog-table tbody tr:hover { background: #fbf9f4; }
 .catalog-count { font-variant-numeric: tabular-nums; }
+/* Screen-reader-only text (the poster column's header). */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Row posters (arm117): a fixed 40x60 box, so a row's height is
+   set before any art arrives and nothing shifts as posters load.
+   A missing poster or a load failure swaps in the initials tile,
+   the arm112 fallback behavior at row size. */
+.catalog-poster-cell { width: 64px; }
+.poster-box { display: block; border-radius: 6px; overflow: hidden; background: #ece5d3; border: 1px solid var(--border-bright); }
+.poster-box img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.poster-tile { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; font-family: var(--mono); font-weight: 600; color: var(--accent-text); }
+.poster-row { width: 40px; height: 60px; }
+.poster-row .poster-tile { font-size: 0.85rem; }
+.poster-ql { width: 84px; height: 126px; border-radius: 8px; flex: 0 0 auto; }
+.poster-ql .poster-tile { font-size: 1.5rem; }
+/* Quick-look pop-up (arm117): the identity row and the coverage
+   figures under it. The stats reuse the show page's classes. */
+.ql-head { display: flex; gap: 16px; align-items: flex-start; margin: 6px 0 4px; }
+.ql-id { min-width: 0; padding-top: 4px; }
+.ql-sub { margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+.ql-stats { margin-top: 14px; }
 /* Skeleton rows while the catalog loads: the table's own rhythm,
    swept by a slow shimmer, instead of a lone spinner. */
 .skeleton-row {
@@ -719,6 +739,7 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
 .cov-season-title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .cov-season-count { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
 .cov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin: 4px 0 14px; }
+.cov-more { margin: 0 0 14px; }
 .cov-cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 0.85rem; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
 .cov-cell:hover { border-color: var(--accent); }
 .cov-cell.is-open { outline: 2px solid var(--accent); outline-offset: 2px; }
