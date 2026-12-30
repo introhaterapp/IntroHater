@@ -15,11 +15,13 @@ Players query the database by IMDb ID. When a segment is known for an episode, t
 
 Live counters are on the [home page](https://introhater.com). The full database is searchable in the [catalog](https://introhater.com/catalog.html).
 
+Every show also has its own page: `introhater.com/show/` followed by an IMDb, TMDB, or TVDB show ID. A carried show's page lists its skip times episode by episode, the full-page form of the catalog view. A show we do not carry yet gets a page too, showing what is missing as part of the public work queue. The show list behind those pages is the public Wikidata cross-reference set: 83,742 series with their IDs and titles (a first year for 83 percent of them), held in memory and rebuilt about once a day, so the pages cost the database nothing.
+
 ## Clients
 
 | Client | What it does | Get it |
 |--------|--------------|--------|
-| **Browser extension** | Skips on Netflix, Disney+, Max, Hulu, Prime Video, Peacock, Paramount+, Apple TV+, Crunchyroll, Stremio Web, and Plex Web. Per-type controls (auto-skip, button, or off), seek-bar markers, and in-player segment submission with no account. | [Chrome Web Store](https://chromewebstore.google.com/detail/intro-hater/jmcpbmieghlpjknnafoaejjodiefhppf) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/intro-hater/) |
+| **Browser extension** | Skips on Netflix, Disney+, Max, Hulu, Prime Video, Peacock, Paramount+, Apple TV+, Crunchyroll, Stremio Web, and Plex Web. Per-type controls (auto-skip, button, or off), seek-bar markers, and in-player segment submission with no account. On sites without a dedicated integration, a fallback reads a TMDB ID from the page itself and skips by TMDB lookup when the season and episode are clear; that path never submits timings. | [Chrome Web Store](https://chromewebstore.google.com/detail/intro-hater/jmcpbmieghlpjknnafoaejjodiefhppf) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/intro-hater/) |
 | **Stremio addon** | Serves your debrid streams with skip segments applied. Works in Stremio on every platform. | [Setup page](https://introhater.com/stremio.html) |
 | **Stremio Enhanced plugin** | Adds skipping inside the Stremio Enhanced app. | [Download](https://introhater.com/downloads/introhater.plugin.js) |
 | **Jellyfin plugin** | Media Segments provider for Jellyfin 10.10+. See below. | [Repository manifest](https://introhater.com/jellyfin-repo.json) |
