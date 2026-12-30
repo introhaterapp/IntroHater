@@ -3,7 +3,9 @@
 // Pure functions only: no database, no I/O. Everything the automated
 // quality-moderation system decides is computed here so the rules are
 // unit-testable and shared verbatim by the read path (skip-service),
-// the backfill, and the nightly job.
+// the backfill, and the nightly job. One exception by design:
+// triageForSegment (bottom of this file) decides NOTHING; it only
+// orders the admin pending queue for display.
 //
 // The incident this exists for (Dec 23, 2026): Stranger Things S4E1
 // served a single bad upstream import (intro 75-165, individually
@@ -234,6 +236,103 @@ function behaviorFlags(entries, thresholds = {}) {
         .filter(e => e.serves >= minServes && e.skipRate !== null && e.skipRate < maxSkipRate);
 }
 
+// ---------------------------------------------------------------------------
+// Community-signal triage (arm106): DISPLAY ORDER ONLY for the admin
+// pending queue. This score never feeds serving, verification, or
+// any threshold in this file; it exists so a human working a very
+// large backlog sees the few items carrying real evidence first.
+//
+// The ballot signal alone cannot order the queue: every submission
+// starts at votes 1 (the submitter's implicit vote) and per-voter
+// ballots on pending items are rare, so nearly the whole backlog
+// would tie. The score therefore combines, per pending segment:
+//
+//   score = ballotNet + agreeing + 2*verifiedAgreeing
+//           + reputation - 2*reports
+//
+//   ballotNet        sum of the segment's per-voter ballots
+//                    (seg.voters, +1/-1 each). The automatic +1 in
+//                    seg.votes is NOT a ballot: an unexamined
+//                    submission nets 0.
+//   agreeing         other segments in the same consensus cluster
+//                    (same episode doc, same label, clusterSegments
+//                    above; soft-deleted segments never count).
+//                    Independent timings landing on the same intro
+//                    are the strongest signal this project has.
+//   verifiedAgreeing the verified subset of `agreeing`, counted
+//                    double: agreement with an already-trusted
+//                    timing is stronger evidence than agreement
+//                    between two unexamined ones.
+//   reputation       the segment source's stored nightly agreement
+//                    rate mapped to -2..+2 as
+//                    round((agreement - 0.5) * 4), but only once the
+//                    source has at least REPUTATION_MIN_SEGMENTS
+//                    segments of evidence (the same bar intake uses
+//                    before it holds a source's submissions);
+//                    below the bar, or with no stored reputation,
+//                    the adjustment is 0.
+//   reports          seg.reportCount, at -2 each: a segment users
+//                    bothered to report sinks.
+//
+// Most of the backlog ties at or near 0 and keeps its newest-first
+// order within the tie (the caller sorts score desc, then
+// createdAt desc); the score's job is to float the few hundred
+// evidence-carrying items to the top, and it strengthens on its own
+// as ballots accumulate.
+// ---------------------------------------------------------------------------
+
+function ballotNetOf(seg) {
+    if (!Array.isArray(seg.voters)) return 0;
+    return seg.voters.reduce((sum, v) => sum + (v && typeof v.value === 'number' && Number.isFinite(v.value) ? v.value : 0), 0);
+}
+
+function reputationAdjustment(entry) {
+    if (!entry) return 0;
+    const total = typeof entry.total === 'number' && Number.isFinite(entry.total) ? entry.total : 0;
+    const agreement = typeof entry.agreement === 'number' && Number.isFinite(entry.agreement) ? entry.agreement : null;
+    if (total < REPUTATION_MIN_SEGMENTS || agreement === null) return 0;
+    return Math.round((agreement - 0.5) * 4);
+}
+
+// Triage for one segment of an episode document. `docSegments` is
+// the document's full segment array (the segment itself must be one
+// of its entries, by reference, for cluster membership to resolve);
+// `reputationEntry` is the stored sourceReputation doc for the
+// segment's source, or null. Returns the score plus every component,
+// so the admin UI can show WHY an item sits where it sits.
+function triageForSegment(seg, docSegments, reputationEntry) {
+    const label = (seg && seg.label) || 'Intro';
+    const group = (docSegments || []).filter(s =>
+        s && !s.deletedAt && (s.label || 'Intro') === label);
+    let agreeing = 0;
+    let verifiedAgreeing = 0;
+    if (group.includes(seg)) {
+        const mine = clusterSegments(group).find(c => c.includes(seg));
+        if (mine) {
+            for (const other of mine) {
+                if (other === seg) continue;
+                agreeing++;
+                if (other.verified) verifiedAgreeing++;
+            }
+        }
+    }
+    const ballotNet = ballotNetOf(seg);
+    const ballots = Array.isArray(seg.voters) ? seg.voters.length : 0;
+    const reputation = reputationAdjustment(reputationEntry);
+    const reports = typeof seg.reportCount === 'number' && Number.isFinite(seg.reportCount) ? seg.reportCount : 0;
+    const score = ballotNet + agreeing + 2 * verifiedAgreeing + reputation - 2 * reports;
+    return {
+        score,
+        ballotNet,
+        ballots,
+        votes: votesOf(seg),
+        agreeing,
+        verifiedAgreeing,
+        reputation,
+        reports
+    };
+}
+
 module.exports = {
     CLUSTER_TOLERANCE_SEC,
     VERIFIED_MIN_SOURCES,
@@ -252,5 +351,6 @@ module.exports = {
     sanityViolation,
     isLiveSegment,
     tallyReputation,
-    behaviorFlags
+    behaviorFlags,
+    triageForSegment
 };

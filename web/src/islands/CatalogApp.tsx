@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 
 type Row = [string, string | number, unknown, number, string];
 
+type AnimeEntry = { malId: number; anilistId: number | null; season: number | null; type: string };
+
 function fmtTime(totalSeconds: number) {
     const t = Math.max(0, Math.round(Number(totalSeconds) || 0));
     const m = Math.floor(t / 60);
@@ -21,6 +23,7 @@ export default function CatalogApp() {
     const [error, setError] = useState('');
     const [modal, setModal] = useState<{ title: string; id: string } | null>(null);
     const [segments, setSegments] = useState<any[]>([]);
+    const [animeIds, setAnimeIds] = useState<AnimeEntry[]>([]);
     const [segLoading, setSegLoading] = useState(false);
     const pageSize = 25;
 
@@ -71,6 +74,17 @@ export default function CatalogApp() {
     const openShow = async (title: string, id: string) => {
         setModal({ title, id });
         setSegLoading(true);
+        setAnimeIds([]);
+        // Anime IDs ride along with the segment fetch: a mapped
+        // show shows its MyAnimeList / AniList entries in the
+        // modal, and any failure or empty result renders nothing
+        // extra, exactly as before this existed.
+        const idsPromise = fetch(`/api/catalog/${id}/anime-ids`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+                if (data && Array.isArray(data.entries)) setAnimeIds(data.entries);
+            })
+            .catch(() => { });
         try {
             const res = await fetch(`/api/segments/${id}`);
             const data = res.ok ? await res.json() : [];
@@ -80,6 +94,7 @@ export default function CatalogApp() {
         } finally {
             setSegLoading(false);
         }
+        await idsPromise;
     };
 
     const sortedSegments = useMemo(() => {
@@ -217,6 +232,26 @@ export default function CatalogApp() {
                             <h3>Segments: {modal.title}</h3>
                             <button class="modal-close" type="button" onClick={() => setModal(null)} aria-label="Close">&times;</button>
                         </div>
+                        {animeIds.length > 0 && (
+                            <div style={{ margin: '4px 0 10px', fontSize: '0.9rem' }}>
+                                <strong>Anime IDs</strong>
+                                <ul style={{ margin: '6px 0 0', paddingLeft: '18px' }}>
+                                    {animeIds.map((entry) => (
+                                        <li key={entry.malId}>
+                                            {entry.type === 'TV' ? `Season ${entry.season}: ` : ''}
+                                            MyAnimeList{' '}
+                                            <a href={`https://myanimelist.net/anime/${entry.malId}`} target="_blank" rel="noreferrer">{entry.malId}</a>
+                                            {entry.anilistId != null && (
+                                                <>
+                                                    {' · '}AniList{' '}
+                                                    <a href={`https://anilist.co/anime/${entry.anilistId}`} target="_blank" rel="noreferrer">{entry.anilistId}</a>
+                                                </>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
                         {segLoading && <p class="text-muted">Loading skip times...</p>}
                         {!segLoading && sortedSegments.length === 0 && <p class="text-muted">No segments found.</p>}
                         {!segLoading && sortedSegments.length > 0 && (

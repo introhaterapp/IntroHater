@@ -9,7 +9,7 @@
         let rawPending = [];
         let rawReported = [];
         let currentFilter = 'all';
-        let currentSort = 'newest';
+        let currentSort = 'signal';
         let currentSearch = '';
 
         function showLogin() {
@@ -153,6 +153,15 @@
             filteredReported = filteredReported.filter(filterFn);
 
             const sortFn = (a, b) => {
+                if (currentSort === 'signal') {
+                    // Community signal (server-computed triage):
+                    // score desc, newest first within a tie — the
+                    // same order the server sent, re-applied after
+                    // filtering.
+                    const byScore = ((b.triage && b.triage.score) || 0) - ((a.triage && a.triage.score) || 0);
+                    if (byScore !== 0) return byScore;
+                    return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+                }
                 if (currentSort === 'newest') return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
                 if (currentSort === 'oldest') return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
                 if (currentSort === 'reported') return (b.reportCount || 0) - (a.reportCount || 0);
@@ -178,6 +187,17 @@
             return String(value ?? '').replace(/[&<>"']/g, (c) => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
             }[c]));
+        }
+
+        // One-line explanation of the server-computed community
+        // signal (consensus.triageForSegment): why this item sits
+        // where it sits in the signal sort. The components are
+        // numbers from the server; the composed line still goes
+        // through esc() where it is interpolated, like every other
+        // value in these cards.
+        function formatSignal(t) {
+            const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
+            return `Signal ${signed(t.score)}: ${t.ballots} ballots net ${signed(t.ballotNet)}, ${t.agreeing} agreeing (${t.verifiedAgreeing} verified), source rep ${signed(t.reputation)}, ${t.reports} reports`;
         }
 
         function renderList(targetId, items, isPending) {
@@ -213,6 +233,7 @@
                                  Source: <span style="color: #6f6a61;">${esc(item.source || 'User')}</span> 
                                  ${item.contributors ? `| Contributors: ${esc(item.contributors.join(', '))}` : ''}
                             </div>
+                            ${item.triage ? `<div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">${esc(formatSignal(item.triage))}</div>` : ''}
                             ${!isPending ? `<div style="color:#ef4444; font-size:0.75rem;">Reports: ${esc(item.reportCount)}</div>` : ''}
                         </div>
                         <div class="mod-item-actions" style="display: flex; gap: 10px;">

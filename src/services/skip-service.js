@@ -988,14 +988,50 @@ async function getPendingModeration() {
 
     try {
         const docs = await skipRepository.getPendingModeration();
+
+        // Community-signal triage (arm106, consensus.triageForSegment):
+        // every queue item carries a display-only score so the admin
+        // queue can float evidence-carrying items to the top. The
+        // reputation component reads the nightly job's stored
+        // per-source agreement rates; getSourceReputation memoizes
+        // the collection read, so one call per distinct source is
+        // cheap. A reputation failure yields no adjustment and must
+        // never break the queue (same guard as intake).
+        const reputationBySource = new Map();
+        const sources = new Set();
+        docs.forEach(doc => {
+            (doc.segments || []).forEach(seg => { if (seg) sources.add(consensus.sourceOf(seg)); });
+        });
+        await Promise.all([...sources].map(async (source) => {
+            let entry = null;
+            try {
+                entry = await moderationV2Svc.getSourceReputation(source);
+            } catch { /* no adjustment on failure */ }
+            reputationBySource.set(source, entry);
+        }));
+
         docs.forEach(doc => {
             if (doc.segments) {
                 doc.segments.forEach((seg, index) => {
                     if (softDeleteV2() && isDeletedSegment(seg)) return;
-                    if (!seg.verified) pending.push({ fullId: doc.fullId, index, ...seg });
-                    if (seg.reportCount > 0) reported.push({ fullId: doc.fullId, index, ...seg });
+                    const triage = consensus.triageForSegment(
+                        seg, doc.segments, reputationBySource.get(consensus.sourceOf(seg)) || null);
+                    if (!seg.verified) pending.push({ fullId: doc.fullId, index, ...seg, triage });
+                    if (seg.reportCount > 0) reported.push({ fullId: doc.fullId, index, ...seg, triage });
                 });
             }
+        });
+
+        // Score desc; ties keep newest-first, then fullId/index so
+        // the order is fully deterministic. The reported list keeps
+        // its storage order, as before.
+        pending.sort((a, b) => {
+            if (b.triage.score !== a.triage.score) return b.triage.score - a.triage.score;
+            const ca = String(a.createdAt || '');
+            const cb = String(b.createdAt || '');
+            if (ca !== cb) return ca < cb ? 1 : -1;
+            if (a.fullId !== b.fullId) return a.fullId < b.fullId ? -1 : 1;
+            return a.index - b.index;
         });
     } catch (e) {
         log.error({ err: e }, 'Error fetching pending moderation');

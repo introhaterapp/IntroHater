@@ -28,6 +28,7 @@ class AnimeIdMapRepository extends BaseRepository {
         try {
             await this.collection.createIndex({ malId: 1 }, { unique: true });
             await this.collection.createIndex({ anilistId: 1 });
+            await this.collection.createIndex({ imdbId: 1 });
             this.indicesCreated = true;
         } catch (e) {
             console.warn('[AnimeIdMapRepository] Index creation warning:', e.message);
@@ -42,6 +43,14 @@ class AnimeIdMapRepository extends BaseRepository {
     async findByAnilistId(anilistId) {
         await this.ensureInit();
         return this.collection.findOne({ anilistId });
+    }
+
+    // Reverse lookup for the catalog pages: every entry that maps
+    // to one IMDb show or movie. A show normally has one entry per
+    // mapped season (Jujutsu Kaisen has two), a movie has one.
+    async findByImdbId(imdbId) {
+        await this.ensureInit();
+        return this.collection.find({ imdbId }).toArray();
     }
 
     async countEntries() {

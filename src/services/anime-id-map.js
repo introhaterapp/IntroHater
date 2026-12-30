@@ -66,6 +66,9 @@ const MIN_ENTRIES = 1000;
 
 const entryCache = new LRUCache({ max: 2000, ttl: 1000 * 60 * 10 });
 const missCache = new LRUCache({ max: 2000, ttl: 1000 * 60 });
+// Reverse lookups (IMDb ID -> the show's mapped entries) for the
+// catalog pages; same TTL shape as the forward entry cache.
+const imdbEntriesCache = new LRUCache({ max: 2000, ttl: 1000 * 60 * 10 });
 
 function uniqueImdbId(entry) {
     const raw = Array.isArray(entry && entry.imdb_id) ? entry.imdb_id : [];
@@ -134,6 +137,7 @@ async function refresh() {
         await repository.replaceEntries(entries, new Date());
         entryCache.clear();
         missCache.clear();
+        imdbEntriesCache.clear();
         log.info({ entries: entries.length }, 'Anime ID map refreshed');
         return entries.length;
     })();
@@ -246,10 +250,47 @@ async function resolveReadId(id) {
     }
 }
 
+const IMDB_ID_PATTERN = /^tt\d{7,10}$/;
+
+// Reverse lookup for the catalog show pages: the mapped anime
+// entries for one IMDb show or movie, as
+// { malId, anilistId, season, type } sorted by season (movies,
+// season null, first; malId breaks ties so the order is stable).
+// Only entries in the map can appear, and the map only carries
+// entries whose season alignment was proven at build time, so
+// what renders here is exactly what the read endpoints resolve.
+// Anything unmapped, malformed, disabled via ANIME_ID_LOOKUP=off,
+// or briefly unreadable returns an empty list, and the catalog
+// renders the show exactly as it did before this existed.
+async function getEntriesForImdbId(imdbId) {
+    if (typeof imdbId !== 'string' || !IMDB_ID_PATTERN.test(imdbId)) return [];
+    if (process.env.ANIME_ID_LOOKUP === 'off') return [];
+    const cached = imdbEntriesCache.get(imdbId);
+    if (cached !== undefined) return cached;
+    try {
+        const docs = await repository.findByImdbId(imdbId);
+        const entries = (docs || [])
+            .map(d => ({ malId: d.malId, anilistId: d.anilistId, season: d.season, type: d.type }))
+            .sort((a, b) => ((a.season || 0) - (b.season || 0)) || (a.malId - b.malId));
+        imdbEntriesCache.set(imdbId, entries);
+        if (entries.length === 0) {
+            // Same cold-map self-heal as the forward path: make
+            // sure a build is under way, then answer empty.
+            startRefresher();
+            ensureFresh().catch(() => { });
+        }
+        return entries;
+    } catch (e) {
+        log.warn({ err: e.message, imdbId }, 'Anime ID reverse lookup failed; serving no anime IDs');
+        return [];
+    }
+}
+
 module.exports = {
     buildEntries,
     parseAnimeReadId,
     resolveReadId,
+    getEntriesForImdbId,
     refresh,
     ensureFresh,
     startRefresher,

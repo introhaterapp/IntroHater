@@ -11,6 +11,7 @@ jest.mock('axios');
 jest.mock('../../src/repositories/anime-id-map.repository', () => ({
     findByMalId: jest.fn(),
     findByAnilistId: jest.fn(),
+    findByImdbId: jest.fn(),
     getMeta: jest.fn(),
     countEntries: jest.fn(),
     replaceEntries: jest.fn()
@@ -42,6 +43,7 @@ beforeEach(() => {
     repository = require('../../src/repositories/anime-id-map.repository');
     repository.findByMalId.mockResolvedValue(null);
     repository.findByAnilistId.mockResolvedValue(null);
+    repository.findByImdbId.mockResolvedValue([]);
     repository.getMeta.mockResolvedValue({ refreshedAt: new Date() });
     repository.countEntries.mockResolvedValue(5848);
     repository.replaceEntries.mockResolvedValue();
@@ -202,5 +204,51 @@ describe('refresh', () => {
         axios.get.mockResolvedValue({ data: FIXTURE });
         await expect(service.refresh()).rejects.toThrow(/below the 1000 floor/);
         expect(repository.replaceEntries).not.toHaveBeenCalled();
+    });
+});
+
+describe('getEntriesForImdbId (catalog reverse lookup)', () => {
+    const FRIEREN_DOC = { malId: 52991, anilistId: 154587, imdbId: 'tt22248376', season: 1, type: 'TV' };
+    const JJK_S1_DOC = { malId: 40748, anilistId: 113415, imdbId: 'tt12343534', season: 1, type: 'TV' };
+    const JJK_S2_DOC = { malId: 51009, anilistId: 145064, imdbId: 'tt12343534', season: 2, type: 'TV' };
+
+    it('returns the mapped entries for a show, without the imdbId field', async () => {
+        repository.findByImdbId.mockResolvedValue([FRIEREN_DOC]);
+        await expect(service.getEntriesForImdbId('tt22248376')).resolves.toEqual([
+            { malId: 52991, anilistId: 154587, season: 1, type: 'TV' }
+        ]);
+        expect(repository.findByImdbId).toHaveBeenCalledWith('tt22248376');
+    });
+
+    it('sorts a multi-entry show by season (JJK S1 before S2)', async () => {
+        repository.findByImdbId.mockResolvedValue([JJK_S2_DOC, JJK_S1_DOC]);
+        const entries = await service.getEntriesForImdbId('tt12343534');
+        expect(entries.map(e => e.malId)).toEqual([40748, 51009]);
+        expect(entries.map(e => e.season)).toEqual([1, 2]);
+    });
+
+    it('returns an empty list for an unmapped show', async () => {
+        repository.findByImdbId.mockResolvedValue([]);
+        await expect(service.getEntriesForImdbId('tt0903747')).resolves.toEqual([]);
+    });
+
+    it('returns an empty list when the kill switch is off, without a lookup', async () => {
+        process.env.ANIME_ID_LOOKUP = 'off';
+        repository.findByImdbId.mockResolvedValue([FRIEREN_DOC]);
+        await expect(service.getEntriesForImdbId('tt22248376')).resolves.toEqual([]);
+        expect(repository.findByImdbId).not.toHaveBeenCalled();
+        delete process.env.ANIME_ID_LOOKUP;
+    });
+
+    it('returns an empty list for malformed IMDb IDs, without a lookup', async () => {
+        for (const bad of ['not-an-id', 'tt123', 'tt22248376:1:1', '', null, undefined, 42]) {
+            await expect(service.getEntriesForImdbId(bad)).resolves.toEqual([]);
+        }
+        expect(repository.findByImdbId).not.toHaveBeenCalled();
+    });
+
+    it('returns an empty list when the repository read fails', async () => {
+        repository.findByImdbId.mockRejectedValue(new Error('db down'));
+        await expect(service.getEntriesForImdbId('tt22248376')).resolves.toEqual([]);
     });
 });

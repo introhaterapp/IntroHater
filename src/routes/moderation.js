@@ -125,6 +125,22 @@ router.get('/admin/analytics', async (req, res) => {
  * /api/admin/pending:
  *   post:
  *     summary: List segments pending moderation
+ *     description: |
+ *       The pending moderation queue plus the reported list, enriched
+ *       with titles. Every item carries a `triage` object: the
+ *       community-signal score that orders the pending list for
+ *       display (score desc, then newest first). The score is
+ *       display-only and never affects serving or verification:
+ *       `score = ballotNet + agreeing + 2*verifiedAgreeing +
+ *       reputation - 2*reports`, where ballotNet is the sum of
+ *       per-voter ballots (the automatic +1 every submission starts
+ *       with is not a ballot), agreeing counts other segments in the
+ *       same consensus cluster (verifiedAgreeing is the verified
+ *       subset, counted double), reputation is the source's stored
+ *       nightly agreement rate mapped to -2..+2 once the source has
+ *       at least 20 segments of evidence (0 below that bar), and
+ *       reports is the segment's reportCount. See
+ *       consensus.triageForSegment.
  *     tags: [Admin]
  *     security:
  *       - AdminSession: []

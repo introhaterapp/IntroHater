@@ -573,6 +573,22 @@ router.get('/catalog', async (req, res) => {
 });
 
 
+// Web-internal companion to /api/catalog (not part of the
+// documented v1 public API): the anime entries the ID map holds
+// for one show, so the catalog page can show its MyAnimeList and
+// AniList IDs. Unmapped shows get an empty entries list and the
+// page renders exactly as before.
+router.get('/catalog/:imdbId/anime-ids', async (req, res) => {
+    try {
+        const entries = await animeIdMap.getEntriesForImdbId(req.params.imdbId);
+        res.json({ imdbId: req.params.imdbId, entries });
+    } catch (e) {
+        log.error({ err: e }, "Catalog Anime IDs Error");
+        res.status(500).json({ error: "Failed to load anime IDs" });
+    }
+});
+
+
 /**
  * @swagger
  * /api/segments/{videoId}:
