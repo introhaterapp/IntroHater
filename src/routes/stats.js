@@ -182,20 +182,59 @@ setInterval(refreshGenerousStats, 6 * 60 * 60 * 1000).unref();
  *                   type: string
  *                   format: date-time
  */
-// The leaderboard aggregation takes ~4s on the production box (it
-// scans the users collection and the contributor breakdown) and the
-// board changes slowly — cache the payload for 60s (Loop 4).
+// The board is computed from the segment store's contributor
+// attribution (arm108: every submit door, not only web sessions)
+// and takes a few seconds over ~580k segments, while the board
+// changes slowly. Cache the computed rows for 5 minutes; past that,
+// serve the stale rows and refresh in the background (the same
+// stale-while-revalidate pattern as the v1 episodes cache).
+//
+// Time Saved is gone from this payload. The stored savedTime
+// measures a person's own viewing under a watcher identity, and
+// skip events carry no segment authorship, so there is no honest
+// per-contributor saved-time number to show: every real
+// contributor's stored value was 0 and every top saver had 0
+// segments. The global figure still lives in /api/stats.
 let leaderboardCache = null;
-const LEADERBOARD_CACHE_TTL_MS = 60 * 1000;
+let leaderboardRefreshing = false;
+const LEADERBOARD_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function leaderboardPayload(rows, sortBy) {
+    const other = sortBy === 'segments' ? 'votes' : 'segments';
+    const sorted = [...rows].sort((a, b) =>
+        (b[sortBy] - a[sortBy]) || (b[other] - a[other]) || String(a.userId).localeCompare(String(b.userId)));
+    return {
+        users: sorted.slice(0, 100).map((u, i) => ({
+            rank: i + 1,
+            userId: userService.formatContributorId(u.userId),
+            name: u.name || null,
+            segments: u.segments,
+            votes: u.votes
+        })),
+        lastUpdated: new Date().toISOString()
+    };
+}
 
 router.get('/leaderboard', async (req, res) => {
-    const sortBy = ['segments', 'votes', 'saved'].includes(req.query.sort) ? req.query.sort : 'votes';
-    if (leaderboardCache && leaderboardCache.sortBy === sortBy && Date.now() - leaderboardCache.at < LEADERBOARD_CACHE_TTL_MS) {
-        return res.json(leaderboardCache.payload);
+    const sortBy = ['segments', 'votes'].includes(req.query.sort) ? req.query.sort : 'segments';
+    if (leaderboardCache && Date.now() - leaderboardCache.at < LEADERBOARD_CACHE_TTL_MS) {
+        return res.json(leaderboardPayload(leaderboardCache.rows, sortBy));
     }
-    let board;
+    if (leaderboardCache) {
+        res.json(leaderboardPayload(leaderboardCache.rows, sortBy));
+        if (!leaderboardRefreshing) {
+            leaderboardRefreshing = true;
+            userService.getContributorBoard()
+                .then(rows => { leaderboardCache = { at: Date.now(), rows }; })
+                .catch(e => console.error('[API] Leaderboard refresh failed:', e.message))
+                .finally(() => { leaderboardRefreshing = false; });
+        }
+        return;
+    }
     try {
-        board = await userService.getLeaderboard(100, sortBy);
+        const rows = await userService.getContributorBoard();
+        leaderboardCache = { at: Date.now(), rows };
+        return res.json(leaderboardPayload(rows, sortBy));
     } catch (e) {
         // Never hang the request on a repository failure (an async
         // rejection here leaves the response unsent): serve an empty
@@ -203,18 +242,6 @@ router.get('/leaderboard', async (req, res) => {
         console.error('[API] Leaderboard error:', e.message);
         return res.json({ users: [], lastUpdated: new Date().toISOString() });
     }
-    const payload = {
-        users: board.map((u, i) => ({
-            rank: i + 1,
-            userId: u.userId ? u.userId.substring(0, 8) + '...' : 'anonymous',
-            segments: u.segments,
-            votes: u.votes,
-            savedTime: u.savedTime || 0
-        })),
-        lastUpdated: new Date().toISOString()
-    };
-    leaderboardCache = { at: Date.now(), sortBy, payload };
-    res.json(payload);
 });
 
 

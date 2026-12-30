@@ -352,6 +352,11 @@ app.use((req, res, next) => {
 
 const distDir = path.join(__dirname, 'dist');
 const docsDir = path.join(__dirname, 'docs');
+// Extensionless page URLs (/catalog) 301 to the built page
+// (/catalog.html). Mounted before static serving and every router;
+// see src/middleware/pageRedirects.js for the guard list.
+const { createPageRedirects } = require('./src/middleware/pageRedirects');
+app.use(createPageRedirects(distDir));
 if (fs.existsSync(distDir)) {
     app.use(express.static(distDir, {
         setHeaders: (res, filePath) => {

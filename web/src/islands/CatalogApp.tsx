@@ -11,10 +11,96 @@ function fmtTime(totalSeconds: number) {
     return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+// Per-episode breakdown for the catalog show view (arm108). The
+// episode list and its live / in-review / unverified / missing
+// label sets come from the Contribute worklist endpoint; the
+// timings and verified flags come from the served segment list.
+// A label the served list already shows is never repeated from
+// the worklist sets, and a missing label the show already has is
+// never called missing.
+const EPISODE_CAP = 500;
+
+function EpisodeBreakdown({ showId, episodes, segByVideo, segments }: {
+    showId: string;
+    episodes: any[];
+    segByVideo: Map<string, any[]>;
+    segments: any[];
+}) {
+    const episodeIds = new Set(episodes.map((ep) => `${showId}:${ep.season}:${ep.episode}`));
+    const seriesWide = segments.filter((seg) => !episodeIds.has(String(seg.videoId || '')));
+    const shown = episodes.slice(0, EPISODE_CAP);
+    let lastSeason: number | null = null;
+    return (
+        <div>
+            {seriesWide.length > 0 && (
+                <div class="ep-block">
+                    <div class="ep-head"><span class="badge">Series-wide</span></div>
+                    {seriesWide.map((seg, i) => (
+                        <div class="ep-seg" key={`sw-${i}`}>
+                            <span class="badge">{seg.label || 'Intro'}</span>
+                            <span>{fmtTime(seg.start)} – {fmtTime(seg.end)}</span>
+                            {seg.verified && <span class="badge badge-verified">Verified</span>}
+                        </div>
+                    ))}
+                </div>
+            )}
+            {shown.map((ep) => {
+                const fullId = `${showId}:${ep.season}:${ep.episode}`;
+                const served = segByVideo.get(fullId) || [];
+                const servedLabels = new Set(served.map((s) => s.label));
+                const extra: { label: string; times?: { start: number; end: number }; status: string }[] = [];
+                for (const label of ep.live || []) {
+                    if (servedLabels.has(label)) continue;
+                    const t = ep.skipTimes && ep.skipTimes[label];
+                    extra.push({ label, times: t ? { start: t.start, end: t.end } : undefined, status: '' });
+                }
+                for (const label of ep.inReview || []) {
+                    if (!servedLabels.has(label)) extra.push({ label, status: 'In review' });
+                }
+                for (const label of ep.unverified || []) {
+                    if (!servedLabels.has(label)) extra.push({ label, status: 'Unverified' });
+                }
+                const missing = (ep.missing || []).filter((l: string) => !servedLabels.has(l));
+                const seasonBreak = lastSeason !== ep.season;
+                lastSeason = ep.season;
+                return (
+                    <div key={fullId}>
+                        {seasonBreak && <h4 class="ep-season">Season {ep.season}</h4>}
+                        <div class="ep-block">
+                            <div class="ep-head"><span class="badge">S{ep.season}E{ep.episode}</span></div>
+                            {served.map((seg, i) => (
+                                <div class="ep-seg" key={`${fullId}-${i}`}>
+                                    <span class="badge">{seg.label || 'Intro'}</span>
+                                    <span>{fmtTime(seg.start)} – {fmtTime(seg.end)}</span>
+                                    {seg.verified && <span class="badge badge-verified">Verified</span>}
+                                </div>
+                            ))}
+                            {extra.map((row) => (
+                                <div class="ep-seg" key={`${fullId}-${row.label}`}>
+                                    <span class="badge">{row.label}</span>
+                                    {row.times && <span>{fmtTime(row.times.start)} – {fmtTime(row.times.end)}</span>}
+                                    {row.status && <span class="text-muted">{row.status}</span>}
+                                </div>
+                            ))}
+                            {missing.length > 0 && <p class="ep-missing">Missing: {missing.join(' · ')}</p>}
+                            {served.length === 0 && extra.length === 0 && missing.length === 0 && (
+                                <p class="ep-missing">Nothing recorded for this episode yet.</p>
+                            )}
+                        </div>
+                    </div>
+                );
+            })}
+            {episodes.length > EPISODE_CAP && (
+                <p class="text-muted">Showing the first {EPISODE_CAP} episodes of {episodes.length.toLocaleString('en-US')}.</p>
+            )}
+        </div>
+    );
+}
+
 export default function CatalogApp() {
     const [query, setQuery] = useState('');
     const [debounced, setDebounced] = useState('');
-    const [sort, setSort] = useState('title');
+    const [sort, setSort] = useState('segments');
     const [jump, setJump] = useState('');
     const [page, setPage] = useState(0);
     const [rows, setRows] = useState<Row[]>([]);
@@ -23,6 +109,8 @@ export default function CatalogApp() {
     const [error, setError] = useState('');
     const [modal, setModal] = useState<{ title: string; id: string } | null>(null);
     const [segments, setSegments] = useState<any[]>([]);
+    const [episodes, setEpisodes] = useState<any[]>([]);
+    const [episodesOk, setEpisodesOk] = useState(false);
     const [animeIds, setAnimeIds] = useState<AnimeEntry[]>([]);
     const [segLoading, setSegLoading] = useState(false);
     const pageSize = 25;
@@ -75,6 +163,23 @@ export default function CatalogApp() {
         setModal({ title, id });
         setSegLoading(true);
         setAnimeIds([]);
+        setEpisodes([]);
+        setEpisodesOk(false);
+        // Per-episode breakdown (arm108): the Contribute worklist
+        // endpoint already computes, per episode, which labels are
+        // live, in review, unverified, or missing. Merged with the
+        // served segments it drives the episode view; if it fails
+        // or the show has no episode list (a movie), the modal
+        // falls back to the flat segment list below.
+        const epsPromise = fetch(`/api/v1/shows/${id}/episodes`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+                if (data && Array.isArray(data.episodes)) {
+                    setEpisodes(data.episodes);
+                    setEpisodesOk(true);
+                }
+            })
+            .catch(() => { });
         // Anime IDs ride along with the segment fetch: a mapped
         // show shows its MyAnimeList / AniList entries in the
         // modal, and any failure or empty result renders nothing
@@ -95,7 +200,18 @@ export default function CatalogApp() {
             setSegLoading(false);
         }
         await idsPromise;
+        await epsPromise;
     };
+
+    const segByVideo = useMemo(() => {
+        const map = new Map<string, any[]>();
+        for (const seg of segments) {
+            const key = String(seg.videoId || '');
+            if (!map.has(key)) map.set(key, []);
+            map.get(key)!.push(seg);
+        }
+        return map;
+    }, [segments]);
 
     const sortedSegments = useMemo(() => {
         return [...segments].sort((a, b) => {
@@ -137,7 +253,7 @@ export default function CatalogApp() {
             </div>
             {!loading && !error && total > 0 && (
                 <p class="catalog-count">
-                    Showing {page * pageSize + 1}–{Math.min(total, (page + 1) * pageSize)} of {total.toLocaleString('en-US')} shows
+                    Showing {page * pageSize + 1}–{Math.min(total, (page + 1) * pageSize)} of {total.toLocaleString('en-US')} shows with at least one indexed episode
                 </p>
             )}
             {loading && (
@@ -166,11 +282,12 @@ export default function CatalogApp() {
                                     <th>Title</th>
                                     <th>Year</th>
                                     <th>Segments</th>
+                                    <th></th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {rows.length === 0 && (
-                                    <tr><td colSpan={3}>Nothing in the catalog matches yet. Try a different spelling, or add this show on the Contribute page.</td></tr>
+                                    <tr><td colSpan={4}>Nothing in the catalog matches yet. Try a different spelling, or add this show on the Contribute page.</td></tr>
                                 )}
                                 {rows.map((row) => (
                                     <tr key={row[4]}>
@@ -182,10 +299,11 @@ export default function CatalogApp() {
                                             ) : row[0]}
                                         </td>
                                         <td>{row[1] || '—'}</td>
+                                        <td>{(row[3] || 0).toLocaleString('en-US')}</td>
                                         <td>
                                             {row[3] > 0 ? (
                                                 <button class="btn btn-secondary btn-sm" type="button" onClick={() => openShow(row[0], row[4])}>
-                                                    View {row[3]}
+                                                    View
                                                 </button>
                                             ) : '—'}
                                         </td>
@@ -229,7 +347,7 @@ export default function CatalogApp() {
                 <div class="modal" style={{ display: 'flex' }} onClick={() => setModal(null)}>
                     <div class="modal-content glass-panel" onClick={(e) => e.stopPropagation()}>
                         <div class="modal-header" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <h3>Segments: {modal.title}</h3>
+                            <h3>{modal.title}</h3>
                             <button class="modal-close" type="button" onClick={() => setModal(null)} aria-label="Close">&times;</button>
                         </div>
                         {animeIds.length > 0 && (
@@ -253,8 +371,11 @@ export default function CatalogApp() {
                             </div>
                         )}
                         {segLoading && <p class="text-muted">Loading skip times...</p>}
-                        {!segLoading && sortedSegments.length === 0 && <p class="text-muted">No segments found.</p>}
-                        {!segLoading && sortedSegments.length > 0 && (
+                        {!segLoading && episodesOk && episodes.length > 0 && (
+                            <EpisodeBreakdown showId={modal.id} episodes={episodes} segByVideo={segByVideo} segments={segments} />
+                        )}
+                        {!segLoading && !(episodesOk && episodes.length > 0) && sortedSegments.length === 0 && <p class="text-muted">No segments found.</p>}
+                        {!segLoading && !(episodesOk && episodes.length > 0) && sortedSegments.length > 0 && (
                             <div class="table-container">
                                 <table>
                                     <thead><tr><th>Episode</th><th>Time</th></tr></thead>

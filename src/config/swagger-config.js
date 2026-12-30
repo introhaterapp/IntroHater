@@ -102,9 +102,9 @@ const options = {
                     properties: {
                         rank: { type: 'number', example: 1 },
                         userId: { type: 'string', example: 'a1b2c3d4' },
+                        name: { type: 'string', nullable: true, example: 'devfox' },
                         segments: { type: 'number', example: 150 },
-                        votes: { type: 'number', example: 500 },
-                        savedTime: { type: 'number', example: 36000 }
+                        votes: { type: 'number', example: 500 }
                     }
                 },
                 ActivityItem: {

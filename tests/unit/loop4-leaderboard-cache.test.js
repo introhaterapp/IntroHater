@@ -1,10 +1,15 @@
-// Loop 4 — /api/leaderboard serves a 60s cached payload instead of
-// re-running the ~4s aggregation on every request.
+// Loop 4 — /api/leaderboard serves a cached payload instead of
+// re-running the multi-second contributor aggregation on every
+// request. arm108: the rows come from getContributorBoard (segment
+// store attribution), the payload carries the account display name
+// when one is known, and Time Saved is gone (it could not be
+// computed honestly per contributor; see src/routes/stats.js).
 
 jest.mock('../../src/services/skip-service', () => ({}));
 jest.mock('../../src/services/catalog', () => ({}));
 jest.mock('../../src/services/user-service', () => ({
-    getLeaderboard: jest.fn()
+    getContributorBoard: jest.fn(),
+    formatContributorId: jest.fn((id) => String(id).slice(0, 8) + '...')
 }));
 jest.mock('../../src/services/cache-service', () => ({}));
 jest.mock('../../src/middleware/debridAuth', () => ({
@@ -25,8 +30,8 @@ app.use('/api', require('../../src/routes/stats'));
 describe('Loop 4 — leaderboard cache', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        userService.getLeaderboard.mockResolvedValue([
-            { userId: 'abcdefgh12345678', segments: 3, votes: 9, savedTime: 120 }
+        userService.getContributorBoard.mockResolvedValue([
+            { userId: 'abcdefgh12345678', segments: 3, votes: 9, name: 'devfox' }
         ]);
     });
 
@@ -34,9 +39,11 @@ describe('Loop 4 — leaderboard cache', () => {
         const first = await request(app).get('/api/leaderboard');
         expect(first.status).toBe(200);
         expect(first.body.users[0].userId).toBe('abcdefgh...');
+        expect(first.body.users[0].name).toBe('devfox');
+        expect(first.body.users[0]).not.toHaveProperty('savedTime');
         const second = await request(app).get('/api/leaderboard');
         expect(second.status).toBe(200);
-        expect(second.body).toEqual(first.body);
-        expect(userService.getLeaderboard).toHaveBeenCalledTimes(1);
+        expect(second.body.users).toEqual(first.body.users);
+        expect(userService.getContributorBoard).toHaveBeenCalledTimes(1);
     });
 });

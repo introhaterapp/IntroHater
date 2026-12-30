@@ -555,6 +555,10 @@ router.post('/segments', apiKeyAuth, apiLimiter, requirePermission('write:segmen
         const segment = await skipService.addSkipSegment(videoId, start, end, label || 'Intro', userId, false, { sourceDuration });
 
         if (segment) {
+            // Parity with the device route below and /api/submit:
+            // the account's submission counter moves on this door
+            // too (arm108).
+            await userService.updateUserStats(userId, { segments: 1 });
             eventsService.recordFromRequest({
                 type: 'submit',
                 videoId,

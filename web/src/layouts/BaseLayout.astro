@@ -34,9 +34,10 @@ const canonicalUrl = canonical || `https://introhater.com${Astro.url.pathname ==
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Source+Sans+3:wght@400;550;650;700;800&display=swap" rel="stylesheet" />
+    <!-- Webfonts are self-hosted (web/public/fonts) since arm108, so
+         a Google Fonts CDN outage or block can never knock the
+         pages into a fallback font stack. -->
+    <link href={`/fonts/fonts.css?v=${ASSET_V}`} rel="stylesheet" />
     {extraCss && <style set:html={extraCss} />}
     <script is:inline src={`/js/site.js?v=${ASSET_V}`}></script>
 </head>

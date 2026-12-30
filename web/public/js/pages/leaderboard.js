@@ -41,14 +41,14 @@ let currentTab = 'segments';
                 console.error('Error:', error);
                 const tbody = document.getElementById('leaderboard-body');
                 tbody.innerHTML = `
-                    <tr><td colspan="5" style="text-align: center; padding: 40px;">
+                    <tr><td colspan="4" style="text-align: center; padding: 40px;">
                         Failed to load data. Check your connection and try again.
                         <button id="leaderboardRetryBtn" class="btn btn-primary" style="margin-left: 12px;">Try again</button>
                     </td></tr>
                 `;
                 document.getElementById('leaderboardRetryBtn')?.addEventListener('click', () => {
                     tbody.innerHTML = `
-                        <tr><td colspan="5" style="text-align: center; padding: 40px;">Loading data...</td></tr>
+                        <tr><td colspan="4" style="text-align: center; padding: 40px;">Loading data...</td></tr>
                     `;
                     fetchLeaderboardData();
                 });
@@ -60,16 +60,11 @@ let currentTab = 'segments';
             document.getElementById('update-time').textContent = date.toLocaleString();
         }
 
-        function formatDuration(seconds) {
-            if (!seconds) return '0.0h';
-            return (seconds / 3600).toFixed(1) + 'h';
-        }
-
         function displayLeaderboard(type) {
             const tbody = document.getElementById('leaderboard-body');
             if (!leaderboardData?.users?.length) {
                 tbody.innerHTML = `
-                    <tr><td colspan="5" style="text-align: center; padding: 40px; color: var(--text-muted);">
+                    <tr><td colspan="4" style="text-align: center; padding: 40px; color: var(--text-muted);">
                         No contributors yet. Be the first on the <a href="/contribute.html" style="color: var(--primary);">Contribute</a> page!
                     </td></tr>`;
                 return;
@@ -92,15 +87,22 @@ let currentTab = 'segments';
                     rankDisplay = `<span style="font-weight: 600; color: var(--text-muted);">#${index + 1}</span>`;
                 }
 
-                const isYou = !!myUserId && !!user.userId && user.userId === myUserId;
+                // The server sends the display ID already shortened
+                // (and a name when the account has one). The "You"
+                // match compares the first 8 characters on both
+                // sides: the server's short ID against the locally
+                // computed debrid identity. The old code compared the
+                // short ID to the full 32-char identity, which could
+                // never match.
+                const isYou = !!myUserId && !!user.userId && user.userId.substring(0, 8) === myUserId.substring(0, 8);
+                const displayName = user.name ? esc(user.name) : esc(user.userId || 'Unknown');
 
                 return `
                 <tr>
                     <td style="text-align: center;">${rankDisplay}</td>
-                    <td><span class="user-cell" title="${esc(user.userId || '')}">${esc((user.userId || 'Unknown').substring(0, 8))}</span>${isYou ? '<span class="text-link"> · You</span>' : ''}</td>
+                    <td><span class="user-cell" title="${esc(user.userId || '')}">${displayName}</span>${isYou ? '<span class="text-link"> · You</span>' : ''}</td>
                     <td style="text-align: right; font-weight: 600;" data-count="${Number(user.segments) || 0}" data-count-kind="int">${(Number(user.segments) || 0).toLocaleString()}</td>
                     <td style="text-align: right; font-weight: 600;" data-count="${Number(user.votes) || 0}" data-count-kind="int">${(Number(user.votes) || 0).toLocaleString()}</td>
-                    <td style="text-align: right; font-weight: 600;" data-count="${Number(user.savedTime) || 0}" data-count-kind="duration">${formatDuration(user.savedTime || 0)}</td>
                 </tr>
                 `;
             }).join('');
@@ -123,7 +125,7 @@ let currentTab = 'segments';
                 const target = parseFloat(cell.getAttribute('data-count')) || 0;
                 const kind = cell.getAttribute('data-count-kind');
                 const render = v => {
-                    cell.textContent = kind === 'duration' ? formatDuration(v) : Math.round(v).toLocaleString();
+                    cell.textContent = Math.round(v).toLocaleString();
                 };
                 if (reduce || target === 0) { render(target); return; }
                 jobs.push({ render, target, delay: Math.min(i * 25, 250) });

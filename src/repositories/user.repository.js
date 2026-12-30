@@ -61,6 +61,12 @@ class UserRepository extends BaseRepository {
         );
     }
 
+    async findByUserIds(userIds) {
+        await this.ensureInit();
+        if (!this.collection || !userIds || userIds.length === 0) return [];
+        return await this.collection.find({ userId: { $in: userIds } }).toArray();
+    }
+
     async findTokenByUserId(userId) {
         await this.ensureInit();
         if (this.tokensCollection) {

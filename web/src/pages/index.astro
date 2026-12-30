@@ -16,7 +16,6 @@ import PlayerCta from '../components/PlayerCta.astro';
                 <PlayerCta label="Try the web player" arrow />
                 <a class="btn btn-secondary" href="/configure.html">Install free</a>
             </div>
-            <LiveStats client:load />
             <div class="player-row" aria-label="Where IntroHater works">
                 <a class="player-chip prominent" href="https://chromewebstore.google.com/detail/intro-hater/jmcpbmieghlpjknnafoaejjodiefhppf">Chrome</a>
                 <a class="player-chip prominent" href="https://addons.mozilla.org/en-US/firefox/addon/intro-hater/">Firefox</a>
@@ -28,6 +27,10 @@ import PlayerCta from '../components/PlayerCta.astro';
             </div>
         </div>
         <div class="hero-demo"><video src="/media/intro-skip-demo.mp4" poster="/media/intro-skip-demo-poster.jpg" autoplay muted loop playsinline preload="auto" aria-label="IntroHater skipping an intro"></video></div>
+    </section>
+
+    <section class="container stats-strip-section reveal" style="--d:.04s" aria-label="IntroHater in numbers">
+        <LiveStats client:load />
     </section>
 
     <section class="container steps reveal" style="--d:.08s" aria-label="How to start">
@@ -63,12 +66,12 @@ import PlayerCta from '../components/PlayerCta.astro';
                 <p>Stremio anime add-on. Works with IntroHater when playback opens through Cinemeta (or any IMDb-ID meta addon): the client reads IntroHater timings by IMDb ID while AnimES supplies the streams. <a href="https://github.com/Pigamer37/animeflv-stremio-addon">View the project</a>.</p>
             </article>
             <article class="step-card">
-                <h2>In pilot</h2>
-                <p>One more addon is testing its integration now. It will be listed here once the integration is confirmed working.</p>
+                <h2>Skippy</h2>
+                <p>Kodi add-on that reads IntroHater timings for intros, recaps, and credits during playback, and can send new timings back with a pilot key. <a href="https://github.com/jonnypuma/service.skippy">View the project</a>.</p>
             </article>
             <article class="step-card">
                 <h2>Build on IntroHater</h2>
-                <p>The read API is keyless, so any player can look up segments today. Write keys for sending timings back are available on request. See the <a href="/api-docs/">API docs</a>.</p>
+                <p>The read API is keyless, so any player can look up segments today. Write keys are self-serve in the <a href="/api-keys.html">API console</a>, so a player can send timings back too. See the <a href="/api-docs/">API docs</a>.</p>
             </article>
         </div>
     </section>

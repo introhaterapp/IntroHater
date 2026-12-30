@@ -1,4 +1,5 @@
 const userRepository = require('../repositories/user.repository');
+const skipRepository = require('../repositories/skip.repository');
 const log = require('../utils/logger').users;
 
 
@@ -121,6 +122,22 @@ async function updateUserStats(userId, updates) {
         }
 
         
+        // Segment counts are increments: every submit door calls
+        // with { segments: 1 } per accepted submission. This used
+        // to fall through to the generic $set at the bottom and
+        // reset the counter to 1 on every submission (arm108).
+        if (typeof updates.segments === 'number') {
+            await userRepository.updateOne(
+                { userId },
+                {
+                    $inc: { segments: updates.segments },
+                    $set: { lastUpdated: new Date().toISOString() }
+                },
+                { upsert: true }
+            );
+            delete updates.segments;
+        }
+
         if (updates.savedTime && updates.isIncrement) {
             await userRepository.updateOne(
                 { userId },
@@ -208,11 +225,65 @@ async function storeUserToken(userId, token, timestamp, nonce) {
     return entry;
 }
 
+// The public contributor board (arm108). Segment counts come from
+// the segment store's own attribution (segments.contributors),
+// which covers every submit door; the users collection only ever
+// counted web submissions, and its counter was broken besides.
+// Account records still supply votes and display names. Accounts
+// with votes but no attributed segments appear with an honest 0.
+function buildBoardRows(counts, userDocs, sortBy = 'segments') {
+    const byId = new Map();
+    for (const c of counts || []) {
+        byId.set(c.userId, { userId: c.userId, segments: c.segments || 0, votes: 0, name: null });
+    }
+    for (const d of userDocs || []) {
+        const row = byId.get(d.userId);
+        if (row) {
+            row.votes = d.votes || 0;
+            row.name = d.displayName || null;
+        } else if ((d.votes || 0) > 0) {
+            byId.set(d.userId, { userId: d.userId, segments: 0, votes: d.votes, name: d.displayName || null });
+        }
+    }
+    const rows = [...byId.values()];
+    const other = sortBy === 'segments' ? 'votes' : 'segments';
+    rows.sort((a, b) => (b[sortBy] - a[sortBy]) || (b[other] - a[other]) || String(a.userId).localeCompare(String(b.userId)));
+    return rows;
+}
+
+// The board has always shown a shortened ID. Keep the shape per
+// identity class: debrid hashes show their first 8 characters,
+// keyed identities keep their class prefix (dev:, partner:), and
+// auth subjects show the numeric tail rather than the provider
+// word.
+function formatContributorId(userId) {
+    const id = String(userId || '');
+    if (!id) return 'anonymous';
+    const bar = id.lastIndexOf('|');
+    if (bar > -1) return id.slice(bar + 1, bar + 9) + '...';
+    const colon = id.indexOf(':');
+    if (colon > -1 && colon < 10) return id.slice(0, colon + 1) + id.slice(colon + 1, colon + 9) + '...';
+    return id.slice(0, 8) + '...';
+}
+
+async function getContributorBoard() {
+    await ensureInit();
+    const counts = await skipRepository.aggregateContributorCounts();
+    const [contributorDocs, topVoters] = await Promise.all([
+        userRepository.findByUserIds(counts.map(c => c.userId)),
+        userRepository.getLeaderboard(200, 'votes')
+    ]);
+    return buildBoardRows(counts, [...contributorDocs, ...topVoters]);
+}
+
 module.exports = {
     getUserStats,
     updateUserStats,
     addWatchHistory,
     getLeaderboard,
+    getContributorBoard,
+    buildBoardRows,
+    formatContributorId,
     getStats,
     getUserToken,
     storeUserToken,

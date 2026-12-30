@@ -585,3 +585,26 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 /* Hero without a demo panel: single column, copy runs wider. */
 .home-hero.solo { grid-template-columns: 1fr; max-width: 860px; }
 .home-hero.solo .lede { max-width: 62ch; }
+
+/* Homepage stats strip (arm108): four live figures under the hero. */
+.stats-strip-section { padding-top: 8px; padding-bottom: 8px; }
+.stats-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 20px 4px; }
+.stat-cell { display: flex; flex-direction: column; gap: 2px; }
+.stat-num { font-family: var(--mono); font-size: 1.55rem; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.stat-label { color: var(--muted); font-size: 0.92rem; }
+@media (max-width: 640px) { .stats-strip { grid-template-columns: repeat(2, 1fr); } }
+
+/* Catalog episode breakdown (arm108). */
+.ep-season { margin: 18px 0 8px; font-size: 1rem; }
+.ep-block { border-top: 1px solid var(--border); padding: 10px 0 12px; }
+.ep-head { margin-bottom: 6px; }
+.ep-seg { display: flex; align-items: center; gap: 10px; padding: 3px 0; font-variant-numeric: tabular-nums; }
+.badge-verified { background: var(--accent); color: var(--accent-ink); }
+.ep-missing { color: var(--muted); margin: 4px 0 0; font-size: 0.92rem; }
+
+/* Changelog page (arm108). */
+.changelog { max-width: 760px; }
+.changelog-entry { border-top: 2px solid var(--text); padding: 18px 2px 6px; margin-bottom: 22px; }
+.changelog-entry h2 { font-size: 1.15rem; margin: 0 0 10px; }
+.changelog-entry ul { margin: 0; padding-left: 20px; }
+.changelog-entry li { margin-bottom: 7px; }

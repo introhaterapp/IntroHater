@@ -18,6 +18,14 @@ router.get('/auth/session', (req, res) => {
     const authed = req.oidc && typeof req.oidc.isAuthenticated === 'function' && req.oidc.isAuthenticated();
     if (!authed) return res.json({ authenticated: false });
     const u = req.oidc.user || {};
+    // Remember the account's display name for the public
+    // leaderboard (arm108): the users collection never stored one,
+    // and this probe is where the signed-in profile passes
+    // through. Fire and forget; a stats write must never fail
+    // the probe.
+    if (u.sub && u.name) {
+        userService.updateUserStats(u.sub, { displayName: u.name }).catch(() => { });
+    }
     res.json({ authenticated: true, user: { sub: u.sub, name: u.name || null, email: u.email || null } });
 });
 

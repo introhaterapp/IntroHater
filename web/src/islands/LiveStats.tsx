@@ -1,40 +1,60 @@
 import { useEffect, useState } from 'preact/hooks';
 
 type Stats = {
-    submissions?: number;
     segments?: number;
-    episodesTracked?: number;
-    episodeCount?: number;
-    mediaTracked?: number;
     showCount?: number;
+    episodeCount?: number;
     skips?: number;
 };
+
+// Homepage stats strip (arm108): four headline figures under the
+// hero, fed live from GET /api/stats. The baked-in values are the
+// production figures at ship time and act as the graceful static
+// fallback: if the fetch fails, the strip still shows real numbers
+// instead of blanks or a broken line.
+const FALLBACK = { segments: 581163, shows: 9746, episodes: 182034, skips: 771782 };
 
 function fmt(n: number) {
     return n.toLocaleString('en-US');
 }
 
 export default function LiveStats() {
-    const [line, setLine] = useState('Community skip times, updated as people contribute.');
+    const [stats, setStats] = useState(FALLBACK);
 
     useEffect(() => {
         fetch('/api/stats')
             .then((r) => (r.ok ? r.json() : null))
             .then((s: Stats | null) => {
                 if (!s) return;
-                const segments = Number(s.submissions || s.segments);
-                const episodes = Number(s.episodesTracked || s.episodeCount);
-                const shows = Number(s.mediaTracked || s.showCount);
-                const skips = Number(s.skips);
-                const parts = [];
-                if (Number.isFinite(shows) && shows > 0) parts.push(`${fmt(shows)} shows`);
-                if (Number.isFinite(episodes) && episodes > 0) parts.push(`${fmt(episodes)} episodes`);
-                if (Number.isFinite(segments) && segments > 0) parts.push(`${fmt(segments)} skip times`);
-                if (Number.isFinite(skips) && skips > 0) parts.push(`${fmt(skips)} skips served`);
-                if (parts.length) setLine(parts.join(' · '));
+                const next = {
+                    segments: Number(s.segments),
+                    shows: Number(s.showCount),
+                    episodes: Number(s.episodeCount),
+                    skips: Number(s.skips)
+                };
+                if (Object.values(next).every((n) => Number.isFinite(n) && n > 0)) setStats(next);
             })
             .catch(() => {});
     }, []);
 
-    return <p class="stats-line" id="live-stats">{line}</p>;
+    return (
+        <div class="stats-strip">
+            <div class="stat-cell">
+                <span class="stat-num">{fmt(stats.segments)}</span>
+                <span class="stat-label">Skip times</span>
+            </div>
+            <div class="stat-cell">
+                <span class="stat-num">{fmt(stats.shows)}</span>
+                <span class="stat-label">Shows</span>
+            </div>
+            <div class="stat-cell">
+                <span class="stat-num">{fmt(stats.episodes)}</span>
+                <span class="stat-label">Episodes</span>
+            </div>
+            <div class="stat-cell">
+                <span class="stat-num">{fmt(stats.skips)}</span>
+                <span class="stat-label">Skips served</span>
+            </div>
+        </div>
+    );
 }

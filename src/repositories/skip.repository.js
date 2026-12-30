@@ -1,6 +1,16 @@
 const { BaseRepository, LRUCache } = require('./base.repository');
 const { parseFullId } = require('../utils/validate');
 
+// Contributor identities that are data sources or plumbing, not
+// accounts: bulk importers and the labels the write paths stamp
+// for unattributed submissions. Excluded from the public
+// contributor board (arm108).
+const NON_ACCOUNT_CONTRIBUTORS = [
+    'skipdb', 'publicmetadb', 'theintrodb', 'introdb', 'aniskip',
+    'auto-import', 'chapter-bot', 'user', 'community', 'importer',
+    'fallback', 'device', 'anonymous', 'system', 'GLOBAL_STATS'
+];
+
 class SkipRepository extends BaseRepository {
     constructor() {
         super('skips');
@@ -417,6 +427,24 @@ class SkipRepository extends BaseRepository {
                 }
             }
         ]);
+    }
+    // Per-account segment counts from the segment store itself
+    // (arm108): every stored segment names the accounts that
+    // contributed it in segments.contributors, across every submit
+    // door (web session, device header, API key). Soft-deleted
+    // segments do not count.
+    async aggregateContributorCounts() {
+        await this.ensureInit();
+        if (!this.collection) return [];
+        const rows = await this.collection.aggregate([
+            { $unwind: '$segments' },
+            { $match: { 'segments.deletedAt': { $exists: false } } },
+            { $unwind: '$segments.contributors' },
+            { $match: { 'segments.contributors': { $type: 'string', $ne: '', $nin: NON_ACCOUNT_CONTRIBUTORS } } },
+            { $group: { _id: '$segments.contributors', segments: { $sum: 1 } } },
+            { $sort: { segments: -1 } }
+        ]).toArray();
+        return rows.map(r => ({ userId: r._id, segments: r.segments }));
     }
 }
 

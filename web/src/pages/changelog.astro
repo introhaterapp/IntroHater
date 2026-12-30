@@ -1,0 +1,69 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+<!--
+    Changelog convention: one section per release, newest first,
+    dated by ship day. User-facing changes only, in plain language:
+    no internal build names, no infrastructure detail, no roadmap
+    promises. Append the next release's section above the previous
+    ones, in this same shape.
+-->
+<BaseLayout
+    title="Changelog"
+    description="What changed on IntroHater, release by release, in plain language."
+>
+    <section class="section">
+        <div class="container">
+            <div class="page-hero">
+                <p class="eyebrow">Changelog</p>
+                <h1 class="page-hero-title">What changed</h1>
+                <p class="page-hero-subtitle">New features and fixes, release by release.</p>
+            </div>
+
+            <div class="changelog">
+                <article class="changelog-entry">
+                    <h2>December 29, 2026</h2>
+                    <ul>
+                        <li>Catalog show pages now break down every episode: its skip times, which are verified, and which segment types are still missing.</li>
+                        <li>This changelog page exists, linked from the footer and the Developers menu.</li>
+                        <li>The catalog opens sorted by most segments first, shows plain segment counts, and its count line says what it counts: shows with at least one indexed episode.</li>
+                        <li>The leaderboard counts submissions from every source, not just the website, and shows account names where we have them. The Time Saved column is gone: it read 0 for every real contributor, and there is no honest way to attribute saved time to the person who added a segment.</li>
+                        <li>Page links work without the .html ending: /catalog, /contribute, /leaderboard and the rest now land on the page.</li>
+                        <li>The site's fonts are served from introhater.com itself instead of a font CDN, so they load even when that CDN is down or blocked.</li>
+                        <li>Skippy, the Kodi add-on, is named on the homepage integrations list.</li>
+                    </ul>
+                </article>
+
+                <article class="changelog-entry">
+                    <h2>December 29, 2026: API keys and read confidence</h2>
+                    <ul>
+                        <li>API write keys are self-serve: sign in, open the API console, and mint a key with submission access, or upgrade an existing key in place. No more asking by email.</li>
+                        <li>Segment reads now include a confidence score and a submission count for each timing, so players can judge how much to trust a segment.</li>
+                        <li>You can sign in with GitHub, alongside Google.</li>
+                        <li>Kodi add-on 1.0.2: shows identified from the player's info label now resolve to the right show.</li>
+                    </ul>
+                </article>
+
+                <article class="changelog-entry">
+                    <h2>December 29, 2026: Anime IDs and review order</h2>
+                    <ul>
+                        <li>Segment lookups accept MyAnimeList and AniList IDs, in the URL or as query parameters, alongside IMDb IDs.</li>
+                        <li>Catalog show pages display a show's MyAnimeList and AniList IDs where it has them.</li>
+                        <li>The review queue is ordered by community signal: votes, agreement between contributors, and contributor track record, so the segments most likely to be right surface first.</li>
+                    </ul>
+                </article>
+
+                <article class="changelog-entry">
+                    <h2>December 28, 2026: Player reliability and the new design</h2>
+                    <ul>
+                        <li>Web player: a file that cannot play directly now fails fast instead of loading forever, and the Now playing bar only appears once the picture is actually showing.</li>
+                        <li>Season and show pages load faster, including very long-running shows.</li>
+                        <li>The site has a new design: warmer paper tones, clearer type, and the layout you are looking at now.</li>
+                        <li>The Jellyfin plugin was updated for Jellyfin 12.4 servers.</li>
+                        <li>AnimES and Jacktook are named on the homepage as integrations that skip with IntroHater.</li>
+                    </ul>
+                </article>
+            </div>
+        </div>
+    </section>
+</BaseLayout>
