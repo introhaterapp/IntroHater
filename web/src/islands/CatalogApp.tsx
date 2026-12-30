@@ -205,6 +205,11 @@ export default function CatalogApp() {
                                                     {row[0]}
                                                 </button>
                                             ) : row[0]}
+                                            {/* arm111: same-title rows (the two One Piece
+                                                entries, the two Dragon Ball Z entries) were
+                                                indistinguishable; the IMDb ID chip tells
+                                                them apart alongside the year column. */}
+                                            <span class="badge catalog-id-chip">{row[4]}</span>
                                         </td>
                                         <td>{row[1] || '—'}</td>
                                         <td>{(row[3] || 0).toLocaleString('en-US')}</td>

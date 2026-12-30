@@ -233,7 +233,7 @@ export default function ShowApp() {
                     )}
                     {segLoading && <p class="text-muted">Loading skip times...</p>}
                     {!segLoading && episodesOk && episodes.length > 0 && identity.imdbId && (
-                        <EpisodeBreakdown showId={identity.imdbId} episodes={episodes} segByVideo={segByVideo} segments={segments} />
+                        <EpisodeBreakdown showId={identity.imdbId} episodes={episodes} segByVideo={segByVideo} segments={segments} seasonNav />
                     )}
                     {!segLoading && !(episodesOk && episodes.length > 0) && sortedSegments.length === 0 && (
                         <p class="text-muted">No segments found.</p>
@@ -282,11 +282,26 @@ export default function ShowApp() {
             {!identity.carried && (
                 <div class="glass-panel show-queue">
                     <h2 class="show-queue-title">No skip times yet</h2>
-                    {isMovie ? (
-                        <p>This movie is in the public work queue. Nobody has timed its intro, recap, or credits yet, so players have nothing to skip. The first timing added goes through review and then appears here.</p>
-                    ) : (
-                        <p>This show is in the public work queue. Nobody has timed an episode yet: every episode still needs its intro, recap, and credits times, and each one added goes through review before it appears here. There is no episode list on this page because we do not track this show's episodes yet; the list appears with the first timings.</p>
-                    )}
+                    {/* arm111: the explanation and the needs list sit side
+                        by side (see .show-queue-grid) instead of the text
+                        running down a narrow measure in a wide empty card.
+                        The words themselves are unchanged. */}
+                    <div class="show-queue-grid">
+                        <div>
+                            {isMovie ? (
+                                <p>This movie is in the public work queue. Nobody has timed its intro, recap, or credits yet, so players have nothing to skip. The first timing added goes through review and then appears here.</p>
+                            ) : (
+                                <p>This show is in the public work queue. Nobody has timed an episode yet: every episode still needs its intro, recap, and credits times, and each one added goes through review before it appears here. There is no episode list on this page because we do not track this show's episodes yet; the list appears with the first timings.</p>
+                            )}
+                        </div>
+                        <ul class="show-queue-needs">
+                            <li class="needs-head">A complete entry needs</li>
+                            <li>Intro times</li>
+                            <li>Recap times</li>
+                            <li>Credits times</li>
+                            <li>Review, then it appears here</li>
+                        </ul>
+                    </div>
                     <div class="show-cta-row">
                         <a class="btn btn-primary" href="/contribute.html">Add the first timing</a>
                         <a class="btn btn-secondary" href="/catalog.html">Browse shows with timings</a>

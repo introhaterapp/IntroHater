@@ -44,6 +44,15 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { background: var(--bg); color: var(--text); }
+/* arm111 phone guard: no element may push the page itself sideways
+   on a narrow screen. Wide content still scrolls inside its own
+   container (.table-container and friends); this only stops a
+   stray wide element from widening the page, which is what clips
+   headlines and buttons at phone widths. `clip` (not `hidden`) is
+   used so the sticky header keeps working: clip creates no scroll
+   container. The layout itself holds no minimum width (verified at
+   true 390 and 430 px viewports after the arm110 visual audit). */
+html, body { overflow-x: clip; }
 html, body { margin: 0; min-height: 100%; }
 body {
     font-family: var(--font);
@@ -482,6 +491,11 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 @keyframes skl-sweep { to { background-position: -200% 0; } }
 .catalog-title-link { background: none; border: none; padding: 0; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; text-align: left; }
 .catalog-title-link:hover { color: var(--accent-text); text-decoration: underline; }
+/* arm111: same-title rows (two One Piece entries, two Dragon Ball Z
+   entries) were indistinguishable. Each row now also carries its
+   IMDb ID in the mono chip style used on the show pages, next to
+   the year the table already shows. */
+.catalog-id-chip { font-family: var(--mono); font-size: 0.72rem; margin-left: 8px; vertical-align: 1px; white-space: nowrap; }
 .catalog-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; color: var(--muted); flex-wrap: wrap; gap: 10px; }
 .catalog-jump { display: inline-flex; align-items: center; gap: 6px; }
 .catalog-jump input { width: 84px; min-height: 34px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); padding: 0 8px; font: inherit; }
@@ -574,6 +588,17 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
     .nav-desktop { display: none; }
     .menu-toggle { display: inline-grid; place-items: center; }
 }
+/* Phone tightening (arm111): at iPhone widths the fixed paddings
+   ate the content measure. Panels and tables give some of it back
+   below 560 px; nothing changes at desktop widths. */
+@media (max-width: 560px) {
+    .section { padding: 40px 0 56px; }
+    .glass-panel, .card { padding: 18px; }
+    th, td { padding: 8px 6px; }
+    .catalog-table th, .catalog-table td { padding: 8px; }
+    .home-hero { padding: 44px 0 32px; gap: 32px; }
+    .footer-grid { gap: 22px; }
+}
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
 }
@@ -595,7 +620,15 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 @media (max-width: 640px) { .stats-strip { grid-template-columns: repeat(2, 1fr); } }
 
 /* Catalog episode breakdown (arm108). */
-.ep-season { margin: 18px 0 8px; font-size: 1rem; }
+.ep-season { margin: 18px 0 8px; font-size: 1rem; scroll-margin-top: calc(var(--header-h) + 14px); }
+/* Season jump navigation on long show pages (arm111): a row of
+   small mono chips, one per season, above the episode list. The
+   catalog modal does not render it; the breakdown component only
+   adds it when the page asks for it. */
+.ep-season-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }
+.ep-season-nav .ep-season-nav-label { color: var(--muted); font-size: 0.85rem; font-weight: 650; margin-right: 2px; }
+.ep-season-nav a { font-family: var(--mono); font-size: 0.78rem; padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); background: var(--surface); }
+.ep-season-nav a:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .ep-block { border-top: 1px solid var(--border); padding: 10px 0 12px; }
 .ep-head { margin-bottom: 6px; }
 .ep-seg { display: flex; align-items: center; gap: 10px; padding: 3px 0; font-variant-numeric: tabular-nums; }
@@ -627,5 +660,17 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
 .show-cta-panel p { margin: 0; }
 .show-queue h2.show-queue-title { font-size: 1.35rem; margin-bottom: 8px; }
 .show-queue p { max-width: 62ch; }
+/* Zero-coverage layout (arm111): the work-queue card used to run
+   its text down a narrow measure on the left of a full-width card,
+   leaving most of the card empty across about 77,500 pages. The
+   explanation and the "what a complete entry needs" list now sit
+   side by side on wide screens and stack on narrow ones, so the
+   card reads as a designed page. The words are unchanged. */
+.show-queue-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 8px 32px; align-items: start; }
+.show-queue-needs { list-style: none; margin: 2px 0 0; padding: 14px 16px; background: #fbf9f4; border: 1px solid var(--border); border-radius: 10px; }
+.show-queue-needs li { padding: 5px 0; border-bottom: 1px solid var(--border); font-weight: 600; }
+.show-queue-needs li:last-child { border-bottom: none; }
+.show-queue-needs .needs-head { font-family: var(--mono); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-top: 0; }
+@media (max-width: 720px) { .show-queue-grid { grid-template-columns: 1fr; } }
 .show-absent { margin-top: 22px; }
 .show-absent h3 { font-size: 1rem; margin-bottom: 4px; }

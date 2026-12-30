@@ -1,4 +1,4 @@
-const { buildBoardRows, formatContributorId, pseudonymFor } = require('../../src/services/user-service');
+const { buildBoardRows, formatContributorId, partnerLabelFor, pseudonymFor } = require('../../src/services/user-service');
 
 describe('contributor board rows (arm108)', () => {
     const counts = [
@@ -58,6 +58,20 @@ describe('formatContributorId', () => {
     it('handles empty input', () => {
         expect(formatContributorId('')).toBe('anonymous');
         expect(formatContributorId(null)).toBe('anonymous');
+    });
+});
+
+describe('partnerLabelFor (arm111)', () => {
+    it('returns the full partner name without the prefix or truncation', () => {
+        expect(partnerLabelFor('partner:mmbento')).toBe('mmbento');
+        expect(partnerLabelFor('partner:some-longer-name')).toBe('some-longer-name');
+    });
+    it('returns null for non-partner identities and empty input', () => {
+        expect(partnerLabelFor('dev:9f8e7d6c5b4a3210')).toBeNull();
+        expect(partnerLabelFor('635f3e502d3f4aabbccddeeff0011223')).toBeNull();
+        expect(partnerLabelFor('partner:')).toBeNull();
+        expect(partnerLabelFor('')).toBeNull();
+        expect(partnerLabelFor(null)).toBeNull();
     });
 });
 

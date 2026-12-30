@@ -208,13 +208,14 @@ function leaderboardPayload(rows, sortBy) {
             rank: i + 1,
             userId: userService.formatContributorId(u.userId),
             // A stored display name wins. Without one, partner
-            // identities keep their class label (the truncated
-            // userId above is already partner:<name>), and every
-            // other account renders a friendly pseudonym derived
-            // deterministically from its full ID (arm109). The
-            // "You" highlight keys off userId, never this label.
+            // identities render their full partner name (arm111:
+            // partnerLabelFor; previously they fell back to the
+            // truncated userId, which read as a raw identifier),
+            // and every other account renders a friendly pseudonym
+            // derived deterministically from its full ID (arm109).
+            // The "You" highlight keys off userId, never this label.
             name: u.name || (String(u.userId || '').startsWith('partner:')
-                ? null
+                ? userService.partnerLabelFor(u.userId)
                 : userService.pseudonymFor(u.userId)),
             segments: u.segments,
             votes: u.votes

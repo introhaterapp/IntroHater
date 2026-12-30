@@ -267,14 +267,29 @@ function formatContributorId(userId) {
     return id.slice(0, 8) + '...';
 }
 
+// Partner identities (partner:<name>) are contributor classes, not
+// accounts: the name after the prefix is already the human label
+// (arm109 kept it as the row's class label). arm111: the board now
+// sends that name in full as the row's display name. The truncated
+// userId the payload also carries rendered as "partner:mmbento..."
+// among the pseudonyms, which read as a leaked raw identifier; the
+// full name without the prefix is the clean label. Stored display
+// names still win over this where one exists.
+function partnerLabelFor(userId) {
+    const id = String(userId || '');
+    if (!id.startsWith('partner:')) return null;
+    const name = id.slice('partner:'.length).trim();
+    return name || null;
+}
+
 // Friendly board names for accounts with no stored display name
 // (arm109). The pseudonym is a pure function of the full account
 // ID: a SHA-256 of the ID picks an adjective, a noun, and a
 // two-digit number, so the same account renders the same name on
 // every request and every deploy, with nothing stored. 80 x 80 x
 // 100 combinations make a collision on a 100-row board unlikely.
-// Partner identities do not come through here: their class label
-// (partner:<name>) is already meaningful and the board keeps it.
+// Partner identities do not come through here: they render their
+// full partner name instead (partnerLabelFor above, arm111).
 const PSEUDONYM_ADJECTIVES = [
     'Amber', 'Arctic', 'Autumn', 'Azure', 'Bold', 'Brave', 'Breezy', 'Bright',
     'Calm', 'Cedar', 'Cheerful', 'Clever', 'Cobalt', 'Comet', 'Copper', 'Coral',
@@ -328,6 +343,7 @@ module.exports = {
     getContributorBoard,
     buildBoardRows,
     formatContributorId,
+    partnerLabelFor,
     pseudonymFor,
     getStats,
     getUserToken,

@@ -17,18 +17,35 @@ export function fmtTime(totalSeconds: number) {
 
 export const EPISODE_CAP = 500;
 
-export default function EpisodeBreakdown({ showId, episodes, segByVideo, segments }: {
+export default function EpisodeBreakdown({ showId, episodes, segByVideo, segments, seasonNav = false }: {
     showId: string;
     episodes: any[];
     segByVideo: Map<string, any[]>;
     segments: any[];
+    // arm111: show pages pass seasonNav to get a jump row of season
+    // anchors above the list (long pages had no in-page navigation).
+    // The catalog modal leaves it off, so its behavior is unchanged;
+    // the season headings carry anchor ids either way (additive).
+    seasonNav?: boolean;
 }) {
     const episodeIds = new Set(episodes.map((ep) => `${showId}:${ep.season}:${ep.episode}`));
     const seriesWide = segments.filter((seg) => !episodeIds.has(String(seg.videoId || '')));
     const shown = episodes.slice(0, EPISODE_CAP);
+    const seasons: number[] = [];
+    for (const ep of shown) {
+        if (!seasons.includes(ep.season)) seasons.push(ep.season);
+    }
     let lastSeason: number | null = null;
     return (
         <div>
+            {seasonNav && seasons.length > 1 && (
+                <nav class="ep-season-nav" aria-label="Jump to a season">
+                    <span class="ep-season-nav-label">Seasons</span>
+                    {seasons.map((s) => (
+                        <a key={s} href={`#season-${s}`}>S{s}</a>
+                    ))}
+                </nav>
+            )}
             {seriesWide.length > 0 && (
                 <div class="ep-block">
                     <div class="ep-head"><span class="badge">Series-wide</span></div>
@@ -62,7 +79,7 @@ export default function EpisodeBreakdown({ showId, episodes, segByVideo, segment
                 lastSeason = ep.season;
                 return (
                     <div key={fullId}>
-                        {seasonBreak && <h4 class="ep-season">Season {ep.season}</h4>}
+                        {seasonBreak && <h4 class="ep-season" id={`season-${ep.season}`}>Season {ep.season}</h4>}
                         <div class="ep-block">
                             <div class="ep-head"><span class="badge">S{ep.season}E{ep.episode}</span></div>
                             {served.map((seg, i) => (

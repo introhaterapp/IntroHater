@@ -520,9 +520,17 @@
 .ihp .posterTile .ptTitle {
   font-weight: 700;
   font-size: 0.85rem;
-  white-space: nowrap;
+  /* arm111: titles wrap to two lines instead of truncating
+     mid-word on one line ("Naruto: Shippu..."). The clamp falls
+     on a line break, and the full title stays available through
+     the title attribute on the element (hover and focus). */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
+  line-height: 1.3;
+  min-height: 2.6em;
 }
 .ihp .badge {
   display: inline-block;
