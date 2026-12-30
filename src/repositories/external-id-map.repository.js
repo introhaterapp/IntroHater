@@ -1,4 +1,5 @@
 const { BaseRepository } = require('./base.repository');
+const mongoService = require('../services/mongodb');
 
 // External ID map: TMDB and TVDB IDs translated to IMDb IDs for
 // the public read endpoints, built by
@@ -64,6 +65,31 @@ class ExternalIdMapRepository extends BaseRepository {
     async countEntries() {
         await this.ensureInit();
         return this.collection.countDocuments({ provider: { $exists: true } });
+    }
+
+    // The IMDb IDs of every show this service actually carries
+    // (catalog docs plus the segment store's series IDs). The map
+    // build intersects its cross-reference output with this set:
+    // the public datasets name hundreds of thousands of shows we
+    // have no segments for, and provider lookups for those answer
+    // as unknown IDs either way, so baking them would only grow
+    // the collection (and the database) for nothing.
+    async findOurShowIds() {
+        await this.ensureInit();
+        const ids = new Set();
+        const catalog = await mongoService.getCollection('catalog');
+        if (catalog) {
+            for (const id of await catalog.distinct('imdbId')) {
+                if (typeof id === 'string' && /^tt\d+$/.test(id)) ids.add(id);
+            }
+        }
+        const skips = await mongoService.getCollection('skips');
+        if (skips) {
+            for (const id of await skips.distinct('seriesId')) {
+                if (typeof id === 'string' && /^tt\d+$/.test(id)) ids.add(id);
+            }
+        }
+        return ids;
     }
 
     async getMeta() {

@@ -50,9 +50,9 @@ All endpoints below are under `/api/v1`. Auth depends on the surface:
   launch (December 2026): TMDB IDs resolve for 7,652 of the 8,669
   shows in the catalog and segment store, TVDB IDs for 6,107; the
   translation table rebuilds daily from public cross-reference
-  data and only carries entries whose mapping is unambiguous. An
-  ID with no known IMDb mapping answers exactly like an unknown
-  IMDb ID.
+  data and only carries unambiguous mappings for shows in the
+  catalog. An ID with no known IMDb mapping answers exactly like
+  an unknown IMDb ID.
 - **Confirmed-none flags:** an empty segment list cannot say
   whether an episode's intro is untimed or genuinely absent.
   `GET /api/v1/segments/{videoId}/absence` separates the two: it

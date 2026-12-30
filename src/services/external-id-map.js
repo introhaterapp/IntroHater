@@ -32,6 +32,14 @@
 // first-party source exists; the two public sources above are
 // the evidence, and where they disagree the entry is dropped.
 //
+// The build is intersected with the shows this service actually
+// carries (catalog plus the segment store) before it is stored.
+// The sources name hundreds of thousands of shows we hold no
+// segments for; a provider lookup for one of those answers as an
+// unknown ID whether or not a map entry exists, so baking them
+// would grow the database for nothing. A show that joins the
+// catalog picks its mappings up at the next daily refresh.
+//
 // The builder is deliberately strict, for the same reason the
 // anime ID map is: a wrong translation serves the wrong show's
 // segments, while an unmapped ID only ever serves the empty
@@ -273,7 +281,15 @@ async function refresh() {
             ...SPARQL_QUERIES.map(q => fetchSparqlRows(q))
         ]);
         const wikidata = sparqlPages.flat();
-        const docs = buildEntries({ fribb: fribbRes.data, wikidata });
+        const built = buildEntries({ fribb: fribbRes.data, wikidata });
+        // Intersect with the shows this service actually carries
+        // before anything is stored: the sources name hundreds of
+        // thousands of shows we hold no segments for, and lookups
+        // for those answer as unknown IDs with or without a map
+        // entry. An empty intersection (a broken read of our own
+        // catalog) trips the floor below and keeps the old map.
+        const ourShows = await repository.findOurShowIds();
+        const docs = built.filter(d => ourShows.has(d.imdbId));
         if (docs.length < MIN_ENTRIES) {
             throw new Error(`external ID dataset build produced ${docs.length} entries, below the ${MIN_ENTRIES} floor; keeping the previous map`);
         }
@@ -283,7 +299,8 @@ async function refresh() {
             tvdbShows: docs.filter(d => d.provider === 'tvdb' && d.kind === 'show').length,
             tmdbSeasons: docs.filter(d => d.provider === 'tmdb' && d.kind === 'season').length,
             tvdbSeasons: docs.filter(d => d.provider === 'tvdb' && d.kind === 'season').length,
-            wikidataRows: wikidata.length
+            wikidataRows: wikidata.length,
+            ourShows: ourShows.size
         };
         await repository.replaceEntries(docs, new Date(), counts);
         entryCache.clear();

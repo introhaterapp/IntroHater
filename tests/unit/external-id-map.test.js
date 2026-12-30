@@ -15,7 +15,8 @@ jest.mock('../../src/repositories/external-id-map.repository', () => ({
     findSeasons: jest.fn(),
     getMeta: jest.fn(),
     countEntries: jest.fn(),
-    replaceEntries: jest.fn()
+    replaceEntries: jest.fn(),
+    findOurShowIds: jest.fn()
 }));
 
 let axios;
@@ -56,6 +57,13 @@ beforeEach(() => {
     repository.getMeta.mockResolvedValue({ refreshedAt: new Date() });
     repository.countEntries.mockResolvedValue(100000);
     repository.replaceEntries.mockResolvedValue();
+    // The build is intersected with the shows we carry: every
+    // fixture IMDb ID counts as carried, plus the generated range
+    // the refresh test pads with.
+    repository.findOurShowIds.mockResolvedValue(new Set([
+        'tt22248376', 'tt12343534', 'tt2560140', 'tt0903747', 'tt0000011',
+        ...Array.from({ length: 6000 }, (_, i) => `tt${2000000 + i}`)
+    ]));
     service = require('../../src/services/external-id-map');
     delete process.env.EXTERNAL_ID_LOOKUP;
 });
@@ -206,5 +214,36 @@ describe('refresh', () => {
         });
         await expect(service.refresh()).rejects.toThrow('sparql down');
         expect(repository.replaceEntries).not.toHaveBeenCalled();
+    });
+
+    it('stores only mappings for shows we carry', async () => {
+        axios.get.mockImplementation(async (url, opts) => {
+            if (url === service.FRIBB_URL) return { data: FRIBB };
+            const q = (opts && opts.params && opts.params.query) || '';
+            if (q.includes('P4983')) {
+                const bindings = [{ imdb: { value: 'tt0903747' }, x: { value: '1396' } }];
+                for (let i = 0; i < 6000; i++) {
+                    bindings.push({ imdb: { value: `tt${2000000 + i}` }, x: { value: String(500000 + i) } });
+                }
+                return { data: { results: { bindings } } };
+            }
+            if (q.includes('P4947')) {
+                return { data: { results: { bindings: [{ imdb: { value: 'tt0000011' }, x: { value: '999101' } }] } } };
+            }
+            return { data: { results: { bindings: [{ imdb: { value: 'tt0903747' }, x: { value: '81189' } }] } } };
+        });
+        // Breaking Bad (tt0903747) and the movie are NOT carried:
+        // their mappings must not be stored, while the Fribb shows
+        // and the generated range are.
+        repository.findOurShowIds.mockResolvedValue(new Set([
+            'tt22248376', 'tt12343534', 'tt2560140',
+            ...Array.from({ length: 6000 }, (_, i) => `tt${2000000 + i}`)
+        ]));
+        await service.refresh();
+        const [storedDocs, , counts] = repository.replaceEntries.mock.calls[0];
+        expect(storedDocs.some(d => d.imdbId === 'tt0903747')).toBe(false);
+        expect(storedDocs.some(d => d.imdbId === 'tt0000011')).toBe(false);
+        expect(counts.tvdbShows).toBe(3);
+        expect(counts.ourShows).toBe(6003);
     });
 });
