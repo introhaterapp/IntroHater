@@ -81,6 +81,20 @@ class SegmentSummaryRepository extends BaseRepository {
         );
     }
 
+    // Remove one episode entry (arm116): the per-episode refresh
+    // uses it when a write lands on an implausible episode key,
+    // so a key the gate rejects is evicted from the baked
+    // summary instead of being refreshed into it. Same no-upsert
+    // discipline as setEpisode.
+    async unsetEpisode(imdbId, epKey) {
+        await this.ensureInit();
+        this.cache.delete(imdbId);
+        return await this.updateOne(
+            { imdbId },
+            { $unset: { [`episodes.${epKey}`]: '' }, $set: { updatedAt: new Date().toISOString() } }
+        );
+    }
+
     async setSeriesSkip(imdbId, hasSeriesSkip) {
         await this.ensureInit();
         this.cache.delete(imdbId);

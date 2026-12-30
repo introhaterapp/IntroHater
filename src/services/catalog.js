@@ -4,6 +4,8 @@ const consensus = require('./consensus');
 const log = require('../utils/logger').catalog;
 const { fetchMetadataFromProvider } = require('../utils/data-provider');
 const { parseFullId } = require('../utils/validate');
+const { isPlausibleEpisode, parseEpisodeKey, catalogSegmentTotal } = require('../utils/coverage');
+const externalIdMap = require('./external-id-map');
 
 async function ensureInit() {
     await catalogRepository.ensureInit();
@@ -58,17 +60,84 @@ async function isSeries(imdbId) {
 }
 
 
-async function registerShow(videoId, segmentCount = null, segments = null) {
-    const parts = String(videoId).split(':');
-    const imdbId = parts[0];
+// arm116: the catalog is a baked surface, and baked surfaces
+// refuse implausible episode numbering (utils/coverage). Every
+// write path funnels through these two helpers: one strips any
+// implausible episode keys a doc already carries (self-healing
+// on every touch, so pre-gate garbage leaves the bake the first
+// time the show is written again), and one derives the doc's
+// totalSegments as what the field has always claimed to be: the
+// number of baked segment timings, summed over the plausible
+// episodes. (It previously stored the episode-entry count,
+// which the catalog table and the show page then displayed as
+// "segments" / "skip times": audit round 2, D2.)
+function purgeImplausibleEpisodes(media) {
+    if (!media || !media.episodes) return 0;
+    let removed = 0;
+    for (const key of Object.keys(media.episodes)) {
+        if (!parseEpisodeKey(key)) {
+            delete media.episodes[key];
+            removed++;
+        }
+    }
+    return removed;
+}
 
-    if (!imdbId.match(/^tt\d+$/)) {
+function deriveTotalSegments(media) {
+    return catalogSegmentTotal(media && media.episodes);
+}
+
+// Search by provider ID (arm116, audit D5): a "tmdb:<n>" or
+// "tvdb:<n>" query, or a bare number, resolves through the
+// arm109 external ID map with the same identity rules as
+// /api/v1/universe (the map must agree on exactly one IMDb ID).
+// Returns null when the query is not ID-shaped at all, else the
+// resolved IMDb IDs (possibly none).
+async function resolveProviderQueryToImdbIds(q) {
+    const query = String(q || '').trim();
+    if (/^(tmdb|tvdb):\d{1,10}$/i.test(query)) {
+        const resolved = await externalIdMap.resolveReadId(query.toLowerCase());
+        return /^tt\d+$/.test(resolved) ? [resolved] : [];
+    }
+    if (/^\d{1,10}$/.test(query)) {
+        const ids = new Set();
+        for (const provider of ['tmdb', 'tvdb']) {
+            const resolved = await externalIdMap.resolveReadId(`${provider}:${query}`);
+            if (/^tt\d+$/.test(resolved)) ids.add(resolved);
+        }
+        return [...ids];
+    }
+    return null;
+}
+
+async function registerShow(videoId, segmentCount = null, segments = null) {
+    const parsed = parseFullId(videoId);
+    const imdbId = parsed.seriesId;
+
+    if (!/^tt\d+$/.test(imdbId || '')) {
         log.warn({ imdbId }, 'Rejected invalid ID');
         return;
     }
 
-    const season = parts[1] ? parseInt(parts[1]) : null;
-    const episode = parts[2] ? parseInt(parts[2]) : null;
+    // Raw parts, not parsed.season: parseFullId maps season 0
+    // (specials) to null, and season 0 is a real season the old
+    // naive parse silently never registered (its `season &&`
+    // test treated 0 as absent), which is part of how the
+    // catalog fell behind the segment store. An episode only
+    // registers when its numbering is plausible (arm116): a
+    // season numbered 46474 or an episode numbered NaN can no
+    // longer enter the bake.
+    let season = null;
+    let episode = null;
+    if (parsed.isEpisode) {
+        const raw = String(videoId).split(':');
+        const s = Number(raw[1]);
+        const e = Number(raw[2]);
+        if (isPlausibleEpisode(s, e)) {
+            season = s;
+            episode = e;
+        }
+    }
 
     await ensureInit();
     let media = await catalogRepository.findByImdbId(imdbId);
@@ -92,7 +161,7 @@ async function registerShow(videoId, segmentCount = null, segments = null) {
             title: meta.Title,
             year: meta.Year,
             poster: meta.Poster,
-            type: season && episode ? 'series' : 'movie',
+            type: season !== null && episode !== null ? 'series' : 'movie',
             episodes: {},
             addedAt: new Date().toISOString(),
             lastUpdated: new Date().toISOString(),
@@ -107,9 +176,11 @@ async function registerShow(videoId, segmentCount = null, segments = null) {
     // way). Episodes existing settles it: the title is a series.
     // The legacy 'show' spelling normalizes to 'series' on write.
     if (media.type === 'show') media.type = 'series';
-    if (season && episode && media.type !== 'series') media.type = 'series';
+    if (season !== null && episode !== null && media.type !== 'series') media.type = 'series';
 
-    if (season && episode) {
+    purgeImplausibleEpisodes(media);
+
+    if (season !== null && episode !== null) {
         const epKey = `${season}:${episode}`;
         if (!media.episodes) media.episodes = {};
         if (!media.episodes[epKey]) {
@@ -127,7 +198,7 @@ async function registerShow(videoId, segmentCount = null, segments = null) {
         }
     }
 
-    media.totalSegments = Object.keys(media.episodes || {}).length;
+    media.totalSegments = deriveTotalSegments(media);
     media.lastUpdated = new Date().toISOString();
 
     await catalogRepository.upsertCatalogEntry(imdbId, media);
@@ -146,7 +217,14 @@ async function bakeShowSegments(imdbId, segmentsByEpisode) {
     if (!media) return;
     if (!media.episodes) media.episodes = {};
 
+    // arm116: implausible keys are refused at the bake (a
+    // segmentsByEpisode key like "46474:11" or "1:NaN" creates
+    // no entry), and any the doc already carries are purged, so
+    // a bake can never republish numbering the gate rejects.
+    purgeImplausibleEpisodes(media);
+
     for (const [epKey, segments] of Object.entries(segmentsByEpisode)) {
+        if (!parseEpisodeKey(epKey)) continue;
         const [s, e] = epKey.split(':').map(Number);
         if (!media.episodes[epKey]) {
             media.episodes[epKey] = { season: s, episode: e, count: 0 };
@@ -164,7 +242,7 @@ async function bakeShowSegments(imdbId, segmentsByEpisode) {
         }
     }
 
-    media.totalSegments = Object.keys(media.episodes).length;
+    media.totalSegments = deriveTotalSegments(media);
     media.lastUpdated = new Date().toISOString();
     await catalogRepository.upsertCatalogEntry(imdbId, media);
 }
@@ -213,6 +291,21 @@ async function searchCatalogTitles(query, limit = 20) {
         return doc ? [doc] : [];
     }
     const cap = Math.min(100, Math.max(1, parseInt(limit) || 20));
+    // Provider ID forms (arm116, audit D5): "tmdb:209867",
+    // "tvdb:424536", or a bare number that is one of those IDs.
+    // The prefixed form is unambiguously an ID query, so it
+    // answers from the map alone; a bare number can also be a
+    // title ("1917"), so its resolutions lead and title matches
+    // follow, deduplicated.
+    const providerIds = await resolveProviderQueryToImdbIds(q);
+    if (providerIds !== null && /^(tmdb|tvdb):/i.test(q)) {
+        const docs = [];
+        for (const id of providerIds) {
+            const doc = await catalogRepository.findByImdbId(id);
+            if (doc) docs.push(doc);
+        }
+        return docs.slice(0, cap);
+    }
     // Over-fetch candidates so the prefix-first ranking has something
     // to rank; the repository returns them title-sorted.
     const candidates = await catalogRepository.searchTitles(q, 100);
@@ -224,7 +317,17 @@ async function searchCatalogTitles(query, limit = 20) {
         if (title.startsWith(needle)) prefix.push(doc);
         else rest.push(doc);
     }
-    return [...prefix, ...rest].slice(0, cap);
+    const ranked = [...prefix, ...rest];
+    if (providerIds && providerIds.length) {
+        const resolvedDocs = [];
+        for (const id of providerIds) {
+            const doc = await catalogRepository.findByImdbId(id);
+            if (doc) resolvedDocs.push(doc);
+        }
+        const seen = new Set(resolvedDocs.map(d => d.imdbId));
+        return [...resolvedDocs, ...ranked.filter(d => !seen.has(d.imdbId))].slice(0, cap);
+    }
+    return ranked.slice(0, cap);
 }
 
 
@@ -232,13 +335,32 @@ async function getCatalogData(page = 1, limit = 1000, search = '', sort = { titl
     await ensureInit();
     const skip = (page - 1) * limit;
 
+    // The listing is "shows with at least one indexed episode".
+    // That used to ride on totalSegments > 0 back when the field
+    // stored the episode-entry count; since arm116 the field
+    // stores the baked segment total (utils/coverage), so the
+    // episode test is spelled out instead. The listed set is the
+    // same one the old invariant produced.
     const query = {
         title: { $nin: [null, 'null', 'undefined', 'Unknown Title', ''] },
         year: { $nin: [null, '????', ''] },
-        totalSegments: { $gt: 0 }
+        $expr: { $gt: [{ $size: { $objectToArray: { $ifNull: ['$episodes', {}] } } }, 0] }
     };
 
-    const { items, total, filteredTotal } = await catalogRepository.getCatalogData(query, skip, limit, search, sort);
+    // A provider ID in the catalog search box (arm116, audit
+    // D5) restricts the listing to the show it resolves to,
+    // instead of regex-matching titles for a number no title
+    // contains.
+    let effectiveSearch = search;
+    if (search) {
+        const providerIds = await resolveProviderQueryToImdbIds(search);
+        if (providerIds !== null && providerIds.length) {
+            query.imdbId = { $in: providerIds };
+            effectiveSearch = '';
+        }
+    }
+
+    const { items, total, filteredTotal } = await catalogRepository.getCatalogData(query, skip, limit, effectiveSearch, sort);
 
     const media = {};
     items.forEach(item => {
@@ -311,8 +433,17 @@ async function repairCatalog(allSkips) {
         if (!parsed.isEpisode) continue;
 
         const imdbId = parsed.seriesId;
-        const season = parsed.season;
+        let season = parsed.season;
         const episode = parsed.episode;
+        // parseFullId maps season 0 to null; recover it from the
+        // raw parts for the IMDb family so specials bake under
+        // their real season (arm116).
+        if (season === null && /^tt\d+$/.test(imdbId)) {
+            const raw = String(fullId).split(':');
+            if (/^\d+$/.test(raw[1] || '')) season = parseInt(raw[1], 10);
+        }
+        // Implausible numbering never enters the bake (arm116).
+        if (!isPlausibleEpisode(season, episode)) continue;
         const epKey = `${season}:${episode}`;
 
         if (!showMap[imdbId]) showMap[imdbId] = {};
@@ -344,5 +475,6 @@ module.exports = {
     getShowSeasonByImdbId,
     getShowByTitle,
     searchCatalogTitles,
-    fetchMetadata
+    fetchMetadata,
+    resolveProviderQueryToImdbIds
 };

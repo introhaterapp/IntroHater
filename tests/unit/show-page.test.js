@@ -8,6 +8,9 @@
 jest.mock('../../src/services/catalog', () => ({
     getShowMetaByImdbId: jest.fn()
 }));
+jest.mock('../../src/services/skip-service', () => ({
+    getShowSegmentSummary: jest.fn()
+}));
 jest.mock('../../src/services/external-id-map', () => ({
     resolveReadId: jest.fn()
 }));
@@ -19,18 +22,23 @@ jest.mock('../../src/services/show-universe', () => ({
 }));
 
 const catalogService = require('../../src/services/catalog');
+const skipService = require('../../src/services/skip-service');
 const externalIdMap = require('../../src/services/external-id-map');
 const showUniverse = require('../../src/services/show-universe');
 const { resolveShowIdentity, parseShowId } = require('../../src/services/show-page');
 
 const BB_RECORD = { imdbId: 'tt0903747', tmdbId: 1396, tvdbId: 81189, title: 'Breaking Bad', year: 2008 };
+// arm116: the identity's counts come from the shared coverage
+// derivation over the episode map (62 + 58 baked segments), NOT
+// the stored totalSegments, which is deliberately stale here
+// (999) to prove the derivation is what surfaces.
 const BB_META = {
     imdbId: 'tt0903747',
     title: 'Breaking Bad',
     year: 2008,
     type: 'show',
-    totalSegments: 120,
-    episodes: { '1:1': {}, '1:2': {} }
+    totalSegments: 999,
+    episodes: { '1:1': { count: 62 }, '1:2': { count: 58 } }
 };
 
 beforeEach(() => {
@@ -40,6 +48,7 @@ beforeEach(() => {
     showUniverse.getByTmdb.mockReturnValue(null);
     showUniverse.getByTvdb.mockReturnValue(null);
     catalogService.getShowMetaByImdbId.mockResolvedValue(null);
+    skipService.getShowSegmentSummary.mockResolvedValue(null);
 });
 
 describe('parseShowId', () => {

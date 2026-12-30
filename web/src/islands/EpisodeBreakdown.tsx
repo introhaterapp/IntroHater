@@ -30,7 +30,12 @@ export default function EpisodeBreakdown({ showId, episodes, segByVideo, segment
 }) {
     const episodeIds = new Set(episodes.map((ep) => `${showId}:${ep.season}:${ep.episode}`));
     const seriesWide = segments.filter((seg) => !episodeIds.has(String(seg.videoId || '')));
-    const shown = episodes.slice(0, EPISODE_CAP);
+    // arm116: numeric (season, episode) order before the season
+    // scan and the render loop, so headings and rows can never
+    // come out scrambled or split (see CoverageGrid).
+    const shown = [...episodes]
+        .sort((a, b) => (a.season - b.season) || (a.episode - b.episode))
+        .slice(0, EPISODE_CAP);
     const seasons: number[] = [];
     for (const ep of shown) {
         if (!seasons.includes(ep.season)) seasons.push(ep.season);

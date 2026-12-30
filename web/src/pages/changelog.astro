@@ -22,6 +22,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
             <div class="changelog">
                 <article class="changelog-entry">
+                    <h2>December 30, 2026: Show counts that agree, and search by TMDB or TVDB ID</h2>
+                    <ul>
+                        <li>Some show pages listed episodes under impossible season numbers, and a few real episodes, mostly specials filed under season 0, never showed up at all. Episode lists now show only real seasons in order, specials included, and the bad entries are cleaned out of the index.</li>
+                        <li>The numbers on a show's page, in search results, and in the catalog did not always agree: each place was counting a little differently, and one count labeled as skip times was really an episode count. Every surface now uses the same count, so a show reports the same episodes tracked, episodes with timings, and skip times wherever you look.</li>
+                        <li>Search now understands TMDB and TVDB IDs: paste one on its own, or as tmdb:209867 or tvdb:424536, in the catalog search, the site search, or the API search, and you get the show it belongs to.</li>
+                    </ul>
+                </article>
+                <article class="changelog-entry">
                     <h2>December 30, 2026: Room to grow again</h2>
                     <ul>
                         <li>Our activity records were growing faster than the database could hold, mostly from automated clients asking for the same shows thousands of times. Those repeat requests are now counted in the daily totals instead of being stored one by one, and detailed activity records now clear out after a week while the daily totals stay. Nothing about your segments, votes, or keys changes.</li>

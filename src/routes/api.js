@@ -406,6 +406,19 @@ router.get('/search', searchLimiter, async (req, res) => {
     }
 
     const isImdbId = /^tt\d+$/i.test(query);
+    // Provider ID forms (arm116, audit D5): "tmdb:209867",
+    // "tvdb:424536", or a bare number that is one of those IDs,
+    // resolved through the arm109 external ID map (the same
+    // identity rules as /api/v1/universe). The prefixed form is
+    // purely an ID query; a bare number can still be a title,
+    // so its normal legs below run as well.
+    const isProviderForm = /^(tmdb|tvdb):\d{1,10}$/i.test(query);
+    let providerIds = null;
+    try {
+        providerIds = await catalogService.resolveProviderQueryToImdbIds(query);
+    } catch (error) {
+        log.error({ err: error, q: query }, "Provider ID resolution failed");
+    }
     const merged = [];
     const seen = new Set();
     const addItems = (items) => {
@@ -422,17 +435,26 @@ router.get('/search', searchLimiter, async (req, res) => {
     //    database must be findable even when external providers miss it
     //    (issue #23: /api/search never consulted the local catalog).
     try {
-        const local = isImdbId
-            ? catalogEntryToSearchItem(await catalogService.getShowByImdbId(query.toLowerCase()))
-            : catalogEntryToSearchItem(await catalogService.getShowByTitle(query));
-        addItems([local]);
+        if (providerIds && providerIds.length) {
+            for (const id of providerIds) {
+                addItems([catalogEntryToSearchItem(await catalogService.getShowByImdbId(id))]);
+            }
+        }
+        if (!isProviderForm) {
+            const local = isImdbId
+                ? catalogEntryToSearchItem(await catalogService.getShowByImdbId(query.toLowerCase()))
+                : catalogEntryToSearchItem(await catalogService.getShowByTitle(query));
+            addItems([local]);
+        }
     } catch (error) {
         log.error({ err: error, q: query }, "Local catalog search failed");
     }
 
     // 2. External provider. Failures are surfaced in the response
     //    (providerError) and the log instead of being silently converted
-    //    into an empty result set.
+    //    into an empty result set. A provider-prefixed query has
+    //    no provider leg: the metadata providers cannot search
+    //    by TMDB/TVDB ID, so the resolved local hit is the answer.
     let providerError = null;
     try {
         if (isImdbId) {
@@ -440,7 +462,7 @@ router.get('/search', searchLimiter, async (req, res) => {
             if (meta) {
                 addItems([{ ...meta, Type: meta.Type || 'series', imdbID: query.toLowerCase() }]);
             }
-        } else {
+        } else if (!isProviderForm) {
             const results = await searchWithProvider(query);
             addItems(results.Search || []);
         }

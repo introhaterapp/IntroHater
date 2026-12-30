@@ -23,6 +23,8 @@
 const catalogService = require('./catalog');
 const externalIdMap = require('./external-id-map');
 const showUniverse = require('./show-universe');
+const skipService = require('./skip-service');
+const { computeCoverage } = require('../utils/coverage');
 const log = require('../utils/logger').server;
 
 const SHOW_ID_PATTERN = /^(tt\d{7,10}|(tmdb|tvdb):\d{1,10})$/;
@@ -82,9 +84,26 @@ async function resolveShowIdentity(rawId) {
         return { status: 'notfound' };
     }
 
-    const episodeCount = meta && meta.episodes ? Object.keys(meta.episodes).length : 0;
+    // The counts come from the ONE shared coverage derivation
+    // (arm116, utils/coverage) over the catalog episode map and
+    // the segment summary, the same numbers the show page header,
+    // the search results, and the catalog rows report. The
+    // catalog doc's stored totalSegments is no longer read here:
+    // before arm116 it held an episode-entry count mislabeled as
+    // a segment total, and the derivation cannot drift from the
+    // stores it reads.
+    let coverage = { episodesTracked: 0, totalSegments: 0 };
+    if (meta) {
+        let summary = null;
+        try {
+            summary = await skipService.getShowSegmentSummary(imdbId);
+        } catch (e) {
+            log.warn({ err: e.message, imdbId }, 'Show identity: segment summary read failed');
+        }
+        coverage = computeCoverage(meta.episodes, summary);
+    }
     const type = meta
-        ? (episodeCount > 0 ? 'series' : (meta.type === 'show' ? 'series' : meta.type || null))
+        ? (coverage.episodesTracked > 0 ? 'series' : (meta.type === 'show' ? 'series' : meta.type || null))
         : 'series';
     return {
         status: 'ok',
@@ -96,8 +115,8 @@ async function resolveShowIdentity(rawId) {
         year: (meta && meta.year) || (record && record.year) || null,
         type,
         carried,
-        totalSegments: meta ? (meta.totalSegments || 0) : 0,
-        trackedEpisodes: episodeCount
+        totalSegments: coverage.totalSegments,
+        trackedEpisodes: coverage.episodesTracked
     };
 }
 

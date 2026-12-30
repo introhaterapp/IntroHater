@@ -7,6 +7,8 @@
 // the three sources can never drift apart. No I/O anywhere in
 // this module.
 
+const { parseEpisodeKey } = require('./coverage');
+
 // The per-label fold for one episode's visible rows: whether a
 // verified segment exists, whether any segment came from the
 // community, and the serving timing (verified only, most votes
@@ -59,11 +61,16 @@ function foldShowSegmentRows(rows) {
 }
 
 // Stored summary -> the same two maps, so the episodes route
-// cannot tell which source fed it.
+// cannot tell which source fed it. Implausible episode keys
+// (arm116: a season numbered 46474, an episode numbered NaN or
+// 0) are refused here as well as at build time, so a summary
+// baked before the gate existed still cannot put a nonsense
+// season in front of the route.
 function mapsFromSegmentSummary(imdbId, summary) {
     const byEpisode = new Map();
     const servingByEpisode = new Map();
     for (const [epKey, labels] of Object.entries((summary && summary.episodes) || {})) {
+        if (!parseEpisodeKey(epKey)) continue;
         const status = new Map();
         const serving = new Map();
         for (const [label, e] of Object.entries(labels || {})) {
@@ -127,11 +134,44 @@ function docHasSeriesSkip(doc) {
     return !!((doc && doc.segments) || []).some(s => s && s.seriesSkip);
 }
 
+// The fold maps (keyed by videoId) -> the stored summary's
+// episodes shape ({ "s:e": { label: { verified, community,
+// serving? } } }), for one IMDb show. The bare show doc is not
+// an episode and is skipped, and so is any videoId whose raw
+// season/episode parts do not form a plausible episode key
+// (arm116): the summary is a baked surface, and nonsense
+// numbering is quarantined out of it. The epKey comes from the
+// raw fullId parts, not parseFullId: parseFullId maps season 0
+// (specials) to null, which would key those episodes "null:1"
+// and the routes, keying lookups by the catalog's numeric
+// season, would never find them.
+function summaryEpisodesFromFold(imdbId, byEpisode, servingByEpisode) {
+    const episodes = {};
+    for (const [videoId, status] of byEpisode || []) {
+        if (videoId === imdbId) continue;
+        const parts = String(videoId).split(':');
+        if (parts.length < 3 || parts[0] !== imdbId) continue;
+        const epKey = `${parts[1]}:${parts[2]}`;
+        if (!parseEpisodeKey(epKey)) continue;
+        const serving = (servingByEpisode && servingByEpisode.get(videoId)) || new Map();
+        const entry = {};
+        for (const [label, e] of status) {
+            const stored = { verified: e.verified, community: e.community };
+            const sv = serving.get(label);
+            if (sv) stored.serving = sv;
+            entry[label] = stored;
+        }
+        episodes[epKey] = entry;
+    }
+    return episodes;
+}
+
 module.exports = {
     foldEpisodeLabels,
     foldShowSegmentRows,
     mapsFromSegmentSummary,
     isSummaryVisibleSegment,
     summarizeEpisodeSegments,
-    docHasSeriesSkip
+    docHasSeriesSkip,
+    summaryEpisodesFromFold
 };

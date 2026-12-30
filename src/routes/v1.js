@@ -10,7 +10,8 @@ const { apiKeyAuth, publicReadAuth, createRateLimiter, requirePermission } = req
 const { sendJsonWithETag } = require('../utils/http-cache');
 const { toSponsorBlockResponse } = require('../utils/sponsorblock');
 const { isValidVideoId, isValidReadId, isValidSegmentTimes } = require('../utils/validate');
-const { foldShowSegmentRows, mapsFromSegmentSummary } = require('../utils/segment-summary');
+const { foldShowSegmentRows, mapsFromSegmentSummary, summaryEpisodesFromFold } = require('../utils/segment-summary');
+const { parseEpisodeKey, computeCoverage } = require('../utils/coverage');
 const animeIdMap = require('../services/anime-id-map');
 const externalIdMap = require('../services/external-id-map');
 const showPage = require('../services/show-page');
@@ -864,18 +865,63 @@ async function buildShowEpisodesPayload(imdbId) {
     // off the build so the next open is baked.
     let byEpisode;
     let servingByEpisode;
+    let summaryLike;
     const summary = await skipService.getShowSegmentSummary(imdbId);
     if (summary) {
         ({ byEpisode, servingByEpisode } = mapsFromSegmentSummary(imdbId, summary));
+        summaryLike = summary;
     } else {
         const rows = await skipService.getShowSegmentRows(imdbId);
         ({ byEpisode, servingByEpisode } = foldShowSegmentRows(rows));
+        summaryLike = {
+            episodes: summaryEpisodesFromFold(imdbId, byEpisode, servingByEpisode),
+            hasSeriesSkip: byEpisode.has(imdbId)
+        };
         skipService.buildShowSegmentSummary(imdbId).catch(() => { });
     }
-    const episodes = Object.values(show.episodes || {})
-        .map(e => {
+    // The episode list is the plausible union of the catalog's
+    // baked episodes and the segment fold's episodes (arm116).
+    // Before arm116 the payload listed the catalog doc only,
+    // which both rendered implausible keys the bake had picked
+    // up (a "Season 46474" block, NaN episodes that scrambled
+    // the sort) and silently dropped real episodes the catalog
+    // never registered (every season 0 episode, because the old
+    // registerShow treated season 0 as absent), so the show
+    // page's counts could never match the search coverage,
+    // which already unioned the two stores (audit D1 + D2).
+    // Season/episode come from the episode KEY, not the stored
+    // entry's own fields: the phantom entries carry NaN there.
+    const catalogKeys = new Set();
+    const shells = [];
+    for (const [key, entry] of Object.entries(show.episodes || {})) {
+        const parsedKey = parseEpisodeKey(key);
+        if (!parsedKey) continue;
+        catalogKeys.add(key);
+        shells.push({ season: parsedKey.season, episode: parsedKey.episode, entry: entry || {} });
+    }
+    const foldKeys = new Set();
+    for (const map of [byEpisode, servingByEpisode]) {
+        for (const videoId of map.keys()) {
+            if (videoId === imdbId) continue;
+            const parts = String(videoId).split(':');
+            if (parts.length < 3 || parts[0] !== imdbId) continue;
+            const key = `${parts[1]}:${parts[2]}`;
+            if (parseEpisodeKey(key)) foldKeys.add(key);
+        }
+    }
+    for (const key of foldKeys) {
+        if (catalogKeys.has(key)) continue;
+        const parsedKey = parseEpisodeKey(key);
+        let count = 0;
+        if (typeof skipService.countVisibleSegmentsForEpisode === 'function') {
+            count = await skipService.countVisibleSegmentsForEpisode(`${imdbId}:${key}`);
+        }
+        shells.push({ season: parsedKey.season, episode: parsedKey.episode, entry: { count, segments: [] } });
+    }
+    const episodes = shells
+        .map(({ season, episode, entry: e }) => {
             const baked = new Set((e.segments || []).map(s => s.label).filter(Boolean));
-            const liveMap = byEpisode.get(`${imdbId}:${e.season}:${e.episode}`) || new Map();
+            const liveMap = byEpisode.get(`${imdbId}:${season}:${episode}`) || new Map();
             const live = [];
             const inReview = [];
             const unverified = [];
@@ -887,15 +933,15 @@ async function buildShowEpisodesPayload(imdbId) {
                 else if ((st && st.any) || baked.has(label)) unverified.push(label);
                 else missing.push(label);
             }
-            const serving = servingByEpisode.get(`${imdbId}:${e.season}:${e.episode}`) || new Map();
+            const serving = servingByEpisode.get(`${imdbId}:${season}:${episode}`) || new Map();
             const skipTimes = {};
             for (const label of live) {
                 const best = serving.get(label);
                 if (best) skipTimes[label] = { start: best.start, end: best.end };
             }
             return {
-                season: e.season,
-                episode: e.episode,
+                season,
+                episode,
                 segmentCount: e.count || 0,
                 labels: [...live, ...inReview, ...unverified],
                 live,
@@ -933,6 +979,15 @@ async function buildShowEpisodesPayload(imdbId) {
             }
         }
     } catch { /* absence flags decorate the payload; they never gate it */ }
+    // The payload's totals come from the ONE shared coverage
+    // derivation (arm116, utils/coverage) over the same two
+    // stores this payload was just built from, and the full
+    // derivation rides along as an additive field, so the show
+    // page header, the modal, search, and the catalog all quote
+    // the same computation. (The stored totalSegments this used
+    // to echo was an episode-entry count mislabeled as a
+    // segment total.)
+    const coverage = computeCoverage(show.episodes, summaryLike);
     return {
         imdbId,
         title: show.title || null,
@@ -940,7 +995,13 @@ async function buildShowEpisodesPayload(imdbId) {
         // Same derivation as the search serializer: episodes
         // present means series, whatever the stored stamp says.
         type: episodes.length > 0 ? 'series' : show.type === 'show' ? 'series' : show.type || null,
-        totalSegments: show.totalSegments || 0,
+        totalSegments: coverage.totalSegments,
+        coverage: {
+            episodesTracked: coverage.episodesTracked,
+            episodesWithTimings: coverage.episodesWithTimings,
+            seasonsCovered: coverage.seasonsCovered,
+            totalSegments: coverage.totalSegments
+        },
         episodes
     };
 }
@@ -1066,7 +1127,7 @@ router.get('/search', publicReadAuth, readRateLimiter, dailyAnonReadCap, require
         const results = await Promise.all(docs.map(async doc => {
             let coverage = { episodesWithSkips: 0, episodesTracked: 0, seasonsCovered: 0 };
             try {
-                coverage = await skipService.getShowCoverage(doc.imdbId, Object.keys(doc.episodes || {}));
+                coverage = await skipService.getShowCoverage(doc.imdbId);
             } catch { /* coverage is decoration; never fail a search on it */ }
             // Stored type is unreliable history (first-touch
             // stamping called series 'movie'); episodes tracked is

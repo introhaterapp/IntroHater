@@ -6,6 +6,8 @@ const axios = require('axios');
 const mockCatalogRepository = {
     ensureInit: jest.fn().mockResolvedValue(),
     findByImdbId: jest.fn(),
+    findShowMetaByImdbId: jest.fn(),
+    searchTitles: jest.fn().mockResolvedValue([]),
     upsertCatalogEntry: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
     getCatalogData: jest.fn(),
     getCatalogStats: jest.fn()
@@ -13,6 +15,9 @@ const mockCatalogRepository = {
 
 jest.mock('../../src/repositories/catalog.repository', () => mockCatalogRepository);
 jest.mock('axios');
+jest.mock('../../src/services/external-id-map', () => ({
+    resolveReadId: jest.fn(async (id) => id)
+}));
 
 describe('Catalog Service', () => {
     let catalogService;
@@ -190,6 +195,98 @@ describe('Catalog Service', () => {
                     totalSegments: 2
                 })
             );
+        });
+    });
+
+    describe('arm116 plausibility gate and totals', () => {
+        const externalIdMap = require('../../src/services/external-id-map');
+
+        it('registerShow registers a season 0 episode (specials are real)', async () => {
+            mockCatalogRepository.findByImdbId.mockResolvedValue(null);
+            process.env.DATA_PROVIDER = 'OMDB';
+            process.env.OMDB_API_KEY = 'test-key';
+            axios.get.mockResolvedValueOnce({
+                data: { Response: 'True', Title: 'Test Show', Year: '2020', Poster: null }
+            });
+
+            await catalogService.registerShow('tt1234567:0:3', 2);
+
+            const [, doc] = mockCatalogRepository.upsertCatalogEntry.mock.calls[0];
+            expect(Object.keys(doc.episodes)).toEqual(['0:3']);
+            expect(doc.episodes['0:3'].count).toBe(2);
+            expect(doc.totalSegments).toBe(2);
+            expect(doc.type).toBe('series');
+        });
+
+        it('registerShow never registers an implausible season', async () => {
+            mockCatalogRepository.findByImdbId.mockResolvedValue(null);
+            process.env.DATA_PROVIDER = 'OMDB';
+            process.env.OMDB_API_KEY = 'test-key';
+            axios.get.mockResolvedValueOnce({
+                data: { Response: 'True', Title: 'Test Show', Year: '2020', Poster: null }
+            });
+
+            await catalogService.registerShow('tt1234567:46474:11', 1);
+
+            const [, doc] = mockCatalogRepository.upsertCatalogEntry.mock.calls[0];
+            expect(doc.episodes).toEqual({});
+            expect(doc.totalSegments).toBe(0);
+        });
+
+        it('bakeShowSegments refuses implausible keys and purges stored ones', async () => {
+            mockCatalogRepository.findByImdbId.mockResolvedValue({
+                imdbId: 'tt1234567',
+                title: 'Test Show',
+                episodes: {
+                    '1:1': { season: 1, episode: 1, count: 1, segments: [{ start: 1, end: 2 }] },
+                    '46474:11': { season: 46474, episode: 11, count: 1, segments: [{ start: 1, end: 2 }] },
+                    '1:NaN': { season: 1, episode: NaN, count: 1, segments: [] }
+                },
+                totalSegments: 3
+            });
+
+            await catalogService.bakeShowSegments('tt1234567', {
+                '1:2': [{ start: 15, end: 105 }],
+                '41923:1': [{ start: 1, end: 2 }]
+            });
+
+            const [, doc] = mockCatalogRepository.upsertCatalogEntry.mock.calls[0];
+            expect(Object.keys(doc.episodes).sort()).toEqual(['1:1', '1:2']);
+            // totalSegments is now the baked segment total, not
+            // the episode-entry count: 1 (kept) + 1 (new) = 2.
+            expect(doc.totalSegments).toBe(2);
+        });
+
+        it('searchCatalogTitles resolves a tmdb: prefixed query through the ID map', async () => {
+            externalIdMap.resolveReadId.mockResolvedValue('tt22248376');
+            const frieren = { imdbId: 'tt22248376', title: 'Frieren', episodes: {} };
+            mockCatalogRepository.findByImdbId.mockResolvedValue(frieren);
+
+            const results = await catalogService.searchCatalogTitles('tmdb:209867');
+
+            expect(externalIdMap.resolveReadId).toHaveBeenCalledWith('tmdb:209867');
+            expect(results).toEqual([frieren]);
+            expect(mockCatalogRepository.searchTitles).not.toHaveBeenCalled();
+        });
+
+        it('searchCatalogTitles leads with the resolution for a bare numeric ID', async () => {
+            externalIdMap.resolveReadId.mockImplementation(async (id) => (id === 'tmdb:209867' ? 'tt22248376' : id));
+            const frieren = { imdbId: 'tt22248376', title: 'Frieren', episodes: {} };
+            mockCatalogRepository.findByImdbId.mockResolvedValue(frieren);
+            mockCatalogRepository.searchTitles.mockResolvedValue([]);
+
+            const results = await catalogService.searchCatalogTitles('209867');
+
+            expect(results).toEqual([frieren]);
+        });
+
+        it('searchCatalogTitles answers empty for an unresolvable prefixed ID', async () => {
+            externalIdMap.resolveReadId.mockImplementation(async (id) => id);
+
+            const results = await catalogService.searchCatalogTitles('tvdb:999999999');
+
+            expect(results).toEqual([]);
+            expect(mockCatalogRepository.searchTitles).not.toHaveBeenCalled();
         });
     });
 

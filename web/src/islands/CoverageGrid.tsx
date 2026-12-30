@@ -133,7 +133,14 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
     const [openId, setOpenId] = useState<string | null>(null);
     const episodeIds = new Set(episodes.map((ep) => `${showId}:${ep.season}:${ep.episode}`));
     const seriesWide = segments.filter((seg) => !episodeIds.has(String(seg.videoId || '')));
-    const shown = episodes.slice(0, EPISODE_CAP);
+    // arm116: sort numerically by season, then episode, before
+    // grouping. The grouping below assumes ascending order; a
+    // payload that arrives out of order (the audit caught cells
+    // reading 1, 2, 7, 10, 12 ... 3, 8, 11) must not scramble
+    // the grid or split one season into two blocks.
+    const shown = [...episodes]
+        .sort((a, b) => (a.season - b.season) || (a.episode - b.episode))
+        .slice(0, EPISODE_CAP);
     const models = shown.map((ep) => episodeModel(showId, ep, segByVideo));
     const seasons: { season: number; eps: EpModel[] }[] = [];
     for (const m of models) {

@@ -109,9 +109,9 @@ describe('GET /api/v1/search', () => {
         expect(mockCatalogService.searchCatalogTitles).toHaveBeenCalledWith('breaking', 5);
     });
 
-    it('coverage receives the catalog episode keys for the show', async () => {
+    it('coverage is derived per show from the shared computation', async () => {
         await request(app).get('/api/v1/search?q=breaking');
-        expect(mockSkipService.getShowCoverage).toHaveBeenCalledWith('tt0903747', ['1:1', '1:2', '2:1']);
+        expect(mockSkipService.getShowCoverage).toHaveBeenCalledWith('tt0903747');
     });
 
     it('an empty query answers an empty result set without searching', async () => {

@@ -1,6 +1,7 @@
 const skipRepository = require('../repositories/skip.repository');
 const segmentSummaryRepository = require('../repositories/segment-summary.repository');
-const { foldShowSegmentRows, summarizeEpisodeSegments, docHasSeriesSkip } = require('../utils/segment-summary');
+const { foldShowSegmentRows, summarizeEpisodeSegments, docHasSeriesSkip, summaryEpisodesFromFold } = require('../utils/segment-summary');
+const { computeCoverage, parseEpisodeKey } = require('../utils/coverage');
 const cacheRepository = require('../repositories/cache.repository');
 const axios = require('axios');
 const catalogService = require('./catalog');
@@ -1468,26 +1469,13 @@ async function buildShowSegmentSummary(imdbId) {
     try {
         const rows = await skipRepository.getShowSegmentRows(imdbId);
         const { byEpisode, servingByEpisode } = foldShowSegmentRows(rows);
-        const episodes = {};
-        for (const [videoId, status] of byEpisode) {
-            if (videoId === imdbId) continue;
-            // The epKey comes from the raw fullId parts, not
-            // parseFullId: parseFullId maps season 0 (specials) to
-            // null, which would key those episodes "null:1" and
-            // the routes, keying lookups by the catalog's numeric
-            // season, would never find them.
-            const parts = String(videoId).split(':');
-            if (parts.length < 3 || parts[0] !== imdbId) continue;
-            const serving = servingByEpisode.get(videoId) || new Map();
-            const entry = {};
-            for (const [label, e] of status) {
-                const stored = { verified: e.verified, community: e.community };
-                const sv = serving.get(label);
-                if (sv) stored.serving = sv;
-                entry[label] = stored;
-            }
-            episodes[`${parts[1]}:${parts[2]}`] = entry;
-        }
+        // The fold -> stored-shape conversion (segment-summary's
+        // summaryEpisodesFromFold) keys episodes from the raw
+        // fullId parts (season 0 stays "0", where parseFullId
+        // would say null) and, since arm116, refuses implausible
+        // episode keys, so a nonsense season can never be baked
+        // into a summary.
+        const episodes = summaryEpisodesFromFold(imdbId, byEpisode, servingByEpisode);
         let hasSeriesSkip = false;
         try {
             hasSeriesSkip = docHasSeriesSkip(await skipRepository.findByFullId(imdbId));
@@ -1538,9 +1526,18 @@ async function refreshShowSegmentSummary(fullId) {
         // Raw parts, not parsed.season: season 0 must key as "0".
         const parts = String(fullId).split(':');
         if (parts.length >= 3 && parts[0] === seriesId) {
+            const epKey = `${parts[1]}:${parts[2]}`;
+            // arm116: a write under an implausible episode key
+            // evicts that key from the summary instead of
+            // refreshing it in; the gate keeps nonsense
+            // numbering out of the baked surfaces.
+            if (!parseEpisodeKey(epKey)) {
+                await segmentSummaryRepository.unsetEpisode(seriesId, epKey);
+                return;
+            }
             const doc = await skipRepository.findByFullId(fullId);
             const entry = summarizeEpisodeSegments(doc && doc.segments);
-            await segmentSummaryRepository.setEpisode(seriesId, `${parts[1]}:${parts[2]}`, entry);
+            await segmentSummaryRepository.setEpisode(seriesId, epKey, entry);
         } else if (String(fullId) === seriesId) {
             const doc = await skipRepository.findByFullId(fullId);
             await segmentSummaryRepository.setSeriesSkip(seriesId, docHasSeriesSkip(doc));
@@ -1561,42 +1558,64 @@ skipRepository.onSegmentsWritten = (fullId) => {
 
 // Catalog coverage for one show (player v2 search, SPEC section 6
 // addition 1): how much of the show we track and how much of that
-// carries skip data. Tracked episodes are the union of the catalog
-// doc's episode keys (passed in as "s:e" strings) and the episodes
-// the visible segment store knows; an episode counts as covered when
-// at least one visible segment exists for it. A bare-id item (a
-// movie) counts as its own single tracked episode.
-async function getShowCoverage(imdbId, trackedEpisodeKeys = []) {
-    const segments = await getSegmentsForShow(imdbId, { coverageOnly: true });
-    const tracked = new Set();
-    const seasons = new Set();
-    for (const key of trackedEpisodeKeys || []) {
-        const s = parseInt(String(key).split(':')[0], 10);
-        if (!Number.isFinite(s)) continue;
-        tracked.add(String(key));
-        seasons.add(s);
+// carries skip timings. Since arm116 this is a thin shape adapter
+// over the ONE shared derivation (utils/coverage.computeCoverage),
+// the same computation the show page header, the episodes payload,
+// and the catalog bake all read, so the surfaces cannot disagree
+// again (audit round 2, D2). The inputs are the two baked stores:
+// the catalog doc's episode map and the segment summary. A show
+// with no completed summary yet gets the same derivation over a
+// live fold of its rows, shaped like a summary, so the answer does
+// not depend on which source fed it. `episodesWithSkips` is the
+// derivation's episodesWithTimings: episodes carrying at least one
+// serving timing, the quantity the show page labels "episodes
+// with timings".
+async function getShowCoverage(imdbId) {
+    await ensureInit();
+    try {
+        const [meta, summary] = await Promise.all([
+            catalogService.getShowMetaByImdbId(imdbId).catch(() => null),
+            getShowSegmentSummary(imdbId)
+        ]);
+        let summaryLike = summary;
+        if (!summaryLike) {
+            const rows = await skipRepository.getShowSegmentRows(imdbId);
+            const { byEpisode, servingByEpisode } = foldShowSegmentRows(rows);
+            let hasSeriesSkip = false;
+            try {
+                hasSeriesSkip = docHasSeriesSkip(await skipRepository.findByFullId(imdbId));
+            } catch { /* the flag only guards the movie fallback below */ }
+            summaryLike = {
+                episodes: summaryEpisodesFromFold(imdbId, byEpisode, servingByEpisode),
+                hasSeriesSkip
+            };
+        }
+        const coverage = computeCoverage(meta ? meta.episodes : null, summaryLike);
+        return {
+            episodesWithSkips: coverage.episodesWithTimings,
+            episodesTracked: coverage.episodesTracked,
+            seasonsCovered: coverage.seasonsCovered
+        };
+    } catch (e) {
+        log.error({ err: e.message, imdbId }, 'getShowCoverage error');
+        return { episodesWithSkips: 0, episodesTracked: 0, seasonsCovered: 0 };
     }
-    const withSkips = new Set();
-    let bareHasSkips = false;
-    for (const seg of segments || []) {
-        if (!seg || !seg.videoId) continue;
-        if (seg.videoId === imdbId) { bareHasSkips = true; continue; }
-        const parts = String(seg.videoId).split(':');
-        if (parts.length < 3) continue;
-        const key = `${parts[1]}:${parts[2]}`;
-        const s = parseInt(parts[1], 10);
-        if (!Number.isFinite(s)) continue;
-        withSkips.add(key);
-        tracked.add(key);
-        seasons.add(s);
+}
+
+// Visible segment count for one episode doc, for the rare
+// episode the segment store knows but the catalog bake has not
+// registered yet: the episodes route lists those episodes from
+// the summary union (arm116) and needs their segment count from
+// the only place it exists, the doc itself.
+async function countVisibleSegmentsForEpisode(fullId) {
+    await ensureInit();
+    try {
+        const doc = await skipRepository.findByFullId(fullId);
+        return visibleSegments((doc && doc.segments) || []).length;
+    } catch (e) {
+        log.error({ err: e.message, fullId }, 'countVisibleSegmentsForEpisode error');
+        return 0;
     }
-    let episodesTracked = tracked.size;
-    let episodesWithSkips = withSkips.size;
-    if (episodesTracked === 0 && bareHasSkips) {
-        episodesTracked = 1;
-        episodesWithSkips = 1;
-    }
-    return { episodesWithSkips, episodesTracked, seasonsCovered: seasons.size };
 }
 
 async function getReviewGroups(limit = 30) {
@@ -1715,6 +1734,7 @@ module.exports = {
     buildShowSegmentSummary,
     refreshShowSegmentSummary,
     getShowCoverage,
+    countVisibleSegmentsForEpisode,
     getReviewGroups,
     getCurrentSegment,
     voteSegment,
