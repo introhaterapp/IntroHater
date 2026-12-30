@@ -1320,6 +1320,16 @@ router.get('/review/groups', publicReadAuth, readRateLimiter, requirePermission(
 
 router.post('/segments/:videoId/vote', voteLimiter, async (req, res) => {
     try {
+        // Voting is a signed-in community action (owner decision,
+        // Dec 30, 2026): the review queue stays readable signed out,
+        // but a ballot needs an account session, so anonymous
+        // attempts get a clean 401 here instead of reaching the
+        // write path. (Before this gate the route carried no auth
+        // check at all; anonymous ballots were attempted anonymously
+        // and keyed to a hash of the caller IP and agent.)
+        if (!req.oidc || typeof req.oidc.isAuthenticated !== 'function' || !req.oidc.isAuthenticated()) {
+            return res.status(401).json({ error: 'Sign in to vote' });
+        }
         const videoId = req.params.videoId;
         if (!isValidVideoId(videoId)) {
             return res.status(400).json({ error: 'Invalid video ID' });

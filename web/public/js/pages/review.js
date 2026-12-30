@@ -4,6 +4,32 @@
         var voted = {};
         try { voted = JSON.parse(localStorage.getItem('ih-review-votes') || '{}'); } catch (e) { voted = {}; }
 
+        // Voting needs a signed-in session (the server answers 401
+        // without one). Probe the session once; signed-out visitors
+        // keep the whole queue to browse, with the vote buttons
+        // disabled and a sign-in note, never silent no-op clicks.
+        var authed = true;
+        var signinNote = document.createElement('p');
+        signinNote.className = 'rq-note';
+        signinNote.innerHTML = 'You are browsing the queue signed out. <a href="/login">Sign in</a> to vote on the timings.';
+        signinNote.style.display = 'none';
+        if (list && list.parentNode) list.parentNode.insertBefore(signinNote, list);
+
+        function applyAuthState() {
+            signinNote.style.display = authed ? 'none' : '';
+            document.querySelectorAll('button[data-vote]').forEach(function (b) {
+                b.disabled = !authed;
+                if (authed) { b.removeAttribute('title'); } else { b.setAttribute('title', 'Sign in to vote'); }
+            });
+        }
+
+        fetch('/api/auth/session')
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (s) {
+                if (s && s.authenticated === false) { authed = false; applyAuthState(); }
+            })
+            .catch(function () { /* probe failed; the server still gates */ });
+
         function fmt(sec) {
             sec = Math.max(0, Math.round(sec || 0));
             var m = Math.floor(sec / 60), s = sec % 60;
@@ -97,8 +123,12 @@
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ start: c.start, end: c.end, label: g.label, vote: value })
-                        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (res) {
+                        }).then(function (r) {
+                            if (r.status === 401) { authed = false; applyAuthState(); return null; }
+                            return r.ok ? r.json() : null;
+                        }).then(function (res) {
                             card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+                            applyAuthState();
                             if (res && typeof res.votes === 'number') {
                                 var row = btn.closest('.rq-cand');
                                 if (row) row.querySelector('.rq-cvotes').innerHTML = '&middot; ' + res.votes + (res.votes === 1 ? ' vote' : ' votes');
@@ -107,11 +137,13 @@
                             }
                         }).catch(function () {
                             card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+                            applyAuthState();
                         });
                     });
                 });
                 list.appendChild(card);
             });
+            applyAuthState();
         }
 
         fetch('/api/v1/review/groups?limit=30')

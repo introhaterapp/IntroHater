@@ -340,11 +340,16 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
         + '})();'
 }));
 
-// Social scrapers (LinkedIn etc.) fetch /og.png cross-origin; helmet's
-// default Cross-Origin-Resource-Policy: same-origin makes their image
-// pipelines refuse it. Exempt only this one public share image.
+// Public brand and share images are fetched cross-origin by design:
+// social scrapers (LinkedIn etc.) fetch /og.png, and the Auth0 hosted
+// login page embeds /logo.png (browsers likewise request
+// /favicon.ico) from another origin. Helmet's default
+// Cross-Origin-Resource-Policy: same-origin makes those pipelines
+// refuse the files, so exempt exactly these public assets. API and
+// page HTML responses keep the helmet default.
+const CROSS_ORIGIN_ASSET_PATHS = new Set(['/og.png', '/logo.png', '/favicon.ico']);
 app.use((req, res, next) => {
-    if (req.path === '/og.png') {
+    if (CROSS_ORIGIN_ASSET_PATHS.has(req.path)) {
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     }
     next();
