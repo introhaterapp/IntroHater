@@ -35,11 +35,15 @@
                     <ul class="api-endpoints">
                         <li>
                             <code>GET /api/v1/segments/{videoId}</code>
-                            <span>The skip segments for one episode, in IntroHater's native format: label, start and end in seconds, votes, and verified status. No key needed.</span>
+                            <span>The skip segments for one episode, in IntroHater's native format: label, start and end in seconds, votes, and verified status. No key needed. Anime episodes can also be addressed by MyAnimeList or AniList entry ID, as mal:&lt;malId&gt;:&lt;episode&gt; or anilist:&lt;anilistId&gt;:&lt;episode&gt;, or with the query form below.</span>
+                        </li>
+                        <li>
+                            <code>GET /api/v1/segments?mal_id={malId}&amp;episode={episode}</code>
+                            <span>The same lookup addressed by anime ID instead of IMDb ID: send exactly one of mal_id or anilist_id, plus episode, the episode number inside that anime entry. The answer is the IMDb episode's segments, exactly as above.</span>
                         </li>
                         <li>
                             <code>GET /api/v1/skipSegments</code>
-                            <span>The same segments in the SponsorBlock wire format, for clients that already speak it. No key needed. The videoID parameter is required — an IMDb ID with season and episode, e.g. GET /api/v1/skipSegments?videoID=tt0903747:1:1. A lookup with no match returns 404 here; the native endpoint above returns an empty list instead.</span>
+                            <span>The same segments in the SponsorBlock wire format, for clients that already speak it. No key needed. The videoID parameter is required — an IMDb ID with season and episode, e.g. GET /api/v1/skipSegments?videoID=tt0903747:1:1. Anime entries work as videoID too (mal:&lt;malId&gt;:&lt;episode&gt;), or via the mal_id / anilist_id and episode parameters instead. A lookup with no match returns 404 here; the native endpoint above returns an empty list instead.</span>
                         </li>
                         <li>
                             <code>POST /api/v1/segments</code>
@@ -74,6 +78,15 @@
                         parameter, and response field is in the <a href="/api-docs" class="text-link">full API reference</a>,
                         and the <a href="https://github.com/introhaterapp/IntroHater/blob/main/docs/INTEGRATORS.md" target="_blank" rel="noopener noreferrer" class="text-link">integrator guide</a>
                         covers which surface fits which kind of client.</p>
+                    <p style="margin-top: 16px;">Anime clients that hold a MyAnimeList or AniList entry ID
+                        instead of an IMDb ID can use it directly. The episode number is the number inside
+                        that anime entry (its own episode 1, 2, 3...), and each entry belongs to one season
+                        of its show:</p>
+                    <div class="api-code">curl "https://introhater.com/api/v1/segments/mal:52991:1"
+curl "https://introhater.com/api/v1/segments?anilist_id=154587&amp;episode=1"</div>
+                    <p style="margin-top: 16px;">Both return the segments of the IMDb episode the entry
+                        belongs to (here, Frieren, season 1, episode 1). An anime ID with no known IMDb
+                        mapping returns an empty list, exactly like an unknown IMDb ID.</p>
                 </div>
 
                 <div class="glass-panel p-40 mt-24">

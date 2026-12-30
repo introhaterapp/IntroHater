@@ -21,6 +21,17 @@ All endpoints below are under `/api/v1`. Auth depends on the surface:
   is series `tt0903747`, season 1, episode 1. Movies/series roots are the
   bare IMDb ID (`tt0903747`). Kitsu IDs (`kitsu:<id>:<episode>`) also work
   anywhere an ID is accepted.
+- **Anime IDs:** on the segment read endpoints, a read can also be
+  addressed by the episode's MyAnimeList or AniList entry:
+  `mal:<malId>:<episode>` or `anilist:<anilistId>:<episode>` in place
+  of the IMDb episode ID, or with query parameters
+  (`GET /api/v1/segments?mal_id=52991&episode=1`, and the same
+  `mal_id` / `anilist_id` / `episode` parameters on
+  `/api/v1/skipSegments`). The episode number is the number inside the
+  anime entry (its own episode 1, 2, 3...); each entry belongs to one
+  season of its IMDb show. An anime ID with no known IMDb mapping
+  answers exactly like an unknown IMDb ID (empty list, or 404 on the
+  SponsorBlock endpoint).
 - **Times:** seconds into the episode (numbers; per-item reads round to
   whole seconds because overlapping community segments are merged).
 

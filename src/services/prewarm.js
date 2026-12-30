@@ -103,6 +103,17 @@ async function warmShow(imdbId) {
 }
 
 async function prewarmTopShows(options = {}) {
+    // The anime ID map (MAL/AniList -> IMDb translation table for
+    // the read endpoints) maintains itself here too: build it if
+    // it is empty or stale, and start the slow refresher that
+    // keeps it current. Fire-and-forget like the rest of the
+    // pass; a failed refresh only means anime IDs miss until the
+    // next check.
+    try {
+        const animeIdMap = require('./anime-id-map');
+        animeIdMap.ensureFresh().catch(() => { });
+        animeIdMap.startRefresher();
+    } catch { /* anime ID map warming is best-effort */ }
     const limit = Math.max(1, options.limit || parseInt(process.env.PREWARM_LIMIT, 10) || DEFAULT_LIMIT);
     const concurrency = Math.max(1, options.concurrency || CONCURRENCY);
     const delayMs = options.delayMs !== undefined ? options.delayMs : DELAY_MS;

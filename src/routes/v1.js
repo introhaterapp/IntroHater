@@ -11,6 +11,7 @@ const { sendJsonWithETag } = require('../utils/http-cache');
 const { toSponsorBlockResponse } = require('../utils/sponsorblock');
 const { isValidVideoId, isValidReadId, isValidSegmentTimes } = require('../utils/validate');
 const { foldShowSegmentRows, mapsFromSegmentSummary } = require('../utils/segment-summary');
+const animeIdMap = require('../services/anime-id-map');
 const log = require('../utils/logger').api;
 
 // OpenAPI components (security schemes, schemas) live in
@@ -93,7 +94,15 @@ const readRateLimiter = (req, res, next) => {
  *         required: true
  *         schema:
  *           type: string
- *         description: The IMDB ID or Kitsu ID of the video
+ *         description: >
+ *           The IMDb ID or Kitsu ID of the video. Anime clients may
+ *           instead address an episode by its MyAnimeList or
+ *           AniList entry: `mal:<malId>:<episode>` or
+ *           `anilist:<anilistId>:<episode>`, where the episode is
+ *           the number inside that anime entry. Mapped entries
+ *           answer exactly what the IMDb episode ID answers; an
+ *           unmapped anime ID answers with an empty list, like an
+ *           unknown IMDb ID.
  *     responses:
  *       200:
  *         description: A list of skip segments
@@ -115,19 +124,45 @@ const readRateLimiter = (req, res, next) => {
  *       403:
  *         description: API key lacks the read:segments permission
  */
-router.get('/segments/:videoId', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), async (req, res) => {
+// Build the anime ID form of a read ID from query parameters:
+// exactly one of mal_id / anilist_id, plus an optional episode
+// (the episode number inside the anime entry). Returns the
+// prefixed ID (mal:<id>[:<episode>] / anilist:<id>[:<episode>]),
+// or null when the parameters do not form one.
+function animeQueryId(query) {
+    const hasMal = query.mal_id !== undefined;
+    const hasAnilist = query.anilist_id !== undefined;
+    if (hasMal === hasAnilist) return null;
+    const raw = hasMal ? query.mal_id : query.anilist_id;
+    if (typeof raw !== 'string' || !/^\d{1,10}$/.test(raw)) return null;
+    const ns = hasMal ? 'mal' : 'anilist';
+    if (query.episode === undefined) return `${ns}:${raw}`;
+    if (typeof query.episode !== 'string' || !/^\d{1,4}$/.test(query.episode)) return null;
+    const episode = parseInt(query.episode, 10);
+    if (!Number.isInteger(episode) || episode < 1) return null;
+    return `${ns}:${raw}:${episode}`;
+}
+
+// Shared body of the two segment read routes (the path-ID route
+// and the anime query-form route below). requestedId is the ID
+// exactly as the client addressed it; it is what the lookup
+// event records. The lookup itself runs on the resolved ID:
+// anime IDs (mal: / anilist:) are translated to the IMDb ID they
+// map to, and every other ID passes through unchanged, so
+// IMDb-addressed responses are untouched byte for byte.
+async function handleSegmentsRead(req, res, requestedId) {
     try {
-        const { videoId } = req.params;
-        if (!isValidReadId(videoId)) {
+        if (!isValidReadId(requestedId)) {
             return res.status(400).json({ error: "Invalid videoId" });
         }
         const startedAt = Date.now();
-        const rawSegments = await skipService.getSegmentsWithFallback(videoId, { communityOnly: req.query.communityOnly === '1' || req.query.communityOnly === 'true', partner: req.query.partner === 'mystremio' ? 'mystremio' : null }) || [];
+        const lookupId = await animeIdMap.resolveReadId(requestedId);
+        const rawSegments = await skipService.getSegmentsWithFallback(lookupId, { communityOnly: req.query.communityOnly === '1' || req.query.communityOnly === 'true', partner: req.query.partner === 'mystremio' ? 'mystremio' : null }) || [];
         // Lookup event recording (restored in Loop 3 — the deploy36
         // rebuild dropped every recording call from this file).
         eventsService.recordFromRequest({
             type: 'lookup',
-            videoId,
+            videoId: requestedId,
             endpoint: '/api/v1/segments',
             hit: rawSegments.length > 0,
             // Internal only: sources of the segments served (parity
@@ -145,7 +180,7 @@ router.get('/segments/:videoId', publicReadAuth, readRateLimiter, dailyAnonReadC
         if (durationHeader) {
             const clientLabel = eventsService.clientFor(req, '/api/v1/segments');
             if (['jellyfin', 'emby', 'extension', 'kodi', 'mpv'].includes(clientLabel)) {
-                durationObs.recordObservation(videoId, durationHeader, clientLabel);
+                durationObs.recordObservation(lookupId, durationHeader, clientLabel);
             }
         }
         // Player v2 (SPEC section 6 addition 4): every segment also
@@ -155,7 +190,7 @@ router.get('/segments/:videoId', publicReadAuth, readRateLimiter, dailyAnonReadC
         // median read is decoration for the confidence model; it must
         // never fail the lookup.
         let durationMedian = null;
-        try { durationMedian = await durationObs.getMedianDuration(videoId); } catch { durationMedian = null; }
+        try { durationMedian = await durationObs.getMedianDuration(lookupId); } catch { durationMedian = null; }
         const segments = rawSegments.map(({ source: _source, contributors: _contributors, ...rest }) => ({
             ...rest,
             referenceDuration: (typeof rest.sourceDuration === 'number' && Number.isFinite(rest.sourceDuration)) ? rest.sourceDuration : null,
@@ -167,9 +202,60 @@ router.get('/segments/:videoId', publicReadAuth, readRateLimiter, dailyAnonReadC
         }, null);
         sendJsonWithETag(req, res, segments, lastModified);
     } catch (error) {
-        log.error({ err: error, videoId: req.params.videoId }, "Error fetching segments in v1 API");
+        log.error({ err: error, videoId: requestedId }, "Error fetching segments in v1 API");
         res.status(500).json({ error: "Failed to retrieve segments" });
     }
+}
+
+router.get('/segments/:videoId', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), (req, res) => handleSegmentsRead(req, res, req.params.videoId));
+
+/**
+ * @swagger
+ * /api/v1/segments:
+ *   get:
+ *     summary: Get skip segments by anime ID
+ *     description: >
+ *       The query-parameter form of `GET /api/v1/segments/{videoId}`
+ *       for anime clients that hold a MyAnimeList or AniList entry
+ *       ID instead of an IMDb ID. Send exactly one of `mal_id` or
+ *       `anilist_id`, plus `episode`: the episode number inside
+ *       that anime entry (its own episode 1, 2, 3...). The entry
+ *       is translated to the IMDb episode it belongs to and the
+ *       answer is exactly what the IMDb-addressed route returns
+ *       for it. An anime ID with no known IMDb mapping answers
+ *       with an empty list, like an unknown IMDb ID. Public read,
+ *       no API key required.
+ *     tags: [Segments]
+ *     security: []
+ *     parameters:
+ *       - in: query
+ *         name: mal_id
+ *         schema: { type: integer }
+ *         description: MyAnimeList entry ID (exactly one of mal_id / anilist_id)
+ *       - in: query
+ *         name: anilist_id
+ *         schema: { type: integer }
+ *         description: AniList entry ID (exactly one of mal_id / anilist_id)
+ *       - in: query
+ *         name: episode
+ *         schema: { type: integer }
+ *         description: Episode number inside the anime entry
+ *     responses:
+ *       200:
+ *         description: A list of skip segments
+ *       400:
+ *         description: Missing or malformed anime ID parameters
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: API key lacks the read:segments permission
+ */
+router.get('/segments', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), (req, res) => {
+    const built = animeQueryId(req.query);
+    if (!built) {
+        return res.status(400).json({ error: "Invalid videoId" });
+    }
+    return handleSegmentsRead(req, res, built);
 });
 
 /**
@@ -195,7 +281,19 @@ router.get('/segments/:videoId', publicReadAuth, readRateLimiter, dailyAnonReadC
  *         name: videoID
  *         required: true
  *         schema: { type: string }
- *         description: IntroHater video ID (IMDb episode ID, e.g. tt0903747:1:1)
+ *         description: IntroHater video ID (IMDb episode ID, e.g. tt0903747:1:1). Anime entries work too, as mal:<malId>:<episode> or anilist:<anilistId>:<episode>, with the episode number inside the anime entry.
+ *       - in: query
+ *         name: mal_id
+ *         schema: { type: integer }
+ *         description: MyAnimeList entry ID, as an alternative to videoID; combine with episode. Send exactly one of videoID, mal_id or anilist_id.
+ *       - in: query
+ *         name: anilist_id
+ *         schema: { type: integer }
+ *         description: AniList entry ID, as an alternative to videoID; combine with episode. Send exactly one of videoID, mal_id or anilist_id.
+ *       - in: query
+ *         name: episode
+ *         schema: { type: integer }
+ *         description: Episode number inside the anime entry, for the mal_id / anilist_id form
  *       - in: query
  *         name: categories
  *         schema: { type: string }
@@ -231,16 +329,32 @@ router.get('/segments/:videoId', publicReadAuth, readRateLimiter, dailyAnonReadC
  */
 router.get('/skipSegments', publicReadAuth, readRateLimiter, dailyAnonReadCap, requirePermission('read:segments'), async (req, res) => {
     try {
-        const videoID = req.query.videoID;
+        let videoID = req.query.videoID;
         if (!videoID) {
-            return res.status(400).json({ error: "Query parameter 'videoID' is required" });
+            // Anime query form: mal_id / anilist_id + episode, as
+            // an alternative to videoID (same parameters as the
+            // query form of GET /segments).
+            const built = animeQueryId(req.query);
+            if (built) {
+                videoID = built;
+            } else if (req.query.mal_id !== undefined || req.query.anilist_id !== undefined || req.query.episode !== undefined) {
+                return res.status(400).json({ error: "Invalid videoID" });
+            } else {
+                return res.status(400).json({ error: "Query parameter 'videoID' is required" });
+            }
         }
         if (!isValidReadId(videoID)) {
             return res.status(400).json({ error: "Invalid videoID" });
         }
         const startedAt = Date.now();
-        const segments = await skipService.getSegmentsWithFallback(videoID, { communityOnly: req.query.communityOnly === '1' || req.query.communityOnly === 'true', partner: req.query.partner === 'mystremio' ? 'mystremio' : null });
-        const result = toSponsorBlockResponse(segments, videoID, req.query);
+        // Anime IDs are translated to the IMDb ID they map to
+        // before the lookup, and the translation target is also
+        // what the SponsorBlock response derives its UUIDs from,
+        // so an anime-addressed answer is identical to the
+        // IMDb-addressed one. Unmapped IDs pass through unchanged.
+        const lookupId = await animeIdMap.resolveReadId(videoID);
+        const segments = await skipService.getSegmentsWithFallback(lookupId, { communityOnly: req.query.communityOnly === '1' || req.query.communityOnly === 'true', partner: req.query.partner === 'mystremio' ? 'mystremio' : null });
+        const result = toSponsorBlockResponse(segments, lookupId, req.query);
         eventsService.recordFromRequest({
             type: 'lookup',
             videoId: videoID,

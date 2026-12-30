@@ -6,6 +6,7 @@ const axios = require('axios');
 const { resolveAndCheck, fetchFollowingSafeRedirects } = require('../utils/ssrf');
 
 const skipService = require('../services/skip-service');
+const animeIdMap = require('../services/anime-id-map');
 const catalogService = require('../services/catalog');
 const log = require('../utils/logger').api;
 const scraperHealth = require('../services/scraper-health');
@@ -611,7 +612,11 @@ router.get('/segments/:videoId', async (req, res) => {
         return res.status(400).json({ error: "Invalid videoId" });
     }
     const startedAt = Date.now();
-    const rawSegments = await skipService.getSegmentsWithFallback(req.params.videoId) || [];
+    // Anime IDs (mal: / anilist:) resolve to the IMDb ID they map
+    // to, exactly as on the v1 read routes; anything else passes
+    // through unchanged.
+    const lookupId = await animeIdMap.resolveReadId(req.params.videoId);
+    const rawSegments = await skipService.getSegmentsWithFallback(lookupId) || [];
     eventsService.recordFromRequest({
         type: 'lookup',
         videoId: req.params.videoId,

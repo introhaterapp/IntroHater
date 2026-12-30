@@ -82,8 +82,15 @@ Your items need IMDb IDs from normal metadata scanning. The plugin works out of 
 | `/api/leaderboard` | GET | Top contributors |
 | `/api/catalog` | GET | Searchable segment catalog |
 | `/api/activity` | GET | Recent contributions |
-| `/api/v1/segments/:videoId` | GET | Segments for a video |
+| `/api/v1/segments/:videoId` | GET | Segments for a video (IMDb, Kitsu, MAL or AniList ID) |
 | `/api/v1/skipSegments` | GET | SponsorBlock-compatible segment lookup |
+
+Segment reads also accept anime IDs: address an episode as
+`mal:<malId>:<episode>` or `anilist:<anilistId>:<episode>` in place of the
+IMDb episode ID, or use the query form
+`GET /api/v1/segments?mal_id=<malId>&episode=<episode>` (the same
+`mal_id` / `anilist_id` / `episode` parameters work on `/api/v1/skipSegments`).
+The episode number is the number inside the anime entry.
 
 Overview: [introhater.com/api.html](https://introhater.com/api.html) · Full reference: [introhater.com/api-docs](https://introhater.com/api-docs/) · Rate limits: [docs/RATE-LIMITS.md](docs/RATE-LIMITS.md)
 
