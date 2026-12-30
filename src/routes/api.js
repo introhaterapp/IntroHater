@@ -632,7 +632,7 @@ router.get('/segments/:videoId', async (req, res) => {
     // to, exactly as on the v1 read routes; anything else passes
     // through unchanged.
     const lookupId = await animeIdMap.resolveReadId(req.params.videoId);
-    const rawSegments = await skipService.getSegmentsWithFallback(lookupId) || [];
+    const rawSegments = await skipService.getSegmentsWithFallback(lookupId, { withInfo: true }) || [];
     eventsService.recordFromRequest({
         type: 'lookup',
         videoId: req.params.videoId,

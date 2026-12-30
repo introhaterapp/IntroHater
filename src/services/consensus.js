@@ -333,6 +333,50 @@ function triageForSegment(seg, docSegments, reputationEntry) {
     };
 }
 
+// ---------------------------------------------------------------------------
+// Serve info (arm107): the two fields the public read endpoints add
+// to every served segment — submissionCount and confidence. Unlike
+// the triage score above, these ARE part of the public API contract;
+// clients use them to weigh candidate timings against other sources
+// instead of approximating confidence with their own heuristics.
+//
+//   submissionCount  the size of the segment's consensus cluster:
+//                    how many stored submissions agree on this
+//                    timing (same episode doc, same label, the
+//                    clusterSegments rule above; soft-deleted
+//                    segments never count). Minimum 1: the segment
+//                    itself.
+//   confidence       a 0..1 score, two decimals, computed from the
+//                    segment's stored fields only:
+//
+//     confidence = clamp(
+//         0.5                                   lone unverified base
+//       + 0.2   if the segment is verified
+//       + clamp(0.05 * ballotNet, -0.2, +0.2)   per-voter ballots
+//       + min(0.05 * (submissionCount - 1), 0.25)
+//                                               cluster agreement
+//       - 0.1 * reportCount                     user reports
+//     , 0, 1)
+//
+// ballotNet is the triage definition (sum of seg.voters values; the
+// automatic +1 in seg.votes is not a ballot). Pure function of the
+// segment and its cluster, like everything else in this file.
+// ---------------------------------------------------------------------------
+
+function serveInfoForSegment(seg, cluster) {
+    const members = Array.isArray(cluster) && cluster.includes(seg) ? cluster : [seg];
+    const submissionCount = Math.max(1, members.length);
+    const ballotNet = ballotNetOf(seg);
+    const reports = typeof seg.reportCount === 'number' && Number.isFinite(seg.reportCount) ? seg.reportCount : 0;
+    const raw = 0.5
+        + (seg.verified ? 0.2 : 0)
+        + Math.max(-0.2, Math.min(0.2, 0.05 * ballotNet))
+        + Math.min(0.05 * (submissionCount - 1), 0.25)
+        - 0.1 * reports;
+    const confidence = Math.round(Math.max(0, Math.min(1, raw)) * 100) / 100;
+    return { confidence, submissionCount };
+}
+
 module.exports = {
     CLUSTER_TOLERANCE_SEC,
     VERIFIED_MIN_SOURCES,
@@ -352,5 +396,6 @@ module.exports = {
     isLiveSegment,
     tallyReputation,
     behaviorFlags,
-    triageForSegment
+    triageForSegment,
+    serveInfoForSegment
 };

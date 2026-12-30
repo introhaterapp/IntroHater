@@ -157,7 +157,7 @@ async function handleSegmentsRead(req, res, requestedId) {
         }
         const startedAt = Date.now();
         const lookupId = await animeIdMap.resolveReadId(requestedId);
-        const rawSegments = await skipService.getSegmentsWithFallback(lookupId, { communityOnly: req.query.communityOnly === '1' || req.query.communityOnly === 'true', partner: req.query.partner === 'mystremio' ? 'mystremio' : null }) || [];
+        const rawSegments = await skipService.getSegmentsWithFallback(lookupId, { withInfo: true, communityOnly: req.query.communityOnly === '1' || req.query.communityOnly === 'true', partner: req.query.partner === 'mystremio' ? 'mystremio' : null }) || [];
         // Lookup event recording (restored in Loop 3 — the deploy36
         // rebuild dropped every recording call from this file).
         eventsService.recordFromRequest({
@@ -353,7 +353,7 @@ router.get('/skipSegments', publicReadAuth, readRateLimiter, dailyAnonReadCap, r
         // so an anime-addressed answer is identical to the
         // IMDb-addressed one. Unmapped IDs pass through unchanged.
         const lookupId = await animeIdMap.resolveReadId(videoID);
-        const segments = await skipService.getSegmentsWithFallback(lookupId, { communityOnly: req.query.communityOnly === '1' || req.query.communityOnly === 'true', partner: req.query.partner === 'mystremio' ? 'mystremio' : null });
+        const segments = await skipService.getSegmentsWithFallback(lookupId, { withInfo: true, communityOnly: req.query.communityOnly === '1' || req.query.communityOnly === 'true', partner: req.query.partner === 'mystremio' ? 'mystremio' : null });
         const result = toSponsorBlockResponse(segments, lookupId, req.query);
         eventsService.recordFromRequest({
             type: 'lookup',
@@ -390,6 +390,13 @@ router.get('/skipSegments', publicReadAuth, readRateLimiter, dailyAnonReadCap, r
  * /api/v1/segments:
  *   post:
  *     summary: Submit a new skip segment
+ *     description: >
+ *       Requires an API key with the write:segments permission. Any
+ *       signed-in user can mint one in the API console (or enable
+ *       submissions on an existing key there); submissions land
+ *       unverified in the moderation queue under the key's account.
+ *       Self-serve keys are capped at 100 submissions per hour and
+ *       500 per day per key.
  *     tags: [Segments]
  *     security:
  *       - ApiKeyAuth: []
@@ -486,7 +493,34 @@ router.post('/segments', deviceSubmitLimiter, async (req, res, next) => {
     }
 });
 
-router.post('/segments', apiKeyAuth, apiLimiter, requirePermission('write:segments'), async (req, res) => {
+// Self-serve write tier (arm107): keys minted from the API console
+// carry write:segments like any other key, but a self-serve key's
+// submissions are capped per key — 100 per hour and 500 per day by
+// default (SUBMIT_WRITE_HOURLY_LIMIT / SUBMIT_WRITE_DAILY_LIMIT) —
+// so one account cannot flood the moderation queue. Admin keys are
+// already exempt via the limiter default; partner pilot keys
+// (userId partner:*) are exempt here because their terms were set
+// when the pilot was issued and do not change. The device route
+// above is a different door with its own limiter and is unaffected.
+const skipSubmitTier = (req) => req.apiKey?.isAdminKey === true
+    || /^partner:/.test(String(req.apiKey?.userId || ''));
+const submitTierHandler = (req, res) => {
+    res.status(429).json({ error: "Too many submissions, please try again later." });
+};
+const submitHourlyLimiter = createRateLimiter({
+    windowMs: 60 * 60 * 1000,
+    max: parseInt(process.env.SUBMIT_WRITE_HOURLY_LIMIT) || 100,
+    handler: submitTierHandler,
+    skip: skipSubmitTier
+});
+const submitDailyLimiter = createRateLimiter({
+    windowMs: 24 * 60 * 60 * 1000,
+    max: parseInt(process.env.SUBMIT_WRITE_DAILY_LIMIT) || 500,
+    handler: submitTierHandler,
+    skip: skipSubmitTier
+});
+
+router.post('/segments', apiKeyAuth, apiLimiter, requirePermission('write:segments'), submitHourlyLimiter, submitDailyLimiter, async (req, res) => {
     try {
         const { videoId, start, end, label, sourceDuration } = req.body || {};
 

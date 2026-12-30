@@ -34,6 +34,26 @@ const requireAdmin = (req, res, next) => {
 
 router.use(requireAuth);
 
+// P-2 allowlist, extended in arm107: write:segments is self-serve
+// now. A console key with the write permission submits segments
+// through POST /api/v1/segments; submissions land unverified in the
+// moderation queue under the owner's account and self-serve keys
+// carry a per-key submit cap (100/hour, 500/day). Nothing else
+// about a key changes: the value, the read budgets, and admin
+// revocation all work exactly as before.
+const ALLOWED_PERMISSIONS = ['read:segments', 'read:stats', 'write:segments'];
+
+function validatePermissionsInput(permissions) {
+    if (!Array.isArray(permissions) || permissions.length === 0) {
+        return { error: 'permissions must be a non-empty array' };
+    }
+    const invalid = permissions.filter(p => !ALLOWED_PERMISSIONS.includes(p));
+    if (invalid.length > 0) {
+        return { error: `Unknown permissions: ${invalid.join(', ')}. Allowed: ${ALLOWED_PERMISSIONS.join(', ')}` };
+    }
+    return { permissions: [...new Set(permissions)] };
+}
+
 
 /**
  * @swagger
@@ -157,7 +177,7 @@ router.get('/usage', async (req, res) => {
  *     tags: [API Keys]
  *     security:
  *       - SessionAuth: []
- *     description: One active key per user. The full key value is returned only in this response.
+ *     description: One active key per user. The full key value is returned only in this response. Permissions come from an allowlist (read:segments, read:stats, write:segments); a key with write:segments can submit segments through the API.
  *     requestBody:
  *       required: true
  *       content:
@@ -202,21 +222,17 @@ router.post('/', async (req, res) => {
             return res.status(400).json({ error: 'API key name is required' });
         }
 
-        // P-2: permissions must come from the known allowlist — arbitrary
-        // strings used to be stored verbatim on the key.
-        const ALLOWED_PERMISSIONS = ['read:segments', 'read:stats'];
+        // P-2: permissions must come from the known allowlist —
+        // arbitrary strings used to be stored verbatim on the key.
+        // arm107: the allowlist now includes write:segments (see the
+        // note at ALLOWED_PERMISSIONS).
         let grantedPermissions = ['read:segments'];
         if (permissions !== undefined) {
-            if (!Array.isArray(permissions) || permissions.length === 0) {
-                return res.status(400).json({ error: 'permissions must be a non-empty array' });
+            const checked = validatePermissionsInput(permissions);
+            if (checked.error) {
+                return res.status(400).json({ error: checked.error });
             }
-            const invalid = permissions.filter(p => !ALLOWED_PERMISSIONS.includes(p));
-            if (invalid.length > 0) {
-                return res.status(400).json({
-                    error: `Unknown permissions: ${invalid.join(', ')}. Allowed: ${ALLOWED_PERMISSIONS.join(', ')}`
-                });
-            }
-            grantedPermissions = [...new Set(permissions)];
+            grantedPermissions = checked.permissions;
         }
 
         const userId = req.oidc.user.sub;
@@ -250,6 +266,108 @@ router.post('/', async (req, res) => {
     } catch (error) {
         console.error('Error generating API key:', error);
         res.status(500).json({ error: 'Failed to generate API key' });
+    }
+});
+
+
+/**
+ * @swagger
+ * /api/keys/{id}/permissions:
+ *   post:
+ *     summary: Add permissions to one of your API keys
+ *     tags: [API Keys]
+ *     security:
+ *       - SessionAuth: []
+ *     description: >
+ *       Adds permissions (for example write:segments, the "enable
+ *       segment submissions" action) to an existing key you own. The
+ *       key value does not change and the key is not re-issued.
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [permissions]
+ *             properties:
+ *               permissions:
+ *                 type: array
+ *                 items: { type: string }
+ *                 example: ['write:segments']
+ *     responses:
+ *       200:
+ *         description: Updated key (key values are not returned)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message: { type: string }
+ *                 apiKey:
+ *                   $ref: '#/components/schemas/ApiKeyObject'
+ *       400:
+ *         description: Missing or unknown permissions
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Not logged in
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: Key not found among your active keys
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.post('/:id/permissions', async (req, res) => {
+    try {
+        const { permissions } = req.body || {};
+        const checked = validatePermissionsInput(permissions);
+        if (checked.error) {
+            return res.status(400).json({ error: checked.error });
+        }
+
+        const userId = req.oidc.user.sub;
+        const updated = await apiKeyService.addPermissionsToKey(userId, req.params.id, checked.permissions);
+        if (!updated) {
+            return res.status(404).json({ error: 'API key not found' });
+        }
+
+        eventsService.recordFromRequest({
+            type: 'account',
+            signal: 'api-key-permissions-added',
+            endpoint: '/api/keys/:id/permissions',
+            status: 200,
+            auth: 'session',
+            visitor: eventsService.visitorHashForActor('user:' + userId)
+        }, req, '/api/keys');
+        res.json({
+            message: 'API key permissions updated',
+            apiKey: {
+                id: updated._id,
+                name: updated.name,
+                permissions: updated.permissions,
+                createdAt: updated.createdAt,
+                lastUsed: updated.lastUsed,
+                isActive: updated.isActive,
+                partialKey: updated.key
+                    ? `${updated.key.substring(0, 4)}...${updated.key.substring(updated.key.length - 4)}`
+                    : `${updated.keyPrefix || ''}...`
+            }
+        });
+    } catch (error) {
+        console.error('Error updating API key permissions:', error);
+        res.status(500).json({ error: 'Failed to update API key permissions' });
     }
 });
 

@@ -107,6 +107,7 @@ const UI = {
                     const permissionsText = Array.isArray(key.permissions) && key.permissions.length
                         ? key.permissions.map(p => PERMISSION_LABELS[p] || p).join(' · ')
                         : '';
+                    const canSubmit = Array.isArray(key.permissions) && key.permissions.includes('write:segments');
                     el.innerHTML = `
                         <div class="key-info">
                             <span class="key-name">${esc(key.name)}</span>
@@ -115,13 +116,19 @@ const UI = {
                             ${key.lastUsed ? `<span class="text-xs text-dim">Last used: ${new Date(key.lastUsed).toLocaleDateString()}</span>` : ''}
                             <span class="key-string">${esc(key.partialKey)}</span>
                         </div>
-                        <button class="btn btn-danger-outline btn-revoke" data-id="${esc(key.id)}">Revoke</button>
+                        <div class="flex gap-12">
+                            ${!canSubmit ? `<button class="btn btn-secondary btn-enable-write" data-id="${esc(key.id)}">Enable submissions</button>` : ''}
+                            <button class="btn btn-danger-outline btn-revoke" data-id="${esc(key.id)}">Revoke</button>
+                        </div>
                     `;
                     UI.keysList.appendChild(el);
                 });
 
                 document.querySelectorAll('.btn-revoke').forEach(btn => {
                     btn.onclick = () => revokeKey(btn.dataset.id);
+                });
+                document.querySelectorAll('.btn-enable-write').forEach(btn => {
+                    btn.onclick = () => enableSubmissions(btn.dataset.id);
                 });
             } catch (e) {
                 console.error('Failed to load keys', e);
@@ -167,6 +174,10 @@ const UI = {
             const name = document.getElementById('input-key-name').value.trim();
             if (!name) return showKeysMessage('Please enter a key name', true);
 
+            const permissions = ['read:segments', 'read:stats'];
+            const writeBox = document.getElementById('input-key-write');
+            if (writeBox && writeBox.checked) permissions.push('write:segments');
+
             const btn = document.getElementById('btn-create-key');
             btn.disabled = true;
             btn.textContent = 'Generating...';
@@ -175,7 +186,7 @@ const UI = {
                 const res = await fetch('/api/keys', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, permissions: ['read:segments', 'read:stats'] })
+                    body: JSON.stringify({ name, permissions })
                 });
 
                 if (res.ok) {
@@ -193,6 +204,25 @@ const UI = {
             } finally {
                 btn.disabled = false;
                 btn.textContent = 'Create Key';
+            }
+        }
+
+        async function enableSubmissions(id) {
+            try {
+                const res = await fetch(`/api/keys/${id}/permissions`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ permissions: ['write:segments'] })
+                });
+                if (res.ok) {
+                    showKeysMessage('Submissions enabled on this key. The key itself did not change.');
+                    loadKeys();
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    showKeysMessage(err.error || 'Failed to enable submissions', true);
+                }
+            } catch (e) {
+                showKeysMessage('Server error', true);
             }
         }
 

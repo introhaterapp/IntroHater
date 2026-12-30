@@ -16,7 +16,7 @@
             <div class="section-header-lg">
                 <h1>API Console</h1>
                 <p>Manage your developer keys and track usage.</p>
-                <p class="hint-line">Keys created here can read skips and stats. They can't change or delete anything.</p>
+                <p class="hint-line">Keys read skips and stats. A key can also submit segments if you allow it: submissions land in the moderation queue under your account, capped at 100 per hour and 500 per day per key. Keys never delete anything.</p>
             </div>
 
             <div class="dashboard-grid">
@@ -81,6 +81,14 @@
             <div class="mt-20">
                 <input type="text" id="input-key-name" class="btn btn-secondary w-full"
                     style="background: var(--bg-dark); text-align: left;" placeholder="e.g. My Awesome App">
+            </div>
+            <div class="mt-20">
+                <label class="text-sm" style="display: flex; gap: 10px; align-items: flex-start; cursor: pointer;">
+                    <input type="checkbox" id="input-key-write" style="margin-top: 3px;">
+                    <span>Allow this key to submit segments
+                        <span class="text-dim" style="display: block;">Submissions land unverified in the moderation queue under your account (100/hour, 500/day per key). You can also enable this later on an existing key.</span>
+                    </span>
+                </label>
             </div>
             <div class="flex gap-12 mt-20">
                 <button id="btn-cancel-modal" class="btn btn-secondary flex-1">Cancel</button>

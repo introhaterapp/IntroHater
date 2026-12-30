@@ -129,6 +129,28 @@ class ApiKeyService {
     return await this.apiKeys.find({ userId }).toArray();
   }
 
+  // Add permissions to a user's OWN existing key (arm107: the
+  // "enable segment submissions" console action). The key value does
+  // not change and nothing is revoked or re-minted: the permissions
+  // array gains the new entries via $addToSet. Ownership is part of
+  // the match, so a key that belongs to someone else (or is inactive,
+  // or does not exist) simply does not match and returns null.
+  async addPermissionsToKey(userId, keyId, permissions) {
+    await this.init();
+
+    if (!ObjectId.isValid(keyId)) return null;
+    const objectId = new ObjectId(keyId);
+    const clean = [...new Set((permissions || []).map(String))];
+    if (!clean.length) return null;
+
+    const result = await this.apiKeys.updateOne(
+      { _id: objectId, userId, isActive: true },
+      { $addToSet: { permissions: { $each: clean } } }
+    );
+    if (!result.matchedCount) return null;
+    return await this.apiKeys.findOne({ _id: objectId });
+  }
+
   async revokeKey(keyId) {
     await this.init();
 

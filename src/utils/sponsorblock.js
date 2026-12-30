@@ -61,7 +61,7 @@ function segmentUuid(videoId, category, start, end) {
 function toSponsorBlockSegment(seg, videoId) {
     const category = categoryForLabel(seg.label);
     if (!category) return null;
-    return {
+    const out = {
         segment: [seg.start, seg.end],
         UUID: segmentUuid(videoId, category, seg.start, seg.end),
         category,
@@ -74,6 +74,14 @@ function toSponsorBlockSegment(seg, videoId) {
         // data limits: no userID (contributor identities are not exposed)
         // and no videoDuration (IntroHater does not store episode runtime).
     };
+    // Serve info (arm107): when the read path attached confidence
+    // and submissionCount (the public read routes ask it to), they
+    // ride along as extra fields. SponsorBlock clients ignore keys
+    // they do not know; segments without the fields (internal
+    // callers) translate exactly as before.
+    if (typeof seg.confidence === 'number') out.confidence = seg.confidence;
+    if (typeof seg.submissionCount === 'number') out.submissionCount = seg.submissionCount;
+    return out;
 }
 
 // Parse SponsorBlock's category selection params.

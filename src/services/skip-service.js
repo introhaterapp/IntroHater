@@ -176,25 +176,78 @@ function invalidateReadCache(fullId) {
     if (!fullId) return;
     const id = String(fullId).trim();
     readCache.delete(id);
+    readCache.delete(id + '|info');
     const parsed = parseEpisodeId(id);
     const seriesId = parsed ? parsed.seriesId : id;
     readCache.delete(seriesId);
+    readCache.delete(seriesId + '|info');
     for (const key of [...readCache.keys()]) {
         if (key.startsWith(seriesId + ':')) readCache.delete(key);
     }
 }
 
-async function getSegments(fullId) {
+// Serve info (arm107): attach consensus.serveInfoForSegment's
+// confidence and submissionCount to every segment of each collected
+// group. `groups` holds one array per source document (an episode
+// doc, or the series doc's seriesSkip list): clustering runs within
+// a document and label only, over the non-soft-deleted segments,
+// exactly the triage precedent. The fields are attached to the
+// collected copies BEFORE serveSegments/mergeSegments, so they ride
+// the existing object spreads through serving and merging with no
+// new database reads; under MERGE_V2 a merged group is one cluster,
+// so the surviving object carries its cluster's info. Segments
+// excluded from clustering (soft-deleted; invisible under the
+// active flags anyway) still get singleton info so the response
+// shape is uniform.
+function attachServeInfo(groups) {
+    for (const group of groups || []) {
+        if (!Array.isArray(group) || !group.length) continue;
+        const byLabel = new Map();
+        for (const seg of group) {
+            if (!seg) continue;
+            const label = seg.label || 'Intro';
+            if (!byLabel.has(label)) byLabel.set(label, []);
+            byLabel.get(label).push(seg);
+        }
+        const clustered = new Set();
+        for (const labelGroup of byLabel.values()) {
+            const live = labelGroup.filter(s => !s.deletedAt);
+            for (const cluster of consensus.clusterSegments(live)) {
+                for (const seg of cluster) {
+                    const info = consensus.serveInfoForSegment(seg, cluster);
+                    seg.confidence = info.confidence;
+                    seg.submissionCount = info.submissionCount;
+                    clustered.add(seg);
+                }
+            }
+        }
+        for (const seg of group) {
+            if (seg && !clustered.has(seg)) {
+                const info = consensus.serveInfoForSegment(seg, [seg]);
+                seg.confidence = info.confidence;
+                seg.submissionCount = info.submissionCount;
+            }
+        }
+    }
+}
+
+async function getSegments(fullId, opts = {}) {
     const cleanId = String(fullId).trim();
-    const cached = readCacheGet(cleanId);
+    // The serve-info variant (arm107) is a separate cache entry: the
+    // public read routes ask for it, internal consumers do not, and
+    // neither may ever see the other's shape.
+    const withInfo = !!(opts && opts.withInfo);
+    const cacheKey = withInfo ? cleanId + '|info' : cleanId;
+    const cached = readCacheGet(cacheKey);
     if (cached !== undefined) return cached;
-    const segments = await getSegmentsUncached(cleanId);
-    readCacheSet(cleanId, segments);
+    const segments = await getSegmentsUncached(cleanId, { withInfo });
+    readCacheSet(cacheKey, segments);
     return segments;
 }
 
-async function getSegmentsUncached(fullId) {
+async function getSegmentsUncached(fullId, opts = {}) {
     await ensureInit();
+    const withInfo = !!(opts && opts.withInfo);
 
     const cleanId = String(fullId).trim();
     let segments = [];
@@ -217,7 +270,14 @@ async function getSegmentsUncached(fullId) {
 
     try {
 
-        const media = await catalogService.getShowByImdbId(imdbId);
+        // Serve info (arm107): the catalog shortcut is skipped for
+        // the info variant. Baked catalog entries hold segments
+        // already merged at bake time, so cluster sizes computed
+        // from them would undercount the submissions behind a
+        // served timing; the info variant assembles from the source
+        // documents instead (the reads the non-bake path makes),
+        // and the fields are computed per document below.
+        const media = withInfo ? null : await catalogService.getShowByImdbId(imdbId);
 
         if (media && media.episodes) {
             if (isSeriesRequest) {
@@ -246,6 +306,7 @@ async function getSegmentsUncached(fullId) {
             docs.forEach(doc => {
                 if (doc.segments) {
                     const epSegments = doc.segments.map(s => ({ ...s, videoId: doc.fullId }));
+                    if (withInfo) attachServeInfo([epSegments]);
                     segments.push(...epSegments);
 
                     const dParts = doc.fullId.split(':');
@@ -276,6 +337,7 @@ async function getSegmentsUncached(fullId) {
             const doc = await episodeFetch;
             if (doc && doc.segments) {
                 segments = doc.segments.map(s => ({ ...s, videoId: cleanId }));
+                if (withInfo) attachServeInfo([segments]);
             }
         }
 
@@ -286,6 +348,9 @@ async function getSegmentsUncached(fullId) {
                 const seriesSkips = seriesDoc.segments.filter(s => s.seriesSkip);
                 if (seriesSkips.length > 0) {
                     const formatted = seriesSkips.map(s => ({ ...s, videoId: cleanId }));
+                    // Series skips cluster within the series doc's
+                    // own list, not against the episode's segments.
+                    if (withInfo) attachServeInfo([formatted]);
                     segments = [...segments, ...formatted];
                 }
             }
@@ -716,15 +781,16 @@ function partnerViewOnly(segments, partner) {
 }
 
 async function getSegmentsWithFallback(fullId, opts = {}) {
+    const segOpts = { withInfo: !!(opts && opts.withInfo) };
     if (opts && opts.partner) {
-        const localOnly = await getSegments(fullId);
+        const localOnly = await getSegments(fullId, segOpts);
         return partnerViewOnly(localOnly, opts.partner);
     }
     if (opts && opts.communityOnly) {
-        const localOnly = await getSegments(fullId);
+        const localOnly = await getSegments(fullId, segOpts);
         return communitySubmittedOnly(localOnly);
     }
-    const local = await getSegments(fullId);
+    const local = await getSegments(fullId, segOpts);
     if (local && local.length > 0) return local;
     if (!fallbackOnRead()) return local || [];
     if (!parseEpisodeId(fullId)) return local || [];
@@ -747,7 +813,7 @@ async function getSegmentsWithFallback(fullId, opts = {}) {
     if (timer) clearTimeout(timer);
     if (!found || found.length === 0) return local || [];
 
-    const after = await getSegments(fullId);
+    const after = await getSegments(fullId, segOpts);
     return (after && after.length > 0) ? after : (local || []);
 }
 
@@ -1600,5 +1666,6 @@ module.exports = {
     refreshCatalogEpisode,
     serveSegments,
     visibleSegments,
-    mergeSegments
+    mergeSegments,
+    attachServeInfo
 };

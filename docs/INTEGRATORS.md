@@ -16,7 +16,11 @@ All endpoints below are under `/api/v1`. Auth depends on the surface:
   optional and gives your client its own rate-limit budget.
 - **Writes and stats stay keyed.** Submitting segments and
   `GET /api/v1/stats` require an API key with the matching
-  permission; get one from the API console.
+  permission. Write keys are self-serve: sign in to the
+  [API console](https://introhater.com/api-keys.html), tick "Allow
+  this key to submit segments" when creating a key, or use "Enable
+  submissions" on a key you already have. See
+  [Submitting segments](#submitting-segments) below.
 - **IDs:** segments are keyed by IMDb-style video IDs — `tt0903747:1:1`
   is series `tt0903747`, season 1, episode 1. Movies/series roots are the
   bare IMDb ID (`tt0903747`). Kitsu IDs (`kitsu:<id>:<episode>`) also work
@@ -40,7 +44,7 @@ All endpoints below are under `/api/v1`. Auth depends on the surface:
 | Your client | Use | Why |
 |---|---|---|
 | Already speaks **SponsorBlock** (plugin, fork, script) | `GET /api/v1/skipSegments` | Drop-in wire format; only the base URL and the ID scheme differ from upstream SponsorBlock. No key needed, same as upstream. |
-| Player/plugin doing **live per-episode lookup** in IntroHater's native shape (Jellyfin, Kodi, mpv, Emby, alternative Stremio clients) | `GET /api/v1/segments/{videoId}` | Full native segment data (label, votes, verified, seriesSkip), ETag/Last-Modified so polling is cheap (304s). |
+| Player/plugin doing **live per-episode lookup** in IntroHater's native shape (Jellyfin, Kodi, mpv, Emby, alternative Stremio clients) | `GET /api/v1/segments/{videoId}` | Full native segment data (label, votes, verified, seriesSkip, confidence, submissionCount), ETag/Last-Modified so polling is cheap (304s). |
 | Service checking **many episodes for its users** | `GET /api/v1/segments/{videoId}` per episode, cached on your side | There is no bulk export; see the note below. Repeat lookups are cheap and expected. |
 | One-off / no key | `GET /api/segments/{videoId}` (unversioned) | Unauthenticated native lookup. Fine for scripts; versioned endpoints are the stable contract for real integrations. |
 
@@ -113,6 +117,10 @@ request its own rate-limit budget.
   end): stored segments carry no id, so the same segment yields the same
   UUID on every request.
 - `locked` is `1` for verified segments, else `0`.
+- `confidence` (0 to 1) and `submissionCount` ride along when the
+  native segment carries them: how strongly the stored evidence
+  backs the timing, and how many stored submissions agree on it.
+  Clients that do not know the fields can ignore them.
 - **Not present:** `videoDuration` (IntroHater does not store episode
   runtimes) and `userID` (contributor identities are never exposed, same
 )
@@ -127,6 +135,45 @@ IntroHater stores a `label`; the endpoint translates it:
 | `Outro`, `Credits`, `ED` | `outro` | SponsorBlock files end credits under `outro`. |
 | `Recap`, `Preview` | `preview` | SponsorBlock's `preview` category explicitly covers recaps and previews. A recap is **not** mapped to `intro`. |
 | anything else | — | Omitted from this endpoint; still available via the native endpoints. |
+
+## Submitting segments
+
+```
+POST /api/v1/segments
+X-API-Key: <a key with the write:segments permission>
+Content-Type: application/json
+
+{ "videoId": "tt0903747:1:1", "start": 228, "end": 246,
+  "label": "Intro", "sourceDuration": 2820 }
+```
+
+- **Getting a write key:** any signed-in user can create one in the
+  [API console](https://introhater.com/api-keys.html) (tick "Allow
+  this key to submit segments"), or enable submissions on an
+  existing key from the same page. The key value never changes when
+  submissions are enabled on it.
+- **Body:** `videoId`, `start`, `end` are required; `label` is one
+  of Intro, Recap, Outro, Credits, Preview (default Intro);
+  `sourceDuration` (the runtime in seconds of the file you timed)
+  is optional and helps reviewers place the timing.
+- **Answers:** `201` with the stored segment when the submission is
+  accepted into the queue; `409` when the same timing is already on
+  file for that episode and label; `400` for malformed input; `403`
+  when the key lacks `write:segments`.
+- **Moderation:** submissions land unverified in the moderation
+  queue under your account and only serve once they agree with
+  other submissions or a reviewer approves them. A write key
+  confers no trust shortcut.
+- **Limits:** self-serve write keys are capped at 100 submissions
+  per hour and 500 per day per key, on top of the general keyed
+  request budget.
+
+Native read responses also carry two evidence fields per segment:
+`submissionCount` (how many stored submissions agree on the timing;
+deleted submissions never count) and `confidence` (0 to 1: 0.5
+base, +0.2 when verified, +0.05 per net community ballot capped at
+±0.2, +0.05 per additional agreeing submission capped at +0.25,
+−0.1 per user report).
 
 ## No bulk export
 

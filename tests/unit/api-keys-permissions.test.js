@@ -2,10 +2,12 @@ const express = require('express');
 const request = require('supertest');
 
 // P-2: API key creation must validate permissions against the allowlist
-// (read:segments | read:stats). Arbitrary strings used to be stored
-// verbatim on the key. Write permissions are deliberately NOT mintable
-// here: write keys are created by admins only, so a stored write key
-// can never be self-served from the dashboard.
+// (read:segments | read:stats | write:segments). Arbitrary strings
+// used to be stored verbatim on the key. arm107 made write:segments
+// self-serve: a console key may carry it, and its submissions land
+// unverified in the moderation queue under the owner's account with
+// a per-key submit cap (see api-keys-write.test.js for the
+// enable-on-existing-key route).
 
 jest.mock('../../src/services/apiKey', () => ({
     generateApiKey: jest.fn(async (userId, name, permissions) => ({
@@ -50,11 +52,11 @@ describe('POST /api/keys permission validation (P-2)', () => {
         expect(res.body.apiKey.permissions).toEqual(['read:segments', 'read:stats']);
     });
 
-    it('rejects write:segments with 400 (write keys are admin-minted only)', async () => {
+    it('accepts write:segments (self-serve since arm107)', async () => {
         const res = await request(buildApp()).post('/api/keys')
-            .send({ name: 'k2w', permissions: ['write:segments'] });
-        expect(res.statusCode).toBe(400);
-        expect(res.body.error).toMatch(/Unknown permissions/);
+            .send({ name: 'k2w', permissions: ['read:segments', 'write:segments'] });
+        expect(res.statusCode).toBe(201);
+        expect(res.body.apiKey.permissions).toEqual(['read:segments', 'write:segments']);
     });
 
     it('rejects unknown permissions with 400', async () => {

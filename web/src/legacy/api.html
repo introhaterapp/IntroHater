@@ -25,7 +25,9 @@
                     <div class="glass-panel p-40" style="flex: 1 1 240px;">
                         <h2 style="font-size: 1.25rem; margin-bottom: 12px;">Building something?</h2>
                         <p>Free read access to every segment in the database, no key required.
-                            A free key raises your read limit; keys from the console are read-only. To add timings of your own, use the <a href="/contribute.html" class="text-link">contribute page</a> or the browser extension, which can contribute anonymously.</p>
+                            A free key raises your read limit, and the same console can issue a key that
+                            submits segments too: tick the option when you create the key, or enable
+                            submissions on a key you already have. You can also add timings through the <a href="/contribute.html" class="text-link">contribute page</a> or the browser extension, which can contribute anonymously.</p>
                         <p style="margin-top: 14px;"><a href="#quickstart" class="btn btn-secondary">Read the quickstart</a></p>
                     </div>
                 </div>
@@ -35,7 +37,7 @@
                     <ul class="api-endpoints">
                         <li>
                             <code>GET /api/v1/segments/{videoId}</code>
-                            <span>The skip segments for one episode, in IntroHater's native format: label, start and end in seconds, votes, and verified status. No key needed. Anime episodes can also be addressed by MyAnimeList or AniList entry ID, as mal:&lt;malId&gt;:&lt;episode&gt; or anilist:&lt;anilistId&gt;:&lt;episode&gt;, or with the query form below.</span>
+                            <span>The skip segments for one episode, in IntroHater's native format: label, start and end in seconds, votes, verified status, a confidence score, and how many submissions agree on the timing. No key needed. Anime episodes can also be addressed by MyAnimeList or AniList entry ID, as mal:&lt;malId&gt;:&lt;episode&gt; or anilist:&lt;anilistId&gt;:&lt;episode&gt;, or with the query form below.</span>
                         </li>
                         <li>
                             <code>GET /api/v1/segments?mal_id={malId}&amp;episode={episode}</code>
@@ -47,7 +49,7 @@
                         </li>
                         <li>
                             <code>POST /api/v1/segments</code>
-                            <span>Submit a new or corrected timing. Needs a key with the write permission; the console does not issue those, so most submissions arrive through the contribute page instead.</span>
+                            <span>Submit a new or corrected timing. Needs a key with the write:segments permission, which any signed-in user can create in the API console (or enable on an existing key). Send videoId, start, end, and a label (Intro, Recap, Outro, Credits, Preview), plus sourceDuration when you know the runtime of the file you timed. A fresh segment answers 201 and lands unverified in the moderation queue; an exact duplicate answers 409. Self-serve keys are capped at 100 submissions per hour and 500 per day.</span>
                         </li>
                         <li>
                             <code>GET /api/stats</code>
@@ -70,9 +72,20 @@
     "label": "Intro",
     "votes": 1,
     "verified": true,
-    "seriesSkip": false
+    "seriesSkip": false,
+    "confidence": 0.7,
+    "submissionCount": 1
   }
 ]</div>
+                    <p style="margin-top: 16px;">Two of those fields describe how much evidence backs a
+                        timing. <code>submissionCount</code> is how many stored submissions agree on it
+                        (submissions whose start and end both land within 10 seconds of the group's
+                        middle values; deleted submissions never count). <code>confidence</code> is a
+                        0 to 1 score computed from the segment itself: 0.5 to start, +0.2 when the
+                        segment is verified, +0.05 per net community ballot (capped at +0.2 either
+                        way), +0.05 per additional agreeing submission beyond the first (capped at
+                        +0.25), and -0.1 per user report. The SponsorBlock endpoint carries the same
+                        two fields alongside its usual ones.</p>
                     <p style="margin-top: 16px;">An empty list means nobody has timed that episode yet.
                         Episode IDs follow the pattern <code>imdbID:season:episode</code>. Every endpoint,
                         parameter, and response field is in the <a href="/api-docs" class="text-link">full API reference</a>,
@@ -116,6 +129,7 @@ curl "https://introhater.com/api/v1/segments?anilist_id=154587&amp;episode=1"</d
                                 <tr><td>Segment reads, no key</td><td>300 / 15 min</td><td>IP address</td></tr>
                                 <tr><td>Segment reads with an API key</td><td>3,000 / 15 min</td><td>API key</td></tr>
                                 <tr><td>Stats and writes with an API key</td><td>100 / 15 min</td><td>API key</td></tr>
+                                <tr><td>Segment submissions with a self-serve write key</td><td>100 / hour, 500 / day</td><td>API key</td></tr>
                                 <tr><td>Everything under /api/</td><td>5,000 / hour</td><td>IP address</td></tr>
                                 <tr><td>Playback (manifests and stream lists)</td><td>600 / 15 min</td><td>IP address</td></tr>
                                 <tr><td>Segment submissions</td><td>10 / 15 min</td><td>IP address</td></tr>
@@ -149,7 +163,10 @@ curl "https://introhater.com/api/v1/segments?anilist_id=154587&amp;episode=1"</d
                     <p>Watching and reading never need a key. A key raises your read limit and unlocks
                         keyed statistics, and it is free: sign in at the
                         <a href="/api-keys.html" class="text-link">API console</a> with Google or GitHub and create one.
-                        Console keys are read-only; submitting segments happens on the contribute page
+                        The console can also give a key the write:segments permission, at creation or
+                        later from the key list, so your own app or plugin can submit timings through
+                        the API; those submissions land unverified in the moderation queue under your
+                        account. Submitting without a key happens on the contribute page
                         or through the browser extension.</p>
                     <p style="margin-top: 10px;">The segment data is published under the
                         <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer" class="text-link">Open Database License (ODbL) v1.0</a>.

@@ -42,7 +42,7 @@ Third-party projects that read IntroHater timings and skip with them in their ow
 
 One more addon is in pilot and will be listed here once its integration is confirmed working.
 
-Building on IntroHater: the read API is keyless, so any player or addon can look up segments today. If you want to send timings back, write keys with the `write:segments` scope are available on request: open an issue in this repository. Full reference: [introhater.com/api-docs](https://introhater.com/api-docs/).
+Building on IntroHater: the read API is keyless, so any player or addon can look up segments today. If you want to send timings back, write keys with the `write:segments` scope are self-serve: sign in to the [API console](https://introhater.com/api-keys.html) and tick the option when creating a key, or enable submissions on a key you already have. Submissions land unverified in the moderation queue under your account (100/hour, 500/day per key). Full reference: [introhater.com/api-docs](https://introhater.com/api-docs/).
 
 ## How it works
 
