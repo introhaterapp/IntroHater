@@ -47,7 +47,7 @@ All endpoints below are under `/api/v1`. Auth depends on the surface:
   `/api/v1/skipSegments`). Season and episode are the provider's
   own numbers; TVDB addressing uses TVDB's default (official)
   episode order, not its DVD or absolute orders. Coverage at
-  launch (December 2026): TMDB IDs resolve for 7,652 of the 8,669
+  launch (December 2026): TMDB IDs resolve for 7,653 of the 8,670
   shows in the catalog and segment store, TVDB IDs for 6,107; the
   translation table rebuilds daily from public cross-reference
   data and only carries unambiguous mappings for shows in the

@@ -11,7 +11,7 @@ Players query the database by IMDb ID. When a segment is known for an episode, t
 
 | Segments | Episodes | Shows | Skips served |
 |---------:|---------:|------:|-------------:|
-| 580,000+ | 182,000+ | 9,700+ | 770,000+ |
+| 350,000+ | 100,000+ | 5,500+ | 530,000+ |
 
 Live counters are on the [home page](https://introhater.com). The full database is searchable in the [catalog](https://introhater.com/catalog.html).
 
@@ -100,7 +100,7 @@ Reads also accept TMDB and TVDB show IDs: address an episode as
 `tvdb:<showId>` for a series or movie root, or the query form
 `GET /api/v1/segments?tmdb_id=<showId>&season=<season>&episode=<episode>`
 (likewise `tvdb_id`). Coverage at launch (December 2026): TMDB IDs
-resolve for 7,652 of the 8,669 shows in the catalog and segment store,
+resolve for 7,653 of the 8,670 shows in the catalog and segment store,
 TVDB IDs for 6,107; an unmapped ID answers like an unknown IMDb ID.
 
 An episode can also be confirmed to have no segment of a label:
