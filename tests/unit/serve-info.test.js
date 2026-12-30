@@ -1,16 +1,19 @@
-// Serve info (arm107) — skip-service grouping and the read routes.
+// Serve info (arm107) — skip-service matching and the read path.
 //
 // Three layers:
-//  1. attachServeInfo clusters within one document and label over
-//     the non-soft-deleted segments (the triage precedent): deleted
-//     peers never count, other labels never join, and every segment
-//     ends up carrying both fields.
+//  1. attachServeInfoFromDocs matches each served segment against
+//     the clusters of stored segments in its own document (episode
+//     doc, or the series doc for seriesSkip segments): soft-deleted
+//     stored segments never count, other labels never join, and a
+//     served segment with no stored counterpart gets singleton
+//     info. The served array itself is never reclustered.
 //  2. getSegments with { withInfo: true } serves the fields through
-//     merging; a plain getSegments never sees them, and the two
-//     shapes live in separate read-cache entries.
+//     the unchanged base path plus the attach; a plain getSegments
+//     never sees them, and the two shapes live in separate
+//     read-cache entries.
 //  3. The three public read routes (v1 native, v1 SponsorBlock,
 //     legacy /api) ask for the info variant, and the fields reach
-//     the wire on all of them.
+//     the wire on all of them (serve-info-routes.test.js).
 
 jest.mock('axios');
 jest.mock('../../src/repositories/skip.repository', () => ({
@@ -54,47 +57,80 @@ const seg = (overrides = {}) => ({
     source: 'community', reportCount: 0, ...overrides
 });
 
-describe('attachServeInfo — grouping rules', () => {
-    it('counts agreeing peers in the same label cluster', () => {
-        const a = seg({ start: 0, end: 90 });
-        const b = seg({ start: 3, end: 93, source: 'other' });
-        skipService.attachServeInfo([[a, b]]);
-        expect(a.submissionCount).toBe(2);
-        expect(b.submissionCount).toBe(2);
-        expect(a.confidence).toBe(0.55);
+describe('attachServeInfoFromDocs — matching rules', () => {
+    const EP = 'tt0000007:1:1';
+    const SERIES = 'tt0000007';
+    const stored = (overrides = {}) => ({
+        start: 0, end: 90, label: 'Intro', votes: 1, verified: true, reportCount: 0, ...overrides
+    });
+    const servedSeg = (overrides = {}) => ({
+        videoId: EP, start: 0, end: 93, label: 'Intro', votes: 1, verified: true,
+        reportCount: 0, seriesSkip: false, ...overrides
     });
 
-    it('never counts a soft-deleted peer, and the deleted segment itself gets singleton info', () => {
-        const a = seg({ start: 0, end: 90 });
-        const deleted = seg({ start: 1, end: 91, deletedAt: '2026-12-29T00:00:00.000Z' });
-        skipService.attachServeInfo([[a, deleted]]);
-        expect(a.submissionCount).toBe(1);
-        expect(deleted.submissionCount).toBe(1);
-        expect(typeof deleted.confidence).toBe('number');
+    function mockDocs({ episode = null, series = null } = {}) {
+        skipRepository.findByFullId.mockImplementation(async (id) => {
+            if (id === EP && episode) return JSON.parse(JSON.stringify({ fullId: EP, segments: episode }));
+            if (id === SERIES && series) return JSON.parse(JSON.stringify({ fullId: SERIES, segments: series }));
+            return null;
+        });
+    }
+
+    beforeEach(() => {
+        skipRepository.findBySeriesId.mockReset().mockResolvedValue([]);
+        skipRepository.findByFullId.mockReset().mockResolvedValue(null);
     });
 
-    it('keeps labels separate even at identical times', () => {
-        const intro = seg({ label: 'Intro' });
-        const outro = seg({ label: 'Outro' });
-        skipService.attachServeInfo([[intro, outro]]);
-        expect(intro.submissionCount).toBe(1);
-        expect(outro.submissionCount).toBe(1);
+    it('counts the stored cluster behind a served (merged) segment', async () => {
+        mockDocs({ episode: [stored({ end: 90.04 }), stored({ start: 3.22, end: 93.22 })] });
+        const s = servedSeg();
+        await skipService.attachServeInfoFromDocs(EP, [s]);
+        expect(s.submissionCount).toBe(2);
+        // verified, ballotNet 0, cluster of 2: 0.5 + 0.2 + 0.05
+        expect(s.confidence).toBe(0.75);
     });
 
-    it('keeps documents separate: identical segments in different docs do not cluster', () => {
-        const a = seg();
-        const b = seg({ source: 'other' });
-        skipService.attachServeInfo([[a], [b]]);
-        expect(a.submissionCount).toBe(1);
-        expect(b.submissionCount).toBe(1);
+    it('gives singleton info to a served segment with no stored counterpart', async () => {
+        mockDocs({ episode: [stored({ start: 500, end: 590 })] });
+        const s = servedSeg();
+        await skipService.attachServeInfoFromDocs(EP, [s]);
+        expect(s.submissionCount).toBe(1);
+        expect(s.confidence).toBe(0.7);
     });
 
-    it('does not count a peer outside the cluster tolerance', () => {
-        const a = seg({ start: 0, end: 90 });
-        const far = seg({ start: 200, end: 290 });
-        skipService.attachServeInfo([[a, far]]);
-        expect(a.submissionCount).toBe(1);
-        expect(far.submissionCount).toBe(1);
+    it('never counts a soft-deleted stored peer', async () => {
+        mockDocs({
+            episode: [stored({ end: 90.04 }),
+            stored({ start: 3.22, end: 93.22, deletedAt: '2026-12-29T00:00:00.000Z' })]
+        });
+        const s = servedSeg();
+        await skipService.attachServeInfoFromDocs(EP, [s]);
+        expect(s.submissionCount).toBe(1);
+    });
+
+    it('keeps labels separate even at identical times', async () => {
+        mockDocs({ episode: [stored({ label: 'Credits' }), stored({ label: 'Credits', start: 2, end: 92 })] });
+        const s = servedSeg();
+        await skipService.attachServeInfoFromDocs(EP, [s]);
+        expect(s.submissionCount).toBe(1);
+    });
+
+    it('matches a seriesSkip against the series doc, not the episode doc', async () => {
+        mockDocs({
+            episode: [stored({}), stored({ start: 2, end: 92 }), stored({ start: 4, end: 94 })],
+            series: [stored({ seriesSkip: true }), stored({ seriesSkip: true, start: 2, end: 92 })]
+        });
+        const s = servedSeg({ seriesSkip: true });
+        await skipService.attachServeInfoFromDocs(EP, [s]);
+        expect(s.submissionCount).toBe(2);
+    });
+
+    it('attaches singleton info when the document lookup fails', async () => {
+        skipRepository.findBySeriesId.mockRejectedValue(new Error('db down'));
+        const s = servedSeg({ videoId: SERIES });
+        await skipService.attachServeInfoFromDocs(SERIES, [s]);
+        expect(s.submissionCount).toBe(1);
+        expect(s.confidence).toBe(0.7);
     });
 });
 

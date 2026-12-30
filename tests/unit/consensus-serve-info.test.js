@@ -33,10 +33,14 @@ describe('serveInfoForSegment — base and verified bump', () => {
         expect(consensus.serveInfoForSegment(s, [s])).toEqual({ confidence: 0.7, submissionCount: 1 });
     });
 
-    it('a cluster that does not contain the segment counts as a singleton', () => {
+    it('uses the passed cluster size as given; a missing or empty cluster counts as a singleton', () => {
+        // The caller owns passing the segment's own cluster: the
+        // service clusters the segment's document itself, or matches
+        // a served (merged) segment to the stored cluster behind it.
         const s = seg();
-        const strangers = clusterOf(4, seg({ source: 'x' }));
-        expect(consensus.serveInfoForSegment(s, strangers)).toEqual({ confidence: 0.5, submissionCount: 1 });
+        const cluster = clusterOf(4, seg({ source: 'x' }));
+        expect(consensus.serveInfoForSegment(s, cluster).submissionCount).toBe(4);
+        expect(consensus.serveInfoForSegment(s, []).submissionCount).toBe(1);
         expect(consensus.serveInfoForSegment(s, null).submissionCount).toBe(1);
         expect(consensus.serveInfoForSegment(s, undefined).submissionCount).toBe(1);
     });

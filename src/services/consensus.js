@@ -364,7 +364,11 @@ function triageForSegment(seg, docSegments, reputationEntry) {
 // ---------------------------------------------------------------------------
 
 function serveInfoForSegment(seg, cluster) {
-    const members = Array.isArray(cluster) && cluster.includes(seg) ? cluster : [seg];
+    // `cluster` is the cluster this segment represents: its stored
+    // peers including itself when the caller clusters the segment's
+    // own document, or the stored cluster a served (merged) segment
+    // was matched to. Only its size is used.
+    const members = Array.isArray(cluster) && cluster.length ? cluster : [seg];
     const submissionCount = Math.max(1, members.length);
     const ballotNet = ballotNetOf(seg);
     const reports = typeof seg.reportCount === 'number' && Number.isFinite(seg.reportCount) ? seg.reportCount : 0;

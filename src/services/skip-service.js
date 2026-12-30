@@ -187,48 +187,92 @@ function invalidateReadCache(fullId) {
 }
 
 // Serve info (arm107): attach consensus.serveInfoForSegment's
-// confidence and submissionCount to every segment of each collected
-// group. `groups` holds one array per source document (an episode
-// doc, or the series doc's seriesSkip list): clustering runs within
-// a document and label only, over the non-soft-deleted segments,
-// exactly the triage precedent. The fields are attached to the
-// collected copies BEFORE serveSegments/mergeSegments, so they ride
-// the existing object spreads through serving and merging with no
-// new database reads; under MERGE_V2 a merged group is one cluster,
-// so the surviving object carries its cluster's info. Segments
-// excluded from clustering (soft-deleted; invisible under the
-// active flags anyway) still get singleton info so the response
-// shape is uniform.
-function attachServeInfo(groups) {
-    for (const group of groups || []) {
-        if (!Array.isArray(group) || !group.length) continue;
-        const byLabel = new Map();
-        for (const seg of group) {
+// confidence and submissionCount to an already-served segment
+// array. The served array itself is produced by the exact pre-arm107
+// path (baked catalog first, source documents second); this pass
+// only ADDS the two fields, matched against the stored documents:
+// each served segment is compared with the clusters of stored
+// segments in its own document (the episode doc for episode
+// segments, the series doc for seriesSkip segments, the segment's
+// own episode doc on series reads), and the cluster it overlaps
+// (2s tolerance for the serve-time rounding) sets its
+// submissionCount. Baked catalog entries hold segments merged at
+// bake time, and bakes can be stale relative to the documents in
+// either direction, so counts are never computed from the served
+// array itself. A served segment with no stored counterpart
+// (bake-only or fallback-sourced) gets the singleton count. Any
+// failure attaches singleton info instead of failing the read.
+async function attachServeInfoFromDocs(fullId, served) {
+    const applyInfo = (seg, cluster) => {
+        const info = consensus.serveInfoForSegment(seg, cluster);
+        seg.confidence = info.confidence;
+        seg.submissionCount = info.submissionCount;
+    };
+    try {
+        const cleanId = String(fullId).trim();
+        const parts = cleanId.split(':');
+        const isKitsu = cleanId.startsWith('kitsu:');
+        const imdbId = isKitsu ? parts.slice(0, 2).join(':') : parts[0];
+        const isSeriesRequest = parts.length < 3;
+
+        const groups = [];
+        const addGroup = (docFullId, segments, kind) => {
+            if (Array.isArray(segments) && segments.length) groups.push({ fullId: docFullId, segments, kind });
+        };
+        if (isSeriesRequest) {
+            const docs = await skipRepository.findBySeriesId(imdbId);
+            for (const doc of docs || []) {
+                if (doc) addGroup(doc.fullId, doc.segments, 'episode');
+            }
+            const seriesDoc = await skipRepository.findByFullId(imdbId).catch(() => null);
+            if (seriesDoc && !groups.some(g => g.fullId === seriesDoc.fullId)) {
+                addGroup(seriesDoc.fullId, seriesDoc.segments, 'series');
+            }
+        } else {
+            const episodeDoc = await skipRepository.findByFullId(cleanId).catch(() => null);
+            if (episodeDoc) addGroup(cleanId, episodeDoc.segments, 'episode');
+            const seriesDoc = await skipRepository.findByFullId(imdbId).catch(() => null);
+            if (seriesDoc) addGroup(imdbId, seriesDoc.segments, 'series');
+        }
+
+        const clustered = groups.map(g => {
+            const byLabel = new Map();
+            for (const s of g.segments) {
+                if (!s || s.deletedAt || s.deleted) continue;
+                const label = s.label || 'Intro';
+                if (!byLabel.has(label)) byLabel.set(label, []);
+                byLabel.get(label).push(s);
+            }
+            const clusters = new Map();
+            for (const [label, group] of byLabel) clusters.set(label, consensus.clusterSegments(group));
+            return { fullId: g.fullId, kind: g.kind, clusters };
+        });
+
+        for (const seg of served) {
             if (!seg) continue;
             const label = seg.label || 'Intro';
-            if (!byLabel.has(label)) byLabel.set(label, []);
-            byLabel.get(label).push(seg);
-        }
-        const clustered = new Set();
-        for (const labelGroup of byLabel.values()) {
-            const live = labelGroup.filter(s => !s.deletedAt);
-            for (const cluster of consensus.clusterSegments(live)) {
-                for (const seg of cluster) {
-                    const info = consensus.serveInfoForSegment(seg, cluster);
-                    seg.confidence = info.confidence;
-                    seg.submissionCount = info.submissionCount;
-                    clustered.add(seg);
+            let candidates = seg.seriesSkip
+                ? clustered.filter(g => g.kind === 'series')
+                : clustered.filter(g => g.kind === 'episode' && g.fullId === seg.videoId);
+            if (!candidates.length && !seg.seriesSkip) {
+                candidates = clustered.filter(g => g.kind === 'episode');
+            }
+            let best = null;
+            for (const g of candidates) {
+                for (const cluster of g.clusters.get(label) || []) {
+                    const hit = cluster.some(m => m.start <= seg.end + 2 && seg.start <= m.end + 2);
+                    if (hit && (!best || cluster.length > best.length)) best = cluster;
                 }
             }
+            applyInfo(seg, best || [seg]);
         }
-        for (const seg of group) {
-            if (seg && !clustered.has(seg)) {
-                const info = consensus.serveInfoForSegment(seg, [seg]);
-                seg.confidence = info.confidence;
-                seg.submissionCount = info.submissionCount;
-            }
+    } catch (err) {
+        log.warn({ err: err && err.message, fullId }, 'Serve info attach failed; serving singleton info');
+        for (const seg of served) {
+            if (seg) applyInfo(seg, [seg]);
         }
     }
+    return served;
 }
 
 async function getSegments(fullId, opts = {}) {
@@ -245,9 +289,8 @@ async function getSegments(fullId, opts = {}) {
     return segments;
 }
 
-async function getSegmentsUncached(fullId, opts = {}) {
+async function getSegmentsUncachedBase(fullId, opts = {}) {
     await ensureInit();
-    const withInfo = !!(opts && opts.withInfo);
 
     const cleanId = String(fullId).trim();
     let segments = [];
@@ -270,14 +313,7 @@ async function getSegmentsUncached(fullId, opts = {}) {
 
     try {
 
-        // Serve info (arm107): the catalog shortcut is skipped for
-        // the info variant. Baked catalog entries hold segments
-        // already merged at bake time, so cluster sizes computed
-        // from them would undercount the submissions behind a
-        // served timing; the info variant assembles from the source
-        // documents instead (the reads the non-bake path makes),
-        // and the fields are computed per document below.
-        const media = withInfo ? null : await catalogService.getShowByImdbId(imdbId);
+        const media = await catalogService.getShowByImdbId(imdbId);
 
         if (media && media.episodes) {
             if (isSeriesRequest) {
@@ -306,7 +342,6 @@ async function getSegmentsUncached(fullId, opts = {}) {
             docs.forEach(doc => {
                 if (doc.segments) {
                     const epSegments = doc.segments.map(s => ({ ...s, videoId: doc.fullId }));
-                    if (withInfo) attachServeInfo([epSegments]);
                     segments.push(...epSegments);
 
                     const dParts = doc.fullId.split(':');
@@ -337,7 +372,6 @@ async function getSegmentsUncached(fullId, opts = {}) {
             const doc = await episodeFetch;
             if (doc && doc.segments) {
                 segments = doc.segments.map(s => ({ ...s, videoId: cleanId }));
-                if (withInfo) attachServeInfo([segments]);
             }
         }
 
@@ -348,9 +382,6 @@ async function getSegmentsUncached(fullId, opts = {}) {
                 const seriesSkips = seriesDoc.segments.filter(s => s.seriesSkip);
                 if (seriesSkips.length > 0) {
                     const formatted = seriesSkips.map(s => ({ ...s, videoId: cleanId }));
-                    // Series skips cluster within the series doc's
-                    // own list, not against the episode's segments.
-                    if (withInfo) attachServeInfo([formatted]);
                     segments = [...segments, ...formatted];
                 }
             }
@@ -362,6 +393,18 @@ async function getSegmentsUncached(fullId, opts = {}) {
     }
 
     return mergeSegments(serveSegments(segments));
+}
+
+// The serve-info variant (arm107): the base serve runs exactly as
+// it always has, then the two fields are attached from the stored
+// documents (see attachServeInfoFromDocs). Only the public read
+// routes ask for this variant; it is cached under its own key.
+async function getSegmentsUncached(fullId, opts = {}) {
+    const served = await getSegmentsUncachedBase(fullId, opts);
+    if (opts && opts.withInfo && Array.isArray(served) && served.length) {
+        await attachServeInfoFromDocs(fullId, served);
+    }
+    return served;
 }
 
 // After a moderation change, re-bake the episode's catalog entry from
@@ -1667,5 +1710,5 @@ module.exports = {
     serveSegments,
     visibleSegments,
     mergeSegments,
-    attachServeInfo
+    attachServeInfoFromDocs
 };
