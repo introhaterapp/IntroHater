@@ -20,11 +20,15 @@ app.use('/api', router);
 // formatContributorId. Rows carry a display name when known and no
 // savedTime: per-contributor time saved cannot be computed
 // honestly, so the field is gone.
+// arm109: a row with no display name renders a friendly pseudonym
+// from pseudonymFor instead of falling back to the truncated ID;
+// partner identities keep name null (their class label shows).
 userService.getContributorBoard.mockResolvedValue([
     { userId: "635f3e50a3bdada7483f6c2d", segments: 10, votes: 5, name: null },
     { userId: "aabbccddeeff112233445566", segments: 20, votes: 10, name: "Vic" }
 ]);
 userService.formatContributorId.mockImplementation((id) => String(id).slice(0, 8) + '...');
+userService.pseudonymFor.mockImplementation((id) => 'Pseudo' + String(id).slice(0, 4));
 
 describe('GET /api/leaderboard', () => {
     it('should mask userIds', async () => {
@@ -36,7 +40,7 @@ describe('GET /api/leaderboard', () => {
         expect(res.body.users[0].userId).toBe("aabbccdd...");
         expect(res.body.users[0].name).toBe("Vic");
         expect(res.body.users[1].userId).toBe("635f3e50...");
-        expect(res.body.users[1].name).toBeNull();
+        expect(res.body.users[1].name).toBe("Pseudo635f");
         expect(res.body.users[0]).not.toHaveProperty('savedTime');
     });
 });
