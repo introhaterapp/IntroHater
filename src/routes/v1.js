@@ -619,7 +619,7 @@ async function handleAbsenceSubmission(req, res, userId, eventExtra) {
         return res.status(201).json({
             message: "Absence submitted for moderation",
             status: "pending",
-            absence: { videoId, label: result.assertion.label, status: "pending" }
+            absence: { id: String(result.assertion._id), videoId, label: result.assertion.label, status: "pending" }
         });
     } catch (error) {
         if (error && error.isValidationError) {
