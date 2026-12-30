@@ -37,9 +37,15 @@
 // the caller must await, and a failed flush drops the batch silently
 // — an analytics failure must never slow or break a real request.
 //
-// Retention: raw events are kept indefinitely (owner decision,
-// Dec 20 2026 — the dataset itself is the asset). There is NO TTL.
-// Performance is protected with indexes, not deletion. Daily rollups
+// Retention: raw events expire 7 days after they land, via a TTL
+// index on ts (owner decision, Dec 30 2026, superseding the Dec 20
+// keep-forever call: a rate-limit storm of Jellyfin library scans
+// turned per-request 429 rows into some 200 MB and filled the
+// database). Error events with status 429 are not stored raw at
+// all: they are counted into `dailyEventCounters` (one document per
+// day and endpoint) and merged into the day's rollup by rollupDay,
+// so the permanent aggregates keep exact 429 counts without the
+// raw rows. Daily rollups
 // into `dailyEventStats` (see rollupDay) are permanent aggregates:
 // totals by type, lookup hit/miss, per-client splits, per-source
 // served counts, error counts per endpoint+status, and the day's
@@ -79,6 +85,9 @@ function sourcesForSegments(segments) {
     return [...tags].sort();
 }
 const VIDEO_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9:_-]{0,63}$/;
+// Raw events expire this long after they land (owner decision,
+// Dec 30 2026). Enforced by the TTL index in ensureIndexes.
+const EVENT_TTL_SECONDS = 7 * 24 * 60 * 60;
 const FLUSH_SIZE = 100;
 const FLUSH_MS = 1000;
 const TOP_MISSES_LIMIT = 25;
@@ -283,15 +292,47 @@ function sanitizeEvent(input) {
 let buffer = [];
 let flushTimer = null;
 let indexesEnsured = false;
+// Rate-limit (429) error tallies, keyed `${date}|${endpoint}`.
+// 429s arrive in storms (a client scanning a whole library past
+// the rate limit) and carry no per-request signal worth a raw row,
+// so they are counted here and flushed into `dailyEventCounters`
+// alongside the event batches; rollupDay merges the counts into
+// the day's errors and errorsByEndpoint.
+let rateLimitTally = new Map();
 
+function tallyRateLimit(doc) {
+    const key = `${hstDateKey(doc.ts)}|${doc.endpoint || 'unknown'}`;
+    rateLimitTally.set(key, (rateLimitTally.get(key) || 0) + 1);
+}
+
+function tallySize() {
+    let n = 0;
+    for (const v of rateLimitTally.values()) n += v;
+    return n;
+}
+
+// The index set is deliberately small: every index is paid for in
+// database space against the Atlas cap, and the mass-delete bloat
+// of Dec 30 2026 showed a fat index set can outweigh the data.
+//   { type, ts }     the nightly behavior pass and error reads
+//                    slice by type inside a time window.
+//   { videoId, type, ts }
+//                    automod's plays-in-the-last-7-days count for
+//                    one episode.
+//   { ts } + TTL     rollupDay's per-day range scans, and the 7-day
+//                    raw-event expiry itself.
+// The old { visitor, ts } index is gone: nothing reads events by
+// visitor (the field is still stored for the day a readout wants
+// it), and the old plain { ts } index is superseded by the TTL
+// one. Legacy indexes are not removed by createIndex; the arm115
+// deploy dropped them by name.
 async function ensureIndexes(col) {
     if (indexesEnsured) return;
     indexesEnsured = true;
     try {
         await col.createIndex({ type: 1, ts: -1 });
         await col.createIndex({ videoId: 1, type: 1, ts: -1 });
-        await col.createIndex({ visitor: 1, ts: -1 });
-        await col.createIndex({ ts: -1 });
+        await col.createIndex({ ts: 1 }, { expireAfterSeconds: EVENT_TTL_SECONDS });
     } catch {
         // Index creation is best-effort; writes must not depend on it.
     }
@@ -299,21 +340,46 @@ async function ensureIndexes(col) {
 
 async function flush() {
     if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
-    if (!buffer.length) return;
     const batch = buffer;
     buffer = [];
-    try {
-        const col = await mongoService.getCollection('events');
-        if (!col) return;
-        await ensureIndexes(col);
-        await col.insertMany(batch, { ordered: false });
-    } catch {
-        // Dropped on purpose: analytics never breaks the product.
+    const tally = rateLimitTally;
+    rateLimitTally = new Map();
+    if (batch.length) {
+        try {
+            const col = await mongoService.getCollection('events');
+            if (col) {
+                await ensureIndexes(col);
+                await col.insertMany(batch, { ordered: false });
+            }
+        } catch {
+            // Dropped on purpose: analytics never breaks the product.
+        }
+    }
+    if (tally.size) {
+        try {
+            const counters = await mongoService.getCollection('dailyEventCounters');
+            if (counters) {
+                await Promise.all([...tally.entries()].map(([key, count]) => {
+                    const sep = key.indexOf('|');
+                    return counters.updateOne(
+                        { _id: key },
+                        {
+                            $inc: { count },
+                            $setOnInsert: { date: key.slice(0, sep), endpoint: key.slice(sep + 1), status: 429 }
+                        },
+                        { upsert: true }
+                    );
+                }));
+            }
+        } catch {
+            // Best-effort like the events themselves: a lost tally
+            // undercounts a day's 429s, it never breaks a request.
+        }
     }
 }
 
 function scheduleFlush() {
-    if (buffer.length >= FLUSH_SIZE) {
+    if (buffer.length + tallySize() >= FLUSH_SIZE) {
         flush();
         return;
     }
@@ -330,6 +396,11 @@ function record(input) {
     try {
         const doc = sanitizeEvent(input);
         if (!doc) return;
+        if (doc.type === 'error' && doc.status === 429) {
+            tallyRateLimit(doc);
+            scheduleFlush();
+            return;
+        }
         buffer.push(doc);
         scheduleFlush();
     } catch {
@@ -460,6 +531,26 @@ async function rollupDay(dateKey) {
         { projection: { _id: 0, type: 1, ts: 1, client: 1, hit: 1, sources: 1, videoId: 1, durationSec: 1, endpoint: 1, status: 1 } }
     ).toArray();
     const summary = summarizeDay(events, dateKey);
+    // Merge the day's counted-not-stored 429s (see tallyRateLimit):
+    // the rollup must read exactly as if those rejections had been
+    // raw rows, so the error totals and per-endpoint buckets are
+    // identical either way.
+    const countersCol = await mongoService.getCollection('dailyEventCounters');
+    if (countersCol) {
+        const counters = await countersCol.find({ date: dateKey }).toArray();
+        if (counters.length) {
+            const byKey = new Map(summary.errorsByEndpoint.map(e => [`${e.endpoint}|${e.status}`, e]));
+            for (const c of counters) {
+                const count = c.count || 0;
+                if (!count) continue;
+                summary.errors += count;
+                const key = `${c.endpoint || 'unknown'}|429`;
+                if (byKey.has(key)) byKey.get(key).count += count;
+                else byKey.set(key, { endpoint: c.endpoint || 'unknown', status: 429, count });
+            }
+            summary.errorsByEndpoint = [...byKey.values()].sort((a, b) => b.count - a.count);
+        }
+    }
     const rollups = await mongoService.getCollection('dailyEventStats');
     if (rollups) {
         await rollups.updateOne(
@@ -563,5 +654,7 @@ module.exports = {
     hstDayRange,
     rollupDay,
     getEventSummary,
-    _buffer: () => buffer
+    EVENT_TTL_SECONDS,
+    _buffer: () => buffer,
+    _rateLimitTally: () => rateLimitTally
 };

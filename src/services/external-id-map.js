@@ -75,6 +75,7 @@
 const axios = require('axios');
 const { LRUCache } = require('lru-cache');
 const repository = require('../repositories/external-id-map.repository');
+const { assertBuildWithinBudget } = require('../utils/build-budget');
 const log = require('../utils/logger').server;
 
 const FRIBB_URL = process.env.EXTERNAL_ID_FRIBB_URL
@@ -290,6 +291,14 @@ async function refresh() {
         // catalog) trips the floor below and keeps the old map.
         const ourShows = await repository.findOurShowIds();
         const docs = built.filter(d => ourShows.has(d.imdbId));
+        // Budget guard: the stored map may hold a show entry plus
+        // season entries per carried show (about 2.2x in practice),
+        // never an unbounded multiple of the catalog it serves. A
+        // build that escapes the intersect lands here and is
+        // refused whole, like the floor below.
+        assertBuildWithinBudget({
+            label: 'external ID dataset', built: docs.length, source: ourShows.size, maxPerSource: 8
+        });
         if (docs.length < MIN_ENTRIES) {
             throw new Error(`external ID dataset build produced ${docs.length} entries, below the ${MIN_ENTRIES} floor; keeping the previous map`);
         }

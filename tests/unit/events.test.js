@@ -10,9 +10,14 @@ const mockRollupCollection = {
     updateOne: jest.fn(async () => ({})),
     find: jest.fn(() => ({ sort: () => ({ limit: () => ({ toArray: async () => [] }) }) }))
 };
+const mockCountersCollection = {
+    updateOne: jest.fn(async () => ({})),
+    find: jest.fn(() => ({ toArray: async () => [] }))
+};
 const mockCollections = {
     events: mockEventsCollection,
-    dailyEventStats: mockRollupCollection
+    dailyEventStats: mockRollupCollection,
+    dailyEventCounters: mockCountersCollection
 };
 
 jest.mock('../../src/services/mongodb', () => ({
@@ -290,5 +295,67 @@ describe('events rollupDay + path normalization', () => {
             expect.objectContaining({ $set: expect.objectContaining({ date: '2026-12-20', lookupMisses: 2 }) }),
             { upsert: true }
         );
+    });
+});
+
+describe('events 429 handling (arm115)', () => {
+    it('counts 429 error events instead of storing them raw', async () => {
+        events.record({ type: 'error', endpoint: '/api/v1/segments/:id', status: 429 });
+        events.record({ type: 'error', endpoint: '/api/v1/segments/:id', status: 429 });
+        events.record({ type: 'error', endpoint: '/api/search', status: 429 });
+        events.record({ type: 'error', endpoint: '/api/v1/segments/:id', status: 404 });
+
+        const docs = await drainAndCollect();
+        // Only the genuine 404 lands as a raw row.
+        expect(docs).toHaveLength(1);
+        expect(docs[0]).toMatchObject({ type: 'error', status: 404 });
+
+        const today = hstDateKey();
+        expect(mockCountersCollection.updateOne).toHaveBeenCalledTimes(2);
+        expect(mockCountersCollection.updateOne).toHaveBeenCalledWith(
+            { _id: `${today}|/api/v1/segments/:id` },
+            { $inc: { count: 2 }, $setOnInsert: { date: today, endpoint: '/api/v1/segments/:id', status: 429 } },
+            { upsert: true }
+        );
+        expect(mockCountersCollection.updateOne).toHaveBeenCalledWith(
+            { _id: `${today}|/api/search` },
+            { $inc: { count: 1 }, $setOnInsert: { date: today, endpoint: '/api/search', status: 429 } },
+            { upsert: true }
+        );
+        expect(events._rateLimitTally().size).toBe(0);
+    });
+
+    it('merges counted 429s into the day rollup as if they were raw rows', async () => {
+        mockEventsCollection.find.mockReturnValueOnce({
+            toArray: async () => ([
+                { type: 'error', endpoint: '/api/v1/segments/:id', status: 500 }
+            ])
+        });
+        mockCountersCollection.find.mockReturnValueOnce({
+            toArray: async () => ([
+                { date: '2026-12-20', endpoint: '/api/v1/segments/:id', status: 429, count: 41 },
+                { date: '2026-12-20', endpoint: '/api/search', status: 429, count: 3 }
+            ])
+        });
+        const summary = await events.rollupDay('2026-12-20');
+        expect(summary.errors).toBe(45);
+        expect(summary.errorsByEndpoint).toEqual([
+            { endpoint: '/api/v1/segments/:id', status: 429, count: 41 },
+            { endpoint: '/api/search', status: 429, count: 3 },
+            { endpoint: '/api/v1/segments/:id', status: 500, count: 1 }
+        ]);
+    });
+
+    it('ensures the 7-day TTL index and not the retired indexes', async () => {
+        let fresh;
+        jest.isolateModules(() => { fresh = require('../../src/services/events'); });
+        fresh.record({ type: 'play', videoId: 'tt0903747' });
+        await fresh.flush();
+        expect(mockEventsCollection.createIndex).toHaveBeenCalledWith(
+            { ts: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 }
+        );
+        const specs = mockEventsCollection.createIndex.mock.calls.map(c => JSON.stringify(c[0]));
+        expect(specs).not.toContain(JSON.stringify({ visitor: 1, ts: -1 }));
+        expect(specs).not.toContain(JSON.stringify({ ts: -1 }));
     });
 });

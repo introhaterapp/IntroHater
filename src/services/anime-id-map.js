@@ -53,6 +53,7 @@
 const axios = require('axios');
 const { LRUCache } = require('lru-cache');
 const repository = require('../repositories/anime-id-map.repository');
+const { assertBuildWithinBudget } = require('../utils/build-budget');
 const log = require('../utils/logger').server;
 
 const DATASET_URL = process.env.ANIME_ID_MAP_URL
@@ -131,6 +132,16 @@ async function refresh() {
             maxContentLength: 64 * 1024 * 1024
         });
         const entries = buildEntries(res.data);
+        // Budget guard: buildEntries yields at most one entry per
+        // dataset row by construction, so a build larger than its
+        // own download means the transform changed shape; refuse
+        // it whole rather than bake the surprise.
+        assertBuildWithinBudget({
+            label: 'anime ID dataset',
+            built: entries.length,
+            source: Array.isArray(res.data) ? res.data.length : 0,
+            maxPerSource: 1
+        });
         if (entries.length < MIN_ENTRIES) {
             throw new Error(`anime ID dataset build produced ${entries.length} entries, below the ${MIN_ENTRIES} floor; keeping the previous map`);
         }
