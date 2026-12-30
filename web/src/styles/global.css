@@ -674,3 +674,65 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
 @media (max-width: 720px) { .show-queue-grid { grid-template-columns: 1fr; } }
 .show-absent { margin-top: 22px; }
 .show-absent h3 { font-size: 1rem; margin-bottom: 4px; }
+
+/* Show page redesign (arm112): artwork header, coverage summary,
+   and the coverage grid. The header is a card in the site language
+   (paper ground, amber accent) with the show's backdrop washed
+   behind the paper gradient; the poster sits at the left, and a
+   designed title tile takes its place when a show has no poster
+   or the art fails to load. */
+.show-hero { position: relative; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow-card); margin-bottom: 22px; }
+.show-hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.show-hero-inner { position: relative; display: flex; gap: 22px; padding: 22px; background: linear-gradient(100deg, rgba(247, 244, 238, 0.97) 34%, rgba(247, 244, 238, 0.86) 66%, rgba(247, 244, 238, 0.6)); }
+.show-poster { flex: 0 0 auto; width: 148px; }
+.show-poster img { width: 148px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; box-shadow: 0 8px 24px rgba(29, 26, 22, 0.25); }
+.show-poster-skl { width: 148px; height: 222px; border-radius: 10px; flex: 0 0 auto; }
+.show-tile { width: 148px; aspect-ratio: 2 / 3; border-radius: 10px; background: #ece5d3; border: 1px solid var(--border-bright); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px; text-align: center; }
+.show-tile-mono { font-family: var(--mono); font-size: 2rem; font-weight: 600; color: var(--accent-text); line-height: 1; }
+.show-tile-title { font-size: 0.82rem; font-weight: 650; color: var(--text); line-height: 1.3; }
+.show-hero-main { flex: 1; min-width: 0; }
+.show-hero-main .page-hero-title { margin-bottom: 6px; }
+.show-hero-state { margin: 14px 0 0; font-weight: 600; color: var(--muted); }
+.show-stats { display: flex; flex-wrap: wrap; gap: 14px 30px; margin-top: 18px; }
+.show-stat { display: flex; flex-direction: column; gap: 1px; }
+.show-stat-num { font-family: var(--mono); font-size: 1.45rem; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.show-stat-label { color: var(--muted); font-size: 0.88rem; }
+@media (max-width: 640px) {
+    .show-hero-inner { gap: 14px; padding: 16px; }
+    .show-poster, .show-poster img, .show-tile { width: 96px; }
+    .show-poster-skl { width: 96px; height: 144px; }
+    .show-tile-mono { font-size: 1.4rem; }
+    .show-stats { gap: 10px 20px; }
+    .show-stat-num { font-size: 1.2rem; }
+}
+
+/* Coverage grid (arm112): one cell per episode, colored by state.
+   Timed is solid amber, partly timed is an amber tint, missing is
+   a hollow dashed cell, and confirmed-none (the arm109 absence
+   flags) is a quiet filled cell, distinct from missing so a show
+   that genuinely has no intro never reads as unfinished work. */
+.cov-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; color: var(--muted); font-size: 0.88rem; margin: 2px 0 6px; }
+.cov-legend > span { display: inline-flex; align-items: center; gap: 7px; }
+.cov-swatch { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.cov-legend-note { font-style: italic; }
+.cov-season { scroll-margin-top: calc(var(--header-h) + 14px); }
+.cov-season-title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.cov-season-count { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+.cov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin: 4px 0 14px; }
+.cov-cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 0.85rem; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.cov-cell:hover { border-color: var(--accent); }
+.cov-cell.is-open { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cov-complete { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 700; }
+.cov-partial { background: #f9e7bd; border-color: var(--accent); }
+.cov-missing { background: var(--surface); border: 1px dashed var(--border-bright); color: var(--muted); }
+.cov-none { background: #eae5d9; border-color: var(--border); color: var(--muted); }
+.cov-detail { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 12px 14px; margin: 0 0 16px; }
+.cov-detail-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.cov-detail-state { font-weight: 650; }
+.tl { position: relative; height: 26px; background: #fbf9f4; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.tl-seg { position: absolute; top: 4px; bottom: 4px; border-radius: 4px; background: var(--accent-hover); }
+.tl-seg.is-verified { background: var(--accent); }
+.tl-axis { display: flex; justify-content: space-between; color: var(--muted); font-family: var(--mono); font-size: 0.72rem; margin: 3px 1px 8px; }
+@media (prefers-reduced-motion: reduce) {
+    .cov-cell { transition: none; }
+}

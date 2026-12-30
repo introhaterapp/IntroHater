@@ -200,11 +200,10 @@ export default function CatalogApp() {
                                 {rows.map((row) => (
                                     <tr key={row[4]}>
                                         <td>
-                                            {row[3] > 0 ? (
-                                                <button class="catalog-title-link" type="button" onClick={() => openShow(row[0], row[4])}>
-                                                    {row[0]}
-                                                </button>
-                                            ) : row[0]}
+                                            {/* arm112: the title links to the show's own
+                                                page; the View button keeps opening the
+                                                modal, so both paths stay one click away. */}
+                                            <a class="catalog-title-link" href={`/show/${row[4]}`}>{row[0]}</a>
                                             {/* arm111: same-title rows (the two One Piece
                                                 entries, the two Dragon Ball Z entries) were
                                                 indistinguishable; the IMDb ID chip tells
@@ -307,7 +306,8 @@ export default function CatalogApp() {
                                 </table>
                             </div>
                         )}
-                        <button class="btn btn-secondary" style={{ width: '100%', marginTop: '16px' }} type="button" onClick={() => setModal(null)}>Close</button>
+                        <a class="btn btn-primary" style={{ display: 'block', width: '100%', marginTop: '16px', textAlign: 'center' }} href={`/show/${modal.id}`}>Full show page</a>
+                        <button class="btn btn-secondary" style={{ width: '100%', marginTop: '10px' }} type="button" onClick={() => setModal(null)}>Close</button>
                     </div>
                 </div>
             )}

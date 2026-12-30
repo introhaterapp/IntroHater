@@ -1,21 +1,29 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import EpisodeBreakdown, { fmtTime, groupSegmentsByVideo } from './EpisodeBreakdown';
+import { fmtTime, groupSegmentsByVideo } from './EpisodeBreakdown';
+import CoverageGrid from './CoverageGrid';
 
-// Universal show page (arm110). One built page serves every
-// /show/<id> URL; this island reads the ID from the path and
-// renders the show behind it:
+// Universal show page (arm110), redesigned in arm112. One built
+// page serves every /show/<id> URL; this island reads the ID from
+// the path and renders the show behind it:
 //
 // - identity (title, year, every known ID form, carried or not)
 //   comes from /api/v1/universe/<id>, the resolver shared with
 //   the server route that let the request through;
-// - a carried show renders the same per-episode breakdown as
-//   the catalog modal (arm108), from the same two endpoints,
-//   with the modal's flat-list fallback when the show has no
-//   episode list (a movie, or a failed worklist fetch);
-// - a show we do not carry yet renders its work-queue state:
-//   what a complete entry needs, stated at the level the data
-//   supports (never an invented episode list), with the
-//   Contribute path one click away.
+// - the header carries the show's poster and backdrop artwork
+//   (Metahub, the same keyless source the catalog posters use),
+//   the ID chips, and a coverage summary, so the state of the
+//   show reads in one screen. Art that is missing or fails to
+//   load falls back to a designed title tile, never a broken
+//   image or an empty hole;
+// - a carried show renders the coverage grid (CoverageGrid):
+//   one cell per episode colored by state, with the episode's
+//   skip times on a timeline one tap away. The flat segment list
+//   remains the fallback when the show has no episode list (a
+//   movie, or a failed worklist fetch);
+// - a show we do not carry yet gets the same header treatment
+//   above its work-queue state: what a complete entry needs,
+//   stated at the level the data supports (never an invented
+//   episode list), with the Contribute path one click away.
 
 type Identity = {
     canonicalId: string;
@@ -37,6 +45,11 @@ function idFromPath(): string {
     return parts.length >= 2 ? decodeURIComponent(parts[1]) : '';
 }
 
+function tileInitials(title: string): string {
+    const words = title.split(/\s+/).filter(Boolean);
+    return words.slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('') || '?';
+}
+
 export default function ShowApp() {
     const [phase, setPhase] = useState<'loading' | 'ready' | 'notfound' | 'error'>('loading');
     const [identity, setIdentity] = useState<Identity | null>(null);
@@ -45,6 +58,8 @@ export default function ShowApp() {
     const [episodesOk, setEpisodesOk] = useState(false);
     const [animeIds, setAnimeIds] = useState<AnimeEntry[]>([]);
     const [segLoading, setSegLoading] = useState(false);
+    const [posterOk, setPosterOk] = useState(true);
+    const [bgOk, setBgOk] = useState(true);
 
     useEffect(() => {
         const id = idFromPath();
@@ -120,9 +135,14 @@ export default function ShowApp() {
     if (phase === 'loading') {
         return (
             <div class="show-app" role="status" aria-label="Loading the show">
-                <div class="page-hero">
-                    <div class="skl" style={{ width: '38%', height: '34px' }} />
-                    <div class="skl" style={{ width: '55%', height: '16px', marginTop: '12px' }} />
+                <div class="show-hero">
+                    <div class="show-hero-inner">
+                        <div class="skl show-poster-skl" />
+                        <div style={{ flex: 1 }}>
+                            <div class="skl" style={{ width: '38%', height: '34px' }} />
+                            <div class="skl" style={{ width: '55%', height: '16px', marginTop: '12px' }} />
+                        </div>
+                    </div>
                 </div>
                 <div class="skeleton-rows">
                     {Array.from({ length: 5 }, (_, i) => (
@@ -176,29 +196,86 @@ export default function ShowApp() {
     const absentRows = episodesOk
         ? episodes.filter((ep) => ep.absent && Object.keys(ep.absent).length > 0)
         : [];
+    const coveragePct = episodesOk && episodes.length > 0
+        ? Math.round((coveredEpisodes / episodes.length) * 100)
+        : 0;
+    const posterUrl = identity.imdbId
+        ? `https://images.metahub.space/poster/medium/${identity.imdbId}/img`
+        : null;
+    const backdropUrl = identity.imdbId
+        ? `https://images.metahub.space/background/medium/${identity.imdbId}/img`
+        : null;
 
     return (
         <div class="show-app">
-            <div class="page-hero">
-                <p class="eyebrow">{identity.carried ? 'Show page' : 'Show page · in the work queue'}</p>
-                <h1 class="page-hero-title">{title}</h1>
-                <p class="page-hero-subtitle">
-                    {[identity.year ? String(identity.year) : null, isMovie ? 'Movie' : 'Series']
-                        .filter(Boolean)
-                        .join(' · ')}
-                    {identity.carried && identity.totalSegments > 0
-                        ? ` · ${identity.totalSegments.toLocaleString('en-US')} skip times recorded`
-                        : ''}
-                </p>
-                <div class="show-ids">
-                    {identity.imdbId && (
-                        <a class="badge" href={`https://www.imdb.com/title/${identity.imdbId}/`} target="_blank" rel="noreferrer">IMDb {identity.imdbId}</a>
-                    )}
-                    {identity.tmdbId && !isMovie && (
-                        <a class="badge" href={`https://www.themoviedb.org/tv/${identity.tmdbId}`} target="_blank" rel="noreferrer">TMDB {identity.tmdbId}</a>
-                    )}
-                    {identity.tmdbId && isMovie && <span class="badge">TMDB {identity.tmdbId}</span>}
-                    {identity.tvdbId && <span class="badge">TVDB {identity.tvdbId}</span>}
+            <div class="show-hero">
+                {backdropUrl && bgOk && (
+                    <img class="show-hero-bg" src={backdropUrl} alt="" onError={() => setBgOk(false)} />
+                )}
+                <div class="show-hero-inner">
+                    <div class="show-poster">
+                        {posterUrl && posterOk ? (
+                            <img src={posterUrl} alt={`${title} poster`} onError={() => setPosterOk(false)} />
+                        ) : (
+                            <div class="show-tile" role="img" aria-label={`${title} poster placeholder`}>
+                                <span class="show-tile-mono">{tileInitials(title)}</span>
+                                <span class="show-tile-title">{title}</span>
+                            </div>
+                        )}
+                    </div>
+                    <div class="show-hero-main">
+                        <p class="eyebrow">{identity.carried ? 'Show page' : 'Show page · in the work queue'}</p>
+                        <h1 class="page-hero-title">{title}</h1>
+                        <p class="page-hero-subtitle">
+                            {[identity.year ? String(identity.year) : null, isMovie ? 'Movie' : 'Series']
+                                .filter(Boolean)
+                                .join(' · ')}
+                            {identity.carried && identity.totalSegments > 0
+                                ? ` · ${identity.totalSegments.toLocaleString('en-US')} skip times recorded`
+                                : ''}
+                        </p>
+                        <div class="show-ids">
+                            {identity.imdbId && (
+                                <a class="badge" href={`https://www.imdb.com/title/${identity.imdbId}/`} target="_blank" rel="noreferrer">IMDb {identity.imdbId}</a>
+                            )}
+                            {identity.tmdbId && !isMovie && (
+                                <a class="badge" href={`https://www.themoviedb.org/tv/${identity.tmdbId}`} target="_blank" rel="noreferrer">TMDB {identity.tmdbId}</a>
+                            )}
+                            {identity.tmdbId && isMovie && <span class="badge">TMDB {identity.tmdbId}</span>}
+                            {identity.tvdbId && <span class="badge">TVDB {identity.tvdbId}</span>}
+                        </div>
+                        {identity.carried && episodesOk && episodes.length > 0 && (
+                            <div class="show-stats">
+                                <div class="show-stat">
+                                    <span class="show-stat-num">{episodes.length.toLocaleString('en-US')}</span>
+                                    <span class="show-stat-label">episodes tracked</span>
+                                </div>
+                                <div class="show-stat">
+                                    <span class="show-stat-num">{coveredEpisodes.toLocaleString('en-US')}</span>
+                                    <span class="show-stat-label">episodes with timings</span>
+                                </div>
+                                <div class="show-stat">
+                                    <span class="show-stat-num">{identity.totalSegments.toLocaleString('en-US')}</span>
+                                    <span class="show-stat-label">skip times</span>
+                                </div>
+                                <div class="show-stat">
+                                    <span class="show-stat-num">{coveragePct}%</span>
+                                    <span class="show-stat-label">of episodes timed</span>
+                                </div>
+                            </div>
+                        )}
+                        {identity.carried && !(episodesOk && episodes.length > 0) && identity.totalSegments > 0 && (
+                            <div class="show-stats">
+                                <div class="show-stat">
+                                    <span class="show-stat-num">{identity.totalSegments.toLocaleString('en-US')}</span>
+                                    <span class="show-stat-label">skip times</span>
+                                </div>
+                            </div>
+                        )}
+                        {!identity.carried && (
+                            <p class="show-hero-state">No skip times yet. This {isMovie ? 'movie is' : 'show is'} in the public work queue.</p>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -225,15 +302,9 @@ export default function ShowApp() {
 
             {identity.carried && (
                 <div>
-                    {episodesOk && episodes.length > 0 && (
-                        <p class="show-coverage">
-                            Skip times are recorded for {coveredEpisodes.toLocaleString('en-US')} of {episodes.length.toLocaleString('en-US')} tracked episodes.
-                            Lines marked Missing are the ones still open in the work queue.
-                        </p>
-                    )}
                     {segLoading && <p class="text-muted">Loading skip times...</p>}
                     {!segLoading && episodesOk && episodes.length > 0 && identity.imdbId && (
-                        <EpisodeBreakdown showId={identity.imdbId} episodes={episodes} segByVideo={segByVideo} segments={segments} seasonNav />
+                        <CoverageGrid showId={identity.imdbId} episodes={episodes} segByVideo={segByVideo} segments={segments} />
                     )}
                     {!segLoading && !(episodesOk && episodes.length > 0) && sortedSegments.length === 0 && (
                         <p class="text-muted">No segments found.</p>
