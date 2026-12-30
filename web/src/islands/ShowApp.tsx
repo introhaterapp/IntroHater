@@ -23,7 +23,7 @@ type Identity = {
     tmdbId: number | null;
     tvdbId: number | null;
     title: string | null;
-    year: number | null;
+    year: number | string | null;
     type: string | null;
     carried: boolean;
     totalSegments: number;
