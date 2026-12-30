@@ -182,3 +182,109 @@ describe('refresh lifecycle', () => {
         expect(service.getByImdb('tt0903747')).toBeNull();
     });
 });
+
+describe('snapshot', () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+
+    let snapshotPath;
+
+    function mockSparql() {
+        axios.get.mockImplementation(async (url, opts) => {
+            const q = opts.params.query;
+            if (q.includes('wdt:P4983 ?anchor')) return sparqlResponse(BB_TMDB_SET);
+            if (q.includes('wdt:P4835 ?anchor')) return sparqlResponse(BB_TVDB_SET);
+            return sparqlResponse(IMDB_SET);
+        });
+    }
+
+    const SNAPSHOT_RECORDS = [
+        { imdbId: 'tt0903747', tmdbId: 1396, tvdbId: 81189, title: 'Breaking Bad', year: 2008 },
+        { imdbId: null, tmdbId: null, tvdbId: 999001, title: 'Tvdb Only Show', year: 1999 },
+        { imdbId: 'tt0000010', tmdbId: null, tvdbId: null, title: 'Imdb Only Show', year: 1975 },
+        { imdbId: 'tt0000011', tmdbId: 777001, tvdbId: null, title: 'Ambiguous One', year: null },
+        { imdbId: 'tt0000012', tmdbId: 777001, tvdbId: null, title: 'Ambiguous Two', year: null }
+    ];
+
+    beforeEach(() => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'show-universe-'));
+        snapshotPath = path.join(dir, 'snapshot.json');
+        process.env.SHOW_UNIVERSE_SNAPSHOT_PATH = snapshotPath;
+        jest.resetModules();
+        axios = require('axios');
+        service = require('../../src/services/show-universe');
+    });
+
+    afterEach(() => {
+        delete process.env.SHOW_UNIVERSE_SNAPSHOT_PATH;
+        delete process.env.SHOW_UNIVERSE_BOOT_RETRY_MS;
+    });
+
+    test('a successful refresh persists a snapshot a fresh process can load', async () => {
+        mockSparql();
+        await service.refresh();
+        expect(fs.existsSync(snapshotPath)).toBe(true);
+
+        jest.resetModules();
+        const fresh = require('../../src/services/show-universe');
+        expect(fresh.getStats().built).toBe(false);
+        expect(fresh.loadSnapshot()).toBe(true);
+        expect(fresh.getByTmdb(1396)).toMatchObject({ title: 'Breaking Bad', year: 2008 });
+        expect(fresh.getByTvdb(999001).title).toBe('Tvdb Only Show');
+        expect(fresh.getStats().total).toBe(5);
+    });
+
+    test('a loaded snapshot keeps the live build strictness', () => {
+        fs.writeFileSync(snapshotPath, JSON.stringify({ builtAt: new Date().toISOString(), records: SNAPSHOT_RECORDS }));
+        expect(service.loadSnapshot()).toBe(true);
+        // TMDB 777001 is claimed by two records that disagree on IMDb.
+        expect(service.getByTmdb(777001)).toBeNull();
+        expect(service.getByImdb('tt0000011').title).toBe('Ambiguous One');
+    });
+
+    test('a snapshot below the floor is ignored', () => {
+        fs.writeFileSync(snapshotPath, JSON.stringify({ builtAt: new Date().toISOString(), records: SNAPSHOT_RECORDS.slice(0, 2) }));
+        expect(service.loadSnapshot()).toBe(false);
+        expect(service.getStats().built).toBe(false);
+        expect(service.getByImdb('tt0903747')).toBeNull();
+    });
+
+    test('a snapshot with an unparseable date still serves and reads as stale', async () => {
+        fs.writeFileSync(snapshotPath, JSON.stringify({ builtAt: 'not a date', records: SNAPSHOT_RECORDS }));
+        expect(service.loadSnapshot()).toBe(true);
+        expect(service.getByImdb('tt0903747')).toMatchObject({ title: 'Breaking Bad' });
+        expect(service.getStats().builtAt.getTime()).toBe(0);
+    });
+
+    test('SHOW_UNIVERSE=off loads no snapshot and writes none', async () => {
+        fs.writeFileSync(snapshotPath, JSON.stringify({ builtAt: new Date().toISOString(), records: SNAPSHOT_RECORDS }));
+        process.env.SHOW_UNIVERSE = 'off';
+        jest.resetModules();
+        service = require('../../src/services/show-universe');
+        expect(service.loadSnapshot()).toBe(false);
+        expect(service.getStats().built).toBe(false);
+    });
+
+    test('boot retry keeps building until a build lands', async () => {
+        process.env.SHOW_UNIVERSE_BOOT_RETRY_MS = '5';
+        jest.resetModules();
+        axios = require('axios');
+        service = require('../../src/services/show-universe');
+        let attempts = 0;
+        axios.get.mockImplementation(async (url, opts) => {
+            attempts += 1;
+            if (attempts <= 6) throw new Error('wikidata down');
+            const q = opts.params.query;
+            if (q.includes('wdt:P4983 ?anchor')) return sparqlResponse(BB_TMDB_SET);
+            if (q.includes('wdt:P4835 ?anchor')) return sparqlResponse(BB_TVDB_SET);
+            return sparqlResponse(IMDB_SET);
+        });
+        service.startRefresher();
+        for (let i = 0; i < 100 && !service.getStats().built; i++) {
+            await new Promise(r => setTimeout(r, 20));
+        }
+        expect(service.getStats().built).toBe(true);
+        expect(service.getByImdb('tt0903747')).toMatchObject({ title: 'Breaking Bad' });
+    });
+});

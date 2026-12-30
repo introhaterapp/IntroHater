@@ -25,20 +25,34 @@
 // identity that resolves through our ID maps, plus a title and a
 // year). TVDB proper needs an API key we do not hold.
 //
-// Storage discipline: the universe lives IN MEMORY ONLY. Nothing
-// is written to the database: Atlas headroom is spoken for by the
+// Storage discipline: the universe lives in memory and is never
+// written to the database: Atlas headroom is spoken for by the
 // segment store and the lookup caches, and a hundred thousand
 // minimal show records would eat it for a dataset that rebuilds
-// from its public source in minutes. The build runs in the
-// background at boot (kicked from the prewarm pass), refreshes at
-// most once a day, and keeps the previous build whenever a
-// refresh fails or comes back implausibly small, exactly like the
-// ID maps. Until the first build lands, universe lookups simply
-// miss: carried shows are unaffected (their pages read the
-// catalog), and an unbuilt universe only ever means a show page
-// answers 404 the way it did before this feature existed. Set
-// SHOW_UNIVERSE=off to disable the build and the lookups without
-// a redeploy.
+// from its public source in minutes. The one persistence it does
+// keep is a snapshot of the last good build on the host's local
+// disk (SHOW_UNIVERSE_SNAPSHOT_PATH, default
+// /data/show-universe-snapshot.json, a directory the deploy mounts
+// into the container): a fresh container loads the snapshot at
+// boot, so universe-only pages resolve within seconds of a
+// restart instead of waiting minutes for a rebuild, and the
+// background refresh then brings it current. The snapshot is a
+// cache, never a source of truth: it is held to the same record
+// floor and ID hygiene as a live build, a stale one simply
+// triggers the normal refresh, and if the file is missing or
+// unwritable the service behaves exactly as it did before
+// snapshots existed. The build runs in the background at boot
+// (kicked from the prewarm pass), refreshes at most once a day,
+// and keeps the previous build whenever a refresh fails or comes
+// back implausibly small, exactly like the ID maps. While no
+// build has landed yet, a boot retry chain keeps retrying the
+// build with backoff instead of waiting for a page lookup to
+// trigger the next attempt. Until the first build lands,
+// universe lookups simply miss: carried shows are unaffected
+// (their pages read the catalog), and an unbuilt universe only
+// ever means a show page answers 404 the way it did before this
+// feature existed. Set SHOW_UNIVERSE=off to disable the build,
+// the snapshot, and the lookups without a redeploy.
 //
 // Strictness, for the same reason as the ID maps: a wrong link
 // between IDs would send a visitor to the wrong show's page,
@@ -49,6 +63,8 @@
 // disagree about one of its IDs keeps the record with that ID
 // left blank.
 
+const fs = require('fs');
+const path = require('path');
 const axios = require('axios');
 const log = require('../utils/logger').server;
 
@@ -63,6 +79,15 @@ const MIN_RECORDS = parseInt(process.env.SHOW_UNIVERSE_MIN_RECORDS, 10) || 50000
 const SPARQL_PAGE = 25000;
 const SPARQL_MAX_PAGES = 8;
 const USER_AGENT = 'IntroHaterShowUniverse/1.0 (https://introhater.com)';
+const SNAPSHOT_PATH = process.env.SHOW_UNIVERSE_SNAPSHOT_PATH
+    || '/data/show-universe-snapshot.json';
+// Boot retry: while no build has ever landed in this process, a
+// failed build is retried on a doubling delay instead of waiting
+// for a page lookup to trigger the next attempt. The chain stops
+// the moment a build lands; the periodic refresher governs from
+// there.
+const BOOT_RETRY_INITIAL_MS = parseInt(process.env.SHOW_UNIVERSE_BOOT_RETRY_MS, 10) || 20000;
+const BOOT_RETRY_MAX_MS = 10 * 60 * 1000;
 
 const QUERY_SETS = [
     { key: 'tmdb', property: 'P4983' },
@@ -155,10 +180,16 @@ function buildRecords(sets) {
         records.push(record);
     }
 
-    // Indexes. A provider or IMDb ID claimed by records that
-    // disagree about the show's IMDb identity is ambiguous and
-    // is dropped from that index; records that agree (duplicate
-    // Wikidata items for one show) share the richer record.
+    return indexRecords(records);
+}
+
+// Indexes over a merged record list, shared by the live build
+// and the snapshot loader so both apply identical strictness. A
+// provider or IMDb ID claimed by records that disagree about the
+// show's IMDb identity is ambiguous and is dropped from that
+// index; records that agree (duplicate Wikidata items for one
+// show) share the richer record.
+function indexRecords(records) {
     const buildIndex = (keyOf) => {
         const claims = new Map();
         for (const record of records) {
@@ -221,6 +252,86 @@ async function fetchSetRows(setDef) {
     return rows;
 }
 
+function countsOf(built) {
+    return {
+        total: built.records.length,
+        withImdb: built.byImdb.size,
+        withTmdb: built.byTmdb.size,
+        withTvdb: built.byTvdb.size,
+        withYear: built.records.filter(r => r.year !== null).length,
+        withTitle: built.records.filter(r => r.title !== null).length
+    };
+}
+
+// Persist the build just swapped in, so the next fresh container
+// can serve the universe from disk within seconds of boot. The
+// write is atomic (temp file, then rename) and best-effort: a
+// host without the snapshot mount simply runs without one, the
+// way this service always did.
+function persistSnapshot() {
+    if (process.env.SHOW_UNIVERSE === 'off' || !current) return;
+    try {
+        const payload = JSON.stringify({ builtAt: current.builtAt.toISOString(), records: current.records });
+        const tmpPath = `${SNAPSHOT_PATH}.tmp-${process.pid}`;
+        fs.mkdirSync(path.dirname(SNAPSHOT_PATH), { recursive: true });
+        fs.writeFileSync(tmpPath, payload);
+        fs.renameSync(tmpPath, SNAPSHOT_PATH);
+    } catch (e) {
+        log.warn({ err: e.message }, 'Show universe snapshot write failed; continuing in memory only');
+    }
+}
+
+let snapshotLoadAttempted = false;
+
+// Load the last good build from the disk snapshot, if one is
+// there. One-shot per process: the point is the first seconds of
+// a fresh container, and a missing or unusable file is a normal
+// state (first ever boot, no mount), not an error worth
+// re-checking on every lookup. The snapshot is held to the same
+// floor and ID hygiene as a live build, and its builtAt is
+// preserved, so a stale snapshot serves immediately and still
+// triggers the normal background refresh.
+function loadSnapshot() {
+    if (process.env.SHOW_UNIVERSE === 'off') return false;
+    if (current) return true;
+    if (snapshotLoadAttempted) return false;
+    snapshotLoadAttempted = true;
+    let parsed;
+    try {
+        parsed = JSON.parse(fs.readFileSync(SNAPSHOT_PATH, 'utf8'));
+    } catch {
+        return false;
+    }
+    const raw = parsed && Array.isArray(parsed.records) ? parsed.records : null;
+    if (!raw || raw.length < MIN_RECORDS) {
+        log.warn({ found: raw ? raw.length : 0 }, 'Show universe snapshot is missing records or below the floor; ignoring it');
+        return false;
+    }
+    const records = [];
+    for (const r of raw) {
+        if (!r || typeof r !== 'object') continue;
+        const record = {
+            imdbId: cleanImdbId(r.imdbId),
+            tmdbId: cleanProviderId(r.tmdbId),
+            tvdbId: cleanProviderId(r.tvdbId),
+            title: typeof r.title === 'string' && r.title.trim() ? r.title.trim() : null,
+            year: Number.isInteger(r.year) && r.year >= 1900 && r.year <= 2100 ? r.year : null
+        };
+        if (!record.imdbId && !record.tmdbId && !record.tvdbId) continue;
+        records.push(record);
+    }
+    if (records.length < MIN_RECORDS) {
+        log.warn({ found: records.length }, 'Show universe snapshot shrank below the floor once cleaned; ignoring it');
+        return false;
+    }
+    const built = indexRecords(records);
+    const parsedDate = parsed.builtAt ? new Date(parsed.builtAt) : null;
+    const builtAt = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : new Date(0);
+    current = { ...built, builtAt, counts: countsOf(built) };
+    log.info({ total: records.length, builtAt }, 'Show universe loaded from snapshot');
+    return true;
+}
+
 let current = null;
 let refreshInFlight = null;
 
@@ -233,19 +344,9 @@ async function refresh() {
         if (built.records.length < MIN_RECORDS) {
             throw new Error(`show universe build produced ${built.records.length} records, below the ${MIN_RECORDS} floor; keeping the previous build`);
         }
-        current = {
-            ...built,
-            builtAt: new Date(),
-            counts: {
-                total: built.records.length,
-                withImdb: built.byImdb.size,
-                withTmdb: built.byTmdb.size,
-                withTvdb: built.byTvdb.size,
-                withYear: built.records.filter(r => r.year !== null).length,
-                withTitle: built.records.filter(r => r.title !== null).length
-            }
-        };
+        current = { ...built, builtAt: new Date(), counts: countsOf(built) };
         log.info(current.counts, 'Show universe refreshed');
+        persistSnapshot();
         return current.records.length;
     })();
     try {
@@ -262,6 +363,7 @@ async function refresh() {
 async function ensureFresh() {
     if (process.env.SHOW_UNIVERSE === 'off') return false;
     try {
+        if (!current) loadSnapshot();
         const stale = !current || !current.builtAt
             || (Date.now() - current.builtAt.getTime() > REFRESH_TTL_MS);
         if (stale) {
@@ -278,8 +380,35 @@ let refresherStarted = false;
 function startRefresher() {
     if (refresherStarted) return;
     refresherStarted = true;
+    loadSnapshot();
     const timer = setInterval(() => { ensureFresh().catch(() => { }); }, REFRESH_CHECK_MS);
     if (typeof timer.unref === 'function') timer.unref();
+    scheduleBootRetry(BOOT_RETRY_INITIAL_MS);
+}
+
+let bootRetryTimer = null;
+
+// While the universe has never been built in this process, keep
+// retrying the build on a doubling delay (20s, 40s, 80s, and so
+// on, up to 10 minutes) instead of waiting for a page lookup to
+// trigger the next attempt. The chain ends as soon as any build
+// lands, however it got there; the periodic refresher and the
+// snapshot govern from then on.
+function scheduleBootRetry(delayMs) {
+    if (bootRetryTimer || current || process.env.SHOW_UNIVERSE === 'off') return;
+    bootRetryTimer = setTimeout(() => {
+        bootRetryTimer = null;
+        if (current || process.env.SHOW_UNIVERSE === 'off') return;
+        refresh()
+            .then(() => { })
+            .catch(e => {
+                if (current) return;
+                const nextDelay = Math.min(delayMs * 2, BOOT_RETRY_MAX_MS);
+                log.warn({ err: e.message, retryInMs: nextDelay }, 'Show universe boot build failed; retrying with backoff');
+                scheduleBootRetry(nextDelay);
+            });
+    }, delayMs);
+    if (typeof bootRetryTimer.unref === 'function') bootRetryTimer.unref();
 }
 
 function enabled() {
@@ -308,9 +437,11 @@ function getStats() {
 
 module.exports = {
     buildRecords,
+    indexRecords,
     sparqlFor,
     yearOf,
     refresh,
+    loadSnapshot,
     ensureFresh,
     startRefresher,
     getByImdb,
@@ -318,5 +449,6 @@ module.exports = {
     getByTvdb,
     getStats,
     QUERY_SETS,
-    MIN_RECORDS
+    MIN_RECORDS,
+    SNAPSHOT_PATH
 };
