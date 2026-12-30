@@ -11,7 +11,7 @@ Players query the database by IMDb ID. When a segment is known for an episode, t
 
 | Segments | Episodes | Shows | Skips served |
 |---------:|---------:|------:|-------------:|
-| 350,000+ | 100,000+ | 5,500+ | 530,000+ |
+| 580,000+ | 182,000+ | 9,700+ | 770,000+ |
 
 Live counters are on the [home page](https://introhater.com). The full database is searchable in the [catalog](https://introhater.com/catalog.html).
 
