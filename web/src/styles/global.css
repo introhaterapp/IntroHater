@@ -1074,10 +1074,17 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
        (arm127): no more one, one, then two across. */
     .show-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
     .show-stat-num { font-size: 1.2rem; }
-    .show-app.has-mobile-cta { padding-bottom: 76px; }
+    .show-app.has-mobile-cta { padding-bottom: 20px; }
+    /* Sticky, not fixed: the show island's ancestors carry
+       transforms from the motion kit, which makes a fixed bar
+       anchor to the end of the content instead of the viewport
+       (caught in the arm127 after-renders: the bar sat in flow
+       after the missing-timings card). A sticky bottom bar rides
+       the viewport's bottom edge for the whole height of the
+       show content and settles in flow at the end. */
     .show-mobile-cta {
         display: flex; align-items: stretch; gap: 8px;
-        position: fixed; left: 12px; right: 12px;
+        position: sticky; margin: 16px 12px 0;
         bottom: calc(10px + env(safe-area-inset-bottom, 0px));
         z-index: 60;
     }
