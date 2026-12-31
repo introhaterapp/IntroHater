@@ -25,7 +25,26 @@ const reviewJs = read('web/public/js/pages/review.js');
 const contributeJs = read('web/public/js/pages/contribute.js');
 const profileJs = read('web/public/js/pages/profile.js');
 const apiJs = read('web/public/js/pages/api.js');
-const changelog = read('web/src/pages/changelog.astro');
+// arm135 supersession: the changelog is a content collection
+// now (web/src/content/changelog, one markdown file per entry,
+// rendered by web/src/pages/changelog.astro). `changelog` here
+// is the collection in display order (highest order first),
+// each file headed by the anchor id it renders with, followed
+// by the page template, so the pins below keep covering the
+// same facts against the new source.
+const changelog = (() => {
+    const dir = path.join(root, 'web/src/content/changelog');
+    const parsed = fs.readdirSync(dir)
+        .filter((f) => f.endsWith('.md'))
+        .map((f) => {
+            const text = fs.readFileSync(path.join(dir, f), 'utf8');
+            const order = Number((text.match(/^order: (\d+)$/m) || [])[1] || 0);
+            return { id: f.replace(/\.md$/, ''), order, text };
+        })
+        .sort((a, b) => b.order - a.order);
+    return parsed.map((e) => 'id="' + e.id + '"\n' + e.text).join('\n')
+        + '\n' + read('web/src/pages/changelog.astro');
+})();
 const serverJs = read('server.js');
 const catalogApp = read('web/src/islands/CatalogApp.tsx');
 
@@ -141,8 +160,15 @@ describe('arm126: API page code treatment and changelog touches (audit section 2
         expect(css).toContain('.api-code .tok-num');
     });
     test('every changelog entry has an anchor and a permalink; the latest is marked new', () => {
-        const entries = changelog.match(/<article class="changelog-entry" id="[^"]+">/g) || [];
-        expect(entries.length).toBeGreaterThanOrEqual(20);
+        // arm135 supersession: the article tags are rendered by
+        // the page template from the collection, so the entry
+        // count is pinned on the collection files and the
+        // markup (one article per entry, permalink, the single
+        // New badge on the first) on the template in `changelog`.
+        const entryFiles = fs.readdirSync(path.join(root, 'web/src/content/changelog'))
+            .filter((f) => f.endsWith('.md'));
+        expect(entryFiles.length).toBeGreaterThanOrEqual(20);
+        expect(changelog).toContain('<article class="changelog-entry" id={entry.id}>');
         expect(changelog).toContain('class="changelog-permalink"');
         expect(changelog).toContain('<span class="changelog-new">New</span>');
     });

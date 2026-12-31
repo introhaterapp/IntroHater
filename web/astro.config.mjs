@@ -9,6 +9,14 @@ export default defineConfig({
         assets: '_assets'
     },
     trailingSlash: 'never',
+    // Changelog collection (arm135): the entries were written
+    // with straight quotes and three-dot ellipses, as the
+    // hand-written page carried them. Markdown smart punctuation
+    // would rewrite those characters in the rendered page, so
+    // it stays off; the collection text renders as written.
+    markdown: {
+        smartypants: false
+    },
     compressHTML: true,
     // Prefetch (arm134): ordinary page links warm on hover or
     // focus (Astro's own prefetch, no client router), so a

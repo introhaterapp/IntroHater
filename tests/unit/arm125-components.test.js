@@ -20,7 +20,26 @@ const css = read('web/src/styles/global.css');
 const playerCss = read('web/src/player/player.css');
 const catalogApp = read('web/src/islands/CatalogApp.tsx');
 const playAstro = read('web/src/pages/play.astro');
-const changelog = read('web/src/pages/changelog.astro');
+// arm135 supersession: the changelog is a content collection
+// now (web/src/content/changelog, one markdown file per entry,
+// rendered by web/src/pages/changelog.astro). `changelog` here
+// is the collection in display order (highest order first),
+// each file headed by the anchor id it renders with, followed
+// by the page template, so the pins below keep covering the
+// same facts against the new source.
+const changelog = (() => {
+    const dir = path.join(root, 'web/src/content/changelog');
+    const parsed = fs.readdirSync(dir)
+        .filter((f) => f.endsWith('.md'))
+        .map((f) => {
+            const text = fs.readFileSync(path.join(dir, f), 'utf8');
+            const order = Number((text.match(/^order: (\d+)$/m) || [])[1] || 0);
+            return { id: f.replace(/\.md$/, ''), order, text };
+        })
+        .sort((a, b) => b.order - a.order);
+    return parsed.map((e) => 'id="' + e.id + '"\n' + e.text).join('\n')
+        + '\n' + read('web/src/pages/changelog.astro');
+})();
 const apiRoute = read('src/routes/api.js');
 const catalogService = read('src/services/catalog.js');
 const skipService = read('src/services/skip-service.js');

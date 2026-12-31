@@ -24,7 +24,26 @@ const catalogApp = read('web/src/islands/CatalogApp.tsx');
 const showApp = read('web/src/islands/ShowApp.tsx');
 const configureHtml = read('web/src/legacy/configure.html');
 const readme = read('README.md');
-const changelog = read('web/src/pages/changelog.astro');
+// arm135 supersession: the changelog is a content collection
+// now (web/src/content/changelog, one markdown file per entry,
+// rendered by web/src/pages/changelog.astro). `changelog` here
+// is the collection in display order (highest order first),
+// each file headed by the anchor id it renders with, followed
+// by the page template, so the pins below keep covering the
+// same facts against the new source.
+const changelog = (() => {
+    const dir = path.join(root, 'web/src/content/changelog');
+    const parsed = fs.readdirSync(dir)
+        .filter((f) => f.endsWith('.md'))
+        .map((f) => {
+            const text = fs.readFileSync(path.join(dir, f), 'utf8');
+            const order = Number((text.match(/^order: (\d+)$/m) || [])[1] || 0);
+            return { id: f.replace(/\.md$/, ''), order, text };
+        })
+        .sort((a, b) => b.order - a.order);
+    return parsed.map((e) => 'id="' + e.id + '"\n' + e.text).join('\n')
+        + '\n' + read('web/src/pages/changelog.astro');
+})();
 
 describe('arm133: the hero demo demos, interactively', () => {
     test('the demo is a designed model with a pressable skip, not footage', () => {
