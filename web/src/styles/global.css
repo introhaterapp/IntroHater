@@ -624,7 +624,7 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
    border and radius, same hover lift on the house shadow. */
 .catalog-grid {
     display: grid; gap: 14px;
-    grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
 }
 .catalog-card {
     background: var(--surface); border: 1px solid var(--border);
