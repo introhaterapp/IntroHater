@@ -326,6 +326,8 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
     display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
     padding: 16px; margin-bottom: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
 }
+.login-banner-icon { display: inline-flex; align-items: center; color: var(--accent-text); }
+.login-banner-icon svg { width: 22px; height: 22px; flex: none; }
 .search-row { display: flex; gap: 8px; margin-bottom: 16px; }
 .legal-content { text-align: left; }
 .legal-content h2 { margin-top: 1.4em; }
@@ -705,7 +707,7 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
    or the art fails to load. */
 .show-hero { position: relative; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow-card); margin-bottom: 22px; }
 .show-hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.show-hero-inner { position: relative; display: flex; gap: 22px; padding: 22px; background: linear-gradient(100deg, rgba(247, 244, 238, 0.97) 34%, rgba(247, 244, 238, 0.86) 66%, rgba(247, 244, 238, 0.6)); }
+.show-hero-inner { position: relative; display: flex; gap: 22px; padding: 22px; background: linear-gradient(100deg, rgba(247, 244, 238, 0.97) 30%, rgba(247, 244, 238, 0.74) 62%, rgba(247, 244, 238, 0.38)); }
 .show-poster { flex: 0 0 auto; width: 148px; }
 .show-poster img { width: 148px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; box-shadow: 0 8px 24px rgba(29, 26, 22, 0.25); }
 .show-poster-skl { width: 148px; height: 222px; border-radius: 10px; flex: 0 0 auto; }

@@ -40,6 +40,28 @@
                 return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
             });
         }
+        // [display-title:start]
+        // Junk titles (a test submission like "12 12 12") make the
+        // public queue read as broken. Display-only fallback: a junk
+        // or missing title renders under a neutral label; the stored
+        // submission is never touched. The pattern stays narrow: a
+        // title that merely contains numbers ("Apollo 13", "24",
+        // "The 100", "1917") is a real title and never trips it.
+        function isJunkTitle(t) {
+            if (t == null) return true;
+            var s = String(t).trim();
+            if (!s) return true;
+            var tokens = s.split(/\s+/);
+            if (tokens.length < 2) return false;
+            var first = tokens[0].toLowerCase();
+            return tokens.every(function (tok) { return tok.toLowerCase() === first; });
+        }
+        function displayTitle(g) {
+            var t = g && g.title != null ? String(g.title) : '';
+            if (t.trim() && !isJunkTitle(t)) return t;
+            return 'Untitled submission';
+        }
+        // [display-title:end]
         function epLabel(videoId) {
             var parts = String(videoId || '').split(':');
             if (parts.length === 3) return 'S' + parts[1] + ' E' + parts[2];
@@ -57,7 +79,7 @@
             groups.forEach(function (g) {
                 var card = document.createElement('div');
                 card.className = 'rq-card';
-                var title = g.title || g.videoId.split(':')[0];
+                var title = displayTitle(g);
                 var html = '<div class="rq-title">' + esc(title) + ' &middot; ' + esc(epLabel(g.videoId)) + ' &middot; ' + esc(g.label) + '</div>';
 
                 // One muted status line: disagreement count plus the live reference
