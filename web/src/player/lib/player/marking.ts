@@ -1,5 +1,6 @@
 /**
- * Live Mark (arm132): the in-player segment submission logic.
+ * Live Mark (arm132, Phase 2 in arm137): the in-player segment
+ * submission logic.
  *
  * Pure pieces of the marking flow, kept out of the components so
  * the state machine can be tested headlessly: capture with the
@@ -10,17 +11,48 @@
  *
  * The duplicate rule mirrors segmentIoU and the 0.6 threshold in
  * src/services/skip-service.js exactly, so the UI never promises
- * what the server will refuse. Snapping is Phase 2 and is
- * deliberately absent here.
+ * what the server will refuse. Phase 2 (arm137) adds boundary
+ * snapping (existing segment edges and chapter edges, never on a
+ * live capture), the zoom-strip window math, and multiple drafts
+ * per episode in the store.
  */
 import { fmtTime } from '../debrid/parse';
 
 export const MARK_LABELS = ['Intro', 'Recap', 'Credits', 'Preview', 'Outro'] as const;
 
+/** The labels an absence assertion can be made for (the server's
+ * ABSENCE_LABELS in src/services/absence-assertions.js). */
+export const ABSENCE_LABELS = ['Intro', 'Recap', 'Credits'] as const;
+
+export function isAbsenceLabel(label: string): boolean {
+  return (ABSENCE_LABELS as readonly string[]).includes(label);
+}
+
 export interface MarkDraft {
+  /** Store identity once the draft has been persisted; absent
+   * only for a brand-new draft with nothing captured yet. */
+  id?: string;
   label: string;
   start: number | null;
   end: number | null;
+}
+
+/** A draft as the store hands it back: always identified. */
+export interface StoredMarkDraft extends MarkDraft {
+  id: string;
+}
+
+let markIdCounter = 0;
+
+/** A process-unique draft id (time, counter, and random parts). */
+export function newMarkDraftId(): string {
+  markIdCounter += 1;
+  return (
+    'd' +
+    Date.now().toString(36) +
+    markIdCounter.toString(36) +
+    Math.floor(Math.random() * 0xffffff).toString(36)
+  );
 }
 
 export interface SegmentSpan {
@@ -215,6 +247,100 @@ export function frameStepSeconds(fps: number | null | undefined): number {
   return fps && Number.isFinite(fps) && fps > 0 ? 1 / fps : 1 / 24;
 }
 
+/* ---------------- snapping (Phase 2) ---------------- */
+
+export const SNAP_SEGMENT_SEC = 0.75;
+export const SNAP_CHAPTER_SEC = 1.5;
+
+export interface SnapOutcome {
+  value: number;
+  snappedTo: { kind: 'segment' | 'chapter'; at: number } | null;
+}
+
+/**
+ * Snap a fine-tuned boundary (nudge, typed entry, or strip drag;
+ * never a live capture, whose moment is the truth) to a nearby
+ * edge: an existing segment boundary of any label within 0.75s,
+ * else a chapter edge within 1.5s. Snapping is always announced
+ * by the caller from `snappedTo`, and it is always one step away
+ * from undone: when the boundary already sits exactly on an edge
+ * (fromValue), no snap is applied, so the next nudge moves off
+ * the edge by the full step instead of snapping back onto it.
+ */
+export function snapBoundary(
+  value: number,
+  opts: {
+    existing: SegmentSpan[];
+    chapters?: readonly number[] | null;
+    fromValue?: number | null;
+  },
+): SnapOutcome {
+  const edges: number[] = [];
+  for (const s of opts.existing) {
+    edges.push(s.start, s.end);
+  }
+  const chapters = opts.chapters ?? [];
+  const from = opts.fromValue;
+  if (from !== null && from !== undefined) {
+    const onEdge =
+      edges.some((e) => Math.abs(e - from) < 1e-9) ||
+      chapters.some((c) => Math.abs(c - from) < 1e-9);
+    if (onEdge) return { value, snappedTo: null };
+  }
+  let bestSeg: { at: number; d: number } | null = null;
+  for (const e of edges) {
+    const d = Math.abs(e - value);
+    if (d <= SNAP_SEGMENT_SEC && (!bestSeg || d < bestSeg.d)) bestSeg = { at: e, d };
+  }
+  if (bestSeg) return { value: bestSeg.at, snappedTo: { kind: 'segment', at: bestSeg.at } };
+  let bestCh: { at: number; d: number } | null = null;
+  for (const c of chapters) {
+    const d = Math.abs(c - value);
+    if (d <= SNAP_CHAPTER_SEC && (!bestCh || d < bestCh.d)) bestCh = { at: c, d };
+  }
+  if (bestCh) return { value: bestCh.at, snappedTo: { kind: 'chapter', at: bestCh.at } };
+  return { value, snappedTo: null };
+}
+
+/* ---------------- zoom strip window math (Phase 2) ---------------- */
+
+/**
+ * The visible window of the sheet's zoom strip: `spanSec` wide,
+ * centered on `center`, clamped so the window never leaves
+ * [0, duration]. When the span covers the whole file the window
+ * is the whole file.
+ */
+export function zoomWindowFor(
+  center: number,
+  spanSec: number,
+  duration: number,
+): { from: number; to: number } {
+  const total = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  const span = Math.max(1, total > 0 ? Math.min(spanSec, total) : spanSec);
+  let from = center - span / 2;
+  let to = from + span;
+  if (from < 0) {
+    to -= from;
+    from = 0;
+  }
+  if (total > 0 && to > total) {
+    from = Math.max(0, from - (to - total));
+    to = total;
+  }
+  return { from, to };
+}
+
+/** Time to a 0..1 fraction across the window (for rendering). */
+export function timeToStripX(t: number, win: { from: number; to: number }): number {
+  const w = win.to - win.from;
+  return w > 0 ? (t - win.from) / w : 0;
+}
+
+/** A 0..1 fraction across the window back to a time (for drags). */
+export function stripXToTime(x: number, win: { from: number; to: number }): number {
+  return win.from + Math.min(1, Math.max(0, x)) * (win.to - win.from);
+}
+
 export function round3(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
@@ -231,38 +357,134 @@ export const MARK_DRAFTS_KEY = 'ih-mark-drafts:v1';
 export const MARK_RESUME_KEY = 'ih-mark-resume:v1';
 export const DRAFT_TTL_MS = 30 * 24 * 3600 * 1000;
 
-interface StoredDraft {
+interface StoredDraftEntry {
+  id: string;
   label: string;
   start: number | null;
   end: number | null;
   savedAt: number;
 }
 
-function readDrafts(storage: MarkStorage): Record<string, StoredDraft> {
+function normalizeEntry(raw: unknown): StoredDraftEntry | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const d = raw as Partial<StoredDraftEntry>;
+  if (typeof d.savedAt !== 'number') return null;
+  return {
+    id: typeof d.id === 'string' && d.id ? d.id : newMarkDraftId(),
+    label: typeof d.label === 'string' ? d.label : 'Intro',
+    start: typeof d.start === 'number' ? d.start : null,
+    end: typeof d.end === 'number' ? d.end : null,
+    savedAt: d.savedAt,
+  };
+}
+
+/**
+ * The store holds a LIST of drafts per episode (Phase 2). The
+ * on-disk record under MARK_DRAFTS_KEY maps each episode's full
+ * ID to an array of entries; a Phase 1 record (a single object
+ * per episode) is read as a one-draft list and rewritten in the
+ * new shape on the next write, so drafts saved before Phase 2
+ * survive the upgrade.
+ */
+function readDraftLists(storage: MarkStorage): Record<string, StoredDraftEntry[]> {
   try {
     const raw = storage.getItem(MARK_DRAFTS_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, StoredDraft>;
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, StoredDraftEntry[]> = {};
+    for (const [key, v] of Object.entries(parsed)) {
+      if (Array.isArray(v)) {
+        const list = v
+          .map(normalizeEntry)
+          .filter((e): e is StoredDraftEntry => e !== null);
+        if (list.length) out[key] = list;
+      } else {
+        const one = normalizeEntry(v);
+        if (one) out[key] = [one];
+      }
+    }
+    return out;
   } catch {
     return {};
   }
 }
 
-function writeDrafts(storage: MarkStorage, drafts: Record<string, StoredDraft>): void {
+function writeDraftLists(storage: MarkStorage, lists: Record<string, StoredDraftEntry[]>): void {
   try {
-    storage.setItem(MARK_DRAFTS_KEY, JSON.stringify(drafts));
+    const out: Record<string, StoredDraftEntry[]> = {};
+    for (const [key, list] of Object.entries(lists)) {
+      if (list.length) out[key] = list;
+    }
+    storage.setItem(MARK_DRAFTS_KEY, JSON.stringify(out));
   } catch {
     /* storage unavailable (private mode, quota): marking still works, it just does not persist */
   }
 }
 
-function pruneExpired(drafts: Record<string, StoredDraft>, now: number): Record<string, StoredDraft> {
-  const out: Record<string, StoredDraft> = {};
-  for (const [key, d] of Object.entries(drafts)) {
-    if (d && typeof d.savedAt === 'number' && now - d.savedAt < DRAFT_TTL_MS) out[key] = d;
+function pruneList(list: StoredDraftEntry[], now: number): StoredDraftEntry[] {
+  return list.filter((d) => now - d.savedAt < DRAFT_TTL_MS);
+}
+
+/** Every live draft for one episode, oldest first. Reading
+ * prunes expired drafts (30 days, per draft) as a side effect. */
+export function listMarkDrafts(
+  storage: MarkStorage,
+  fullId: string,
+  now: number = Date.now(),
+): StoredMarkDraft[] {
+  const lists = readDraftLists(storage);
+  const list = lists[fullId];
+  if (!list) return [];
+  const live = pruneList(list, now);
+  if (live.length !== list.length) {
+    lists[fullId] = live;
+    writeDraftLists(storage, lists);
   }
-  return out;
+  return live
+    .slice()
+    .sort((a, b) => a.savedAt - b.savedAt)
+    .map((d) => ({ id: d.id, label: d.label, start: d.start, end: d.end }));
+}
+
+/**
+ * Insert or replace one draft in its episode's list, keyed by
+ * the draft's id (one is assigned when the draft has none yet).
+ * Returns the stored draft, id included. A draft with no points
+ * is never stored.
+ */
+export function upsertMarkDraft(
+  storage: MarkStorage,
+  fullId: string,
+  draft: MarkDraft,
+  now: number = Date.now(),
+): StoredMarkDraft {
+  const withId: StoredMarkDraft = { ...draft, id: draft.id ?? newMarkDraftId() };
+  if (draft.start === null && draft.end === null) return withId;
+  const lists = readDraftLists(storage);
+  const list = pruneList(lists[fullId] ?? [], now);
+  const entry: StoredDraftEntry = {
+    id: withId.id,
+    label: draft.label,
+    start: draft.start,
+    end: draft.end,
+    savedAt: now,
+  };
+  const at = list.findIndex((d) => d.id === withId.id);
+  if (at >= 0) list[at] = entry;
+  else list.push(entry);
+  lists[fullId] = list;
+  writeDraftLists(storage, lists);
+  return withId;
+}
+
+/** Remove one draft from its episode's list by id. */
+export function removeMarkDraft(storage: MarkStorage, fullId: string, id: string): void {
+  const lists = readDraftLists(storage);
+  const list = lists[fullId];
+  if (!list) return;
+  lists[fullId] = list.filter((d) => d.id !== id);
+  writeDraftLists(storage, lists);
 }
 
 /** Persist a draft under its episode's full ID (tt0903747:1:105). */
@@ -272,37 +494,28 @@ export function saveMarkDraft(
   draft: MarkDraft,
   now: number = Date.now(),
 ): void {
-  if (draft.start === null && draft.end === null) return;
-  const drafts = pruneExpired(readDrafts(storage), now);
-  drafts[fullId] = { label: draft.label, start: draft.start, end: draft.end, savedAt: now };
-  writeDrafts(storage, drafts);
+  upsertMarkDraft(storage, fullId, draft, now);
 }
 
+/** The most recent draft for an episode, id stripped (the
+ * Phase 1 single-draft read the restore line still uses). */
 export function loadMarkDraft(
   storage: MarkStorage,
   fullId: string,
   now: number = Date.now(),
 ): MarkDraft | null {
-  const drafts = readDrafts(storage);
-  const d = drafts[fullId];
+  const list = listMarkDrafts(storage, fullId, now);
+  const d = list[list.length - 1];
   if (!d) return null;
-  if (typeof d.savedAt !== 'number' || now - d.savedAt >= DRAFT_TTL_MS) {
-    delete drafts[fullId];
-    writeDrafts(storage, drafts);
-    return null;
-  }
-  return {
-    label: typeof d.label === 'string' ? d.label : 'Intro',
-    start: typeof d.start === 'number' ? d.start : null,
-    end: typeof d.end === 'number' ? d.end : null,
-  };
+  return { label: d.label, start: d.start, end: d.end };
 }
 
+/** Remove every draft for an episode. */
 export function clearMarkDraft(storage: MarkStorage, fullId: string): void {
-  const drafts = readDrafts(storage);
-  if (fullId in drafts) {
-    delete drafts[fullId];
-    writeDrafts(storage, drafts);
+  const lists = readDraftLists(storage);
+  if (fullId in lists) {
+    delete lists[fullId];
+    writeDraftLists(storage, lists);
   }
 }
 
@@ -312,11 +525,45 @@ export function clearMarkDraft(storage: MarkStorage, fullId: string): void {
  * remembers which episode to reopen in the adjust state when the
  * user comes back signed in.
  */
-export function setMarkResume(storage: MarkStorage, fullId: string, now: number = Date.now()): void {
+export function setMarkResume(
+  storage: MarkStorage,
+  fullId: string,
+  now: number = Date.now(),
+  draftId?: string,
+): void {
   try {
-    storage.setItem(MARK_RESUME_KEY, JSON.stringify({ fullId, savedAt: now }));
+    storage.setItem(
+      MARK_RESUME_KEY,
+      JSON.stringify({ fullId, savedAt: now, ...(draftId ? { draftId } : {}) }),
+    );
   } catch {
     /* the draft itself is still saved; only the auto-reopen is lost */
+  }
+}
+
+/**
+ * The Phase 2 form of the resume read: consumes the marker and
+ * also reports which draft the guest was editing, so the round
+ * trip reopens that exact draft (the others stay in the list).
+ * `took` is false when no live marker names this episode.
+ */
+export function takeMarkResumeDraft(
+  storage: MarkStorage,
+  fullId: string,
+  now: number = Date.now(),
+): { took: boolean; draftId: string | null } {
+  try {
+    const raw = storage.getItem(MARK_RESUME_KEY);
+    if (!raw) return { took: false, draftId: null };
+    const parsed = JSON.parse(raw) as { fullId?: string; savedAt?: number; draftId?: string };
+    storage.removeItem(MARK_RESUME_KEY);
+    const took =
+      parsed.fullId === fullId &&
+      typeof parsed.savedAt === 'number' &&
+      now - parsed.savedAt < DRAFT_TTL_MS;
+    return { took, draftId: took && typeof parsed.draftId === 'string' ? parsed.draftId : null };
+  } catch {
+    return { took: false, draftId: null };
   }
 }
 

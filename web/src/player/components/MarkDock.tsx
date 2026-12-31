@@ -1,30 +1,40 @@
 /**
- * Live Mark dock (arm132): the capture bar and the adjust sheet
- * for in-player segment submission. Rendered inside .playerWrap
- * beside the skip prompt and the undo toast.
+ * Live Mark dock (arm132; Phase 2 in arm137): the capture bar
+ * and the adjust sheet for in-player segment submission.
+ * Rendered inside .playerWrap beside the skip prompt and the
+ * undo toast.
  *
  * The dock owns presentation and direct video manipulation
  * (captures, nudges landing the playhead on the chosen frame,
  * boundary play). Everything with a wider blast radius lives in
- * App: the draft store, the submit call, the engine injection,
+ * App: the draft store, the submit calls, the engine injection,
  * the toasts. The design contract is
- * ~/workspace/introhater-live-submit-design.md; the absence
- * action is Phase 2 and has no row here.
+ * ~/workspace/introhater-live-submit-design.md. Phase 2 adds the
+ * absence row under the label chips, the zoomed draggable
+ * timeline strip, boundary snapping (fine-tuning only, never a
+ * live capture), and the per-episode draft list.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlayTarget } from './shared';
 import { fmtTime } from '../lib/debrid/parse';
 import {
   MARK_LABELS,
-  applyTypedTime,
   capturePoint,
   draftComplete,
+  draftSummary,
   evaluateDraft,
   fmtTenths,
   frameStepSeconds,
+  isAbsenceLabel,
   nudgeBoundary,
+  parseMarkTime,
+  snapBoundary,
+  stripXToTime,
+  timeToStripX,
+  zoomWindowFor,
   type MarkDraft,
   type SegmentSpan,
+  type StoredMarkDraft,
 } from '../lib/player/marking';
 
 export interface MarkSessionState {
@@ -32,7 +42,7 @@ export interface MarkSessionState {
 }
 
 export interface MarkFeedback {
-  kind: 'rate' | 'invalid' | 'network' | 'auth';
+  kind: 'rate' | 'invalid' | 'network' | 'auth' | 'absence';
   message?: string;
   at: number;
 }
@@ -45,14 +55,23 @@ interface MarkDockProps {
   session: MarkSessionState;
   converting: boolean;
   existing: SegmentSpan[];
+  /** Chapter start times (seconds) from the playing file, when
+   * it carries chapter marks; empty when it does not. */
+  chapters: number[];
+  /** Every stored draft for this episode, active one included. */
+  drafts: StoredMarkDraft[];
   sending: boolean;
+  absenceSending: boolean;
   feedback: MarkFeedback | null;
   previewFired: number;
   onDraftChange: (d: MarkDraft) => void;
   onPhase: (p: 'capture' | 'adjust') => void;
   onClose: () => void;
   onSubmit: () => void;
+  onSubmitAbsence: () => void;
   onDiscard: () => void;
+  onSwitchDraft: (d: StoredMarkDraft) => void;
+  onNewDraft: () => void;
   onGuestSignIn: () => void;
   onPreview: (seg: { start: number; end: number; label: string }) => void;
   onPreviewCancel: () => void;
@@ -109,6 +128,245 @@ function NudgeButton(props: { label: string; onStep: () => void }) {
     >
       {props.label}
     </button>
+  );
+}
+
+const ZOOM_SPANS = [15, 30, 60, 120, 300];
+
+/**
+ * The Phase 2 zoom strip: a window of the episode (60 seconds by
+ * default) centered on the active boundary, at a scale where a
+ * boundary can be dragged by hand. Dragging a handle scrubs the
+ * video frame by frame as it moves (the parent lands the
+ * playhead on the dragged time); releasing applies the snap.
+ * Existing segment edges show in their label colors, chapter
+ * marks tick below the line. Zoom by the buttons, the wheel, or
+ * a two-finger pinch. The nudge clusters stay for coarse work
+ * and for anyone not dragging.
+ */
+function ZoomStrip(props: {
+  draft: MarkDraft;
+  duration: number;
+  existing: SegmentSpan[];
+  chapters: number[];
+  active: 'start' | 'end';
+  videoRef: { current: HTMLVideoElement | null };
+  onGrab: (which: 'start' | 'end') => void;
+  onMove: (which: 'start' | 'end', value: number, done: boolean) => void;
+}) {
+  const [spanIdx, setSpanIdx] = useState(2);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const headRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{
+    which: 'start' | 'end';
+    pointerId: number;
+    last: number;
+    grabOffset: number;
+  } | null>(null);
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{ dist: number; idx: number } | null>(null);
+
+  const { draft, duration } = props;
+  const span = ZOOM_SPANS[spanIdx];
+  const activeValue = draft[props.active] ?? draft.start ?? 0;
+  const win = zoomWindowFor(activeValue, span, duration);
+  const winRef = useRef(win);
+  winRef.current = win;
+
+  /* The playhead line tracks the video on the same cadence as
+   * the seek bar's head, by direct style writes (no re-render). */
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      const v = props.videoRef.current;
+      const el = headRef.current;
+      if (v && el) {
+        const w = winRef.current;
+        el.style.left = timeToStripX(v.currentTime, w) * 100 + '%';
+        el.style.display = v.currentTime >= w.from && v.currentTime <= w.to ? 'block' : 'none';
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const timeAt = (clientX: number): number | null => {
+    const el = trackRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return null;
+    return stripXToTime((clientX - rect.left) / rect.width, winRef.current);
+  };
+
+  const onPointerDown = (which: 'start' | 'end') => (e: PointerEvent) => {
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const t = timeAt(e.clientX);
+    const current = draft[which] ?? 0;
+    dragRef.current = {
+      which,
+      pointerId: e.pointerId,
+      last: current,
+      grabOffset: t !== null ? current - t : 0,
+    };
+    props.onGrab(which);
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (pointersRef.current.size === 2) {
+      const [a, b] = [...pointersRef.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (!pinchRef.current) {
+        pinchRef.current = { dist, idx: spanIdx };
+      } else if (Math.abs(dist - pinchRef.current.dist) > 28) {
+        const dir = dist > pinchRef.current.dist ? -1 : 1;
+        const next = Math.min(
+          ZOOM_SPANS.length - 1,
+          Math.max(0, pinchRef.current.idx + dir),
+        );
+        if (next !== spanIdx) setSpanIdx(next);
+        pinchRef.current = { dist, idx: next };
+      }
+      return;
+    }
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const t = timeAt(e.clientX);
+    if (t === null) return;
+    drag.last = t + drag.grabOffset;
+    props.onMove(drag.which, drag.last, false);
+  };
+
+  const onPointerUp = (e: PointerEvent) => {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    props.onMove(drag.which, drag.last, true);
+  };
+
+  const tickStep = span <= 30 ? 1 : span <= 120 ? 5 : 15;
+  const ticks: number[] = [];
+  for (let t = Math.ceil(win.from / tickStep) * tickStep; t <= win.to; t += tickStep) {
+    ticks.push(t);
+  }
+
+  const handle = (which: 'start' | 'end') => {
+    const value = draft[which];
+    if (value === null) return null;
+    return (
+      <div
+        className={
+          'markZoomHandle ' + which + (props.active === which ? ' active' : '')
+        }
+        style={{ left: timeToStripX(value, win) * 100 + '%' }}
+        role="slider"
+        aria-label={which === 'start' ? 'Draft start handle' : 'Draft end handle'}
+        aria-valuetext={fmtTenths(value)}
+        onPointerDown={onPointerDown(which)}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <span className="markZoomHandleTab">{which === 'start' ? 'S' : 'E'}</span>
+      </div>
+    );
+  };
+
+  return (
+    <div className="markZoom">
+      <div className="markZoomHead">
+        <span className="markZoomTitle">Zoom</span>
+        <span className="markZoomSpan">
+          {fmtTime(win.from)} to {fmtTime(win.to)}
+        </span>
+        <span className="markBoundSpacer" />
+        <button
+          type="button"
+          className="markNudgeBtn"
+          aria-label="Zoom in"
+          disabled={spanIdx === 0}
+          onClick={() => setSpanIdx((i) => Math.max(0, i - 1))}
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className="markNudgeBtn"
+          aria-label="Zoom out"
+          disabled={spanIdx === ZOOM_SPANS.length - 1}
+          onClick={() => setSpanIdx((i) => Math.min(ZOOM_SPANS.length - 1, i + 1))}
+        >
+          +
+        </button>
+      </div>
+      <div
+        className="markZoomTrack"
+        ref={trackRef}
+        onWheel={(e) => {
+          setSpanIdx((i) =>
+            Math.min(ZOOM_SPANS.length - 1, Math.max(0, i + (e.deltaY > 0 ? 1 : -1))),
+          );
+        }}
+      >
+        {ticks.map((t) => (
+          <span
+            key={'t' + t}
+            className="markZoomTick"
+            style={{ left: timeToStripX(t, win) * 100 + '%' }}
+          />
+        ))}
+        {props.existing.map((s, i) => {
+          const from = Math.max(s.start, win.from);
+          const to = Math.min(s.end, win.to);
+          if (to <= from) return null;
+          return (
+            <span
+              key={'s' + i}
+              className={'markZoomSeg ' + s.label.toLowerCase() + (s.mine ? ' mine' : '')}
+              style={{
+                left: timeToStripX(from, win) * 100 + '%',
+                width: Math.max(0.6, timeToStripX(to, win) * 100 - timeToStripX(from, win) * 100) + '%',
+              }}
+            />
+          );
+        })}
+        {draft.start !== null && draft.end !== null && (
+          <span
+            className={'markZoomSeg draftSeg ' + draft.label.toLowerCase()}
+            style={{
+              left: timeToStripX(Math.max(draft.start, win.from), win) * 100 + '%',
+              width:
+                Math.max(
+                  0.6,
+                  timeToStripX(Math.min(draft.end, win.to), win) * 100 -
+                    timeToStripX(Math.max(draft.start, win.from), win) * 100,
+                ) + '%',
+            }}
+          />
+        )}
+        {props.chapters
+          .filter((c) => c >= win.from && c <= win.to)
+          .map((c) => (
+            <span
+              key={'c' + c}
+              className="markZoomChap"
+              style={{ left: timeToStripX(c, win) * 100 + '%' }}
+            />
+          ))}
+        <div className="markZoomHead2" ref={headRef} aria-hidden="true" />
+        {handle('start')}
+        {handle('end')}
+      </div>
+      <p className="markZoomHint">Drag a handle to fine-tune. It snaps to segment and chapter edges.</p>
+    </div>
   );
 }
 
@@ -251,6 +509,7 @@ export default function MarkDock(props: MarkDockProps) {
       return;
     }
     setHelpNote(null);
+    setSnapNote(null);
     buzz(10);
     props.onDraftChange(res.draft);
     setActiveBoundary(which);
@@ -263,10 +522,55 @@ export default function MarkDock(props: MarkDockProps) {
     if (draftComplete(res.draft)) props.onPhase('adjust');
   };
 
-  const nudge = (which: 'start' | 'end', delta: number) => {
-    const next = nudgeBoundary(draft, which, delta, duration);
+  const [snapNote, setSnapNote] = useState<string | null>(null);
+  const [absenceAsk, setAbsenceAsk] = useState(false);
+
+  /* Switching drafts or changing the label closes the absence
+   * confirm and clears the last snap note: both belong to the
+   * draft and label they were made on. */
+  useEffect(() => {
+    setAbsenceAsk(false);
+    setSnapNote(null);
+  }, [draft.id, draft.label]);
+
+  /**
+   * Move one boundary to an absolute time through the shared
+   * clamps, landing the playhead on the exact frame chosen. The
+   * fine-tuning routes (nudge, typed entry, strip drag) snap to
+   * a nearby segment or chapter edge and say so; a live capture
+   * and the frame step never snap, and a boundary already
+   * sitting on an edge never snaps back onto it. A snap is
+   * accepted only when the snapped value survives the clamps
+   * unchanged.
+   */
+  const moveBoundaryTo = (which: 'start' | 'end', rawValue: number, allowSnap: boolean) => {
+    const cur = draft[which];
+    if (cur === null) return;
+    let value = rawValue;
+    let note: string | null = null;
+    if (allowSnap) {
+      const s = snapBoundary(rawValue, {
+        existing: props.existing,
+        chapters: props.chapters,
+        fromValue: cur,
+      });
+      if (s.snappedTo) {
+        const test = nudgeBoundary(draft, which, s.value - cur, duration);
+        if (test[which] === s.value) {
+          value = s.value;
+          note =
+            (s.snappedTo.kind === 'segment'
+              ? 'Snapped to the existing edge at '
+              : 'Snapped to a chapter edge at ') +
+            fmtTenths(s.snappedTo.at) +
+            '.';
+        }
+      }
+    }
+    const next = nudgeBoundary(draft, which, value - cur, duration);
     const val = next[which];
-    if (val === null || val === draft[which]) return;
+    if (val === null || val === cur) return;
+    setSnapNote(note);
     props.onDraftChange(next);
     setActiveBoundary(which);
     const v = videoRef.current;
@@ -276,10 +580,17 @@ export default function MarkDock(props: MarkDockProps) {
     }
   };
 
+  const nudge = (which: 'start' | 'end', delta: number) => {
+    const cur = draft[which];
+    if (cur === null) return;
+    moveBoundaryTo(which, cur + delta, true);
+  };
+
   const frameStep = (dir: 1 | -1) => {
     const step = frameStepSeconds(fps) * dir;
     if (phase === 'adjust') {
-      nudge(activeBoundary, step);
+      const cur = draft[activeBoundary];
+      if (cur !== null) moveBoundaryTo(activeBoundary, cur + step, false);
       return;
     }
     const v = videoRef.current;
@@ -291,21 +602,14 @@ export default function MarkDock(props: MarkDockProps) {
   const commitTyped = () => {
     if (!editing) return;
     const { which, text } = editing;
-    const res = applyTypedTime(draft, which, text, duration);
+    const parsed = parseMarkTime(text);
     setEditing(null);
-    if (!res.ok) {
+    if (parsed === null) {
       setFieldError(which);
       return;
     }
     setFieldError(null);
-    props.onDraftChange(res.draft);
-    setActiveBoundary(which);
-    const v = videoRef.current;
-    const val = res.draft[which];
-    if (v && val !== null) {
-      if (!v.paused) v.pause();
-      v.currentTime = val;
-    }
+    moveBoundaryTo(which, parsed, true);
   };
 
   const playBoundary = (which: 'start' | 'end') => {
@@ -561,6 +865,25 @@ export default function MarkDock(props: MarkDockProps) {
           </button>
         </div>
 
+        {props.drafts.length > 0 && (
+          <div className="markDraftList" aria-label="Your drafts for this episode">
+            {props.drafts.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                className={'markDraftChip' + (draft.id === d.id ? ' on' : '')}
+                aria-pressed={draft.id === d.id}
+                onClick={() => props.onSwitchDraft(d)}
+              >
+                {draftSummary(d)}
+              </button>
+            ))}
+            <button type="button" className="markTextBtn" onClick={props.onNewDraft}>
+              New draft
+            </button>
+          </div>
+        )}
+
         {duration > 0 && (
           <div className="markStrip" aria-hidden="true">
             {props.existing.map((s, i) => (
@@ -588,6 +911,19 @@ export default function MarkDock(props: MarkDockProps) {
           </div>
         )}
 
+        {duration > 0 && (
+          <ZoomStrip
+            draft={draft}
+            duration={duration}
+            existing={props.existing}
+            chapters={props.chapters}
+            active={activeBoundary}
+            videoRef={videoRef}
+            onGrab={(which) => setActiveBoundary(which)}
+            onMove={(which, value, done) => moveBoundaryTo(which, value, done)}
+          />
+        )}
+
         {duration > 0 && duration < 30 && (
           <p className="markSheetNote">This file is very short. Timings usually belong to a full episode.</p>
         )}
@@ -611,6 +947,12 @@ export default function MarkDock(props: MarkDockProps) {
           ))}
         </div>
 
+        {isAbsenceLabel(draft.label) && !absenceAsk && (
+          <button type="button" className="markAbsenceRow" onClick={() => setAbsenceAsk(true)}>
+            No {draft.label.toLowerCase()} in this episode instead
+          </button>
+        )}
+
         {boundaryBlock('start')}
         <div className="markFrameRow">
           <button type="button" className="markNudgeBtn" onClick={() => frameStep(-1)}>
@@ -621,6 +963,7 @@ export default function MarkDock(props: MarkDockProps) {
           </button>
         </div>
         {boundaryBlock('end')}
+        {snapNote && <p className="markSnapNote">{snapNote}</p>}
 
         <button
           type="button"
@@ -630,7 +973,43 @@ export default function MarkDock(props: MarkDockProps) {
           {previewed ? 'Previewed' : 'Preview skip'}
         </button>
 
-        {verdict?.kind === 'duplicate' ? (
+        {absenceAsk ? (
+          <div className="markAbsenceConfirm">
+            <p>
+              Send: this episode has no {draft.label.toLowerCase()}. Reviewers check these too.
+            </p>
+            {props.feedback?.kind === 'absence' && (
+              <p className="markSubmitErr">{props.feedback.message}</p>
+            )}
+            {props.feedback?.kind === 'rate' && (
+              <p className="markSubmitErr">
+                Easy there, that is a lot of timings at once. Wait a few minutes, then send this one.
+              </p>
+            )}
+            {props.feedback?.kind === 'auth' && (
+              <p className="markSubmitErr">Sign in to send this in.</p>
+            )}
+            <div className="row">
+              {guest ? (
+                <button type="button" className="btn primary" onClick={props.onGuestSignIn}>
+                  Sign in to submit
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={props.absenceSending}
+                  onClick={props.onSubmitAbsence}
+                >
+                  {props.absenceSending ? 'Sending' : 'Send'}
+                </button>
+              )}
+              <button type="button" className="btn ghost" onClick={() => setAbsenceAsk(false)}>
+                Back
+              </button>
+            </div>
+          </div>
+        ) : verdict?.kind === 'duplicate' ? (
           <div className="markDup">
             <p>
               Already covered. An {verdict.seg.label} at {fmtTenths(verdict.seg.start)} to{' '}

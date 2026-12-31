@@ -1644,6 +1644,119 @@
 }
 .ihp .markRestore { margin: 10px 0 0; align-items: center; font-size: 0.9rem; }
 
+/* Live Mark Phase 2 (arm137): draft list, zoom strip, snapping
+   note, absence row and confirm, quieter seek-bar regions for
+   the non-active drafts, and the Contribute hand-off highlight
+   on the player's show page. */
+.ihp .markDraftList { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.ihp .markDraftChip {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ihp .markDraftChip.on { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.ihp .segTlSeg.draft.other { opacity: 0.3; animation: none; }
+.ihp .markSnapNote { margin: 8px 0 0; font-size: 0.82rem; color: var(--accent-ink); font-weight: 600; }
+.ihp .markAbsenceRow {
+  display: block;
+  margin-top: 10px;
+  padding: 2px 0;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ihp .markAbsenceRow:hover { color: var(--text); }
+.ihp .markAbsenceConfirm {
+  margin-top: 14px;
+  background: var(--panel2);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+.ihp .markAbsenceConfirm p { margin: 0 0 8px; }
+.ihp .markAbsenceConfirm .row { display: flex; gap: 8px; align-items: center; }
+.ihp .markZoom { margin-top: 12px; }
+.ihp .markZoomHead { display: flex; align-items: center; gap: 8px; }
+.ihp .markZoomTitle { font-weight: 700; font-size: 0.85rem; }
+.ihp .markZoomSpan { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.78rem; color: var(--muted); }
+.ihp .markZoomHead .markNudgeBtn { min-width: 32px; height: 32px; }
+.ihp .markZoomTrack {
+  position: relative;
+  height: 46px;
+  margin-top: 6px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  touch-action: none;
+}
+.ihp .markZoomTick { position: absolute; top: 0; bottom: 12px; width: 1px; background: var(--border); opacity: 0.6; }
+.ihp .markZoomSeg { position: absolute; top: 6px; height: 16px; opacity: 0.45; border-radius: 2px; }
+.ihp .markZoomSeg.intro { background: var(--accent); }
+.ihp .markZoomSeg.recap { background: #7a93a8; }
+.ihp .markZoomSeg.credits { background: #707a3f; }
+.ihp .markZoomSeg.outro { background: #c96f2e; }
+.ihp .markZoomSeg.preview { background: #b9ae97; }
+.ihp .markZoomSeg.mine { opacity: 0.8; }
+.ihp .markZoomSeg.draftSeg { opacity: 0.9; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.9); }
+.ihp .markZoomChap { position: absolute; bottom: 4px; width: 2px; height: 8px; margin-left: -1px; background: var(--text); opacity: 0.75; }
+.ihp .markZoomHead2 { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); opacity: 0.55; pointer-events: none; }
+.ihp .markZoomHandle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 22px;
+  margin-left: -11px;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.ihp .markZoomHandle::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 10px;
+  left: 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--text);
+  opacity: 0.45;
+}
+.ihp .markZoomHandle.active::before { background: var(--accent); opacity: 1; }
+.ihp .markZoomHandleTab {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.6rem;
+  font-weight: 800;
+  color: var(--muted);
+  pointer-events: none;
+}
+.ihp .markZoomHandle.active .markZoomHandleTab { color: var(--accent-ink); }
+.ihp .markZoomHint { margin: 6px 0 0; font-size: 0.75rem; color: var(--muted); }
+.ihp .epRow.focusEp {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+  background: var(--panel2);
+}
+
 /* Portrait phones: the adjust state is a bottom sheet fixed to
    the viewport, the video stays visible and playing above it,
    and the submit row sticks to the sheet's bottom edge. */

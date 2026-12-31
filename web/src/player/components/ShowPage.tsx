@@ -24,6 +24,11 @@ interface ShowPageProps {
   onConnectRequest: () => void;
   continueFor: (imdbId: string) => { season: number; episode: number; positionSec: number } | null;
   watchedInSeason: (imdbId: string, season: number) => Set<number>;
+  /** The Contribute hand-off (arm137): open on this season. */
+  initialSeason?: number | null;
+  /** The Contribute hand-off: light this episode up and scroll
+   * it into view once the list renders. */
+  focusEpisode?: number | null;
 }
 
 type Filter = 'all' | 'cloud' | 'skips';
@@ -60,7 +65,7 @@ export default function ShowPage(props: ShowPageProps) {
   const { api, imdbId } = props;
   const [show, setShow] = useState<ShowEpisodes | null>(null);
   const [poster, setPoster] = useState<string | null>(null);
-  const [season, setSeason] = useState<number | null>(null);
+  const [season, setSeason] = useState<number | null>(props.initialSeason ?? null);
   const [filter, setFilter] = useState<Filter>('all');
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -79,7 +84,16 @@ export default function ShowPage(props: ShowPageProps) {
       setShow(s);
       const seasons = [...new Set(s.episodes.map((e) => e.season))].sort((a, b) => a - b);
       const resume = props.continueFor(imdbId);
-      setSeason(resume && seasons.includes(resume.season) ? resume.season : seasons[0] ?? 1);
+      // The Contribute hand-off names its season explicitly and
+      // wins over the continue-watching resume.
+      const wanted = props.initialSeason;
+      setSeason(
+        wanted !== null && wanted !== undefined && seasons.includes(wanted)
+          ? wanted
+          : resume && seasons.includes(resume.season)
+            ? resume.season
+            : seasons[0] ?? 1,
+      );
     });
     void posterForImdb(imdbId).then((p) => {
       if (live) setPoster(p);
@@ -89,6 +103,16 @@ export default function ShowPage(props: ShowPageProps) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imdbId, reloadKey]);
+
+  /* The Contribute hand-off: once the episode list renders,
+   * bring the named episode into view (its row carries the
+   * focus id and the lit-up class). */
+  useEffect(() => {
+    if (!show || !props.focusEpisode) return;
+    const el = document.getElementById('ep-focus');
+    if (el) el.scrollIntoView({ block: 'center' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show]);
 
   const cloudSet = useMemo(
     () => new Set(props.cloudMatches.filter((m) => m.imdbId === imdbId).map((m) => m.videoId)),
@@ -276,7 +300,11 @@ export default function ShowPage(props: ShowPageProps) {
           const vid = videoIdOf(t);
           const badge = props.probeBadges[vid];
           return (
-            <div className="epRow" key={vid}>
+            <div
+              className={'epRow' + (props.focusEpisode === ep.episode ? ' focusEp' : '')}
+              id={props.focusEpisode === ep.episode ? 'ep-focus' : undefined}
+              key={vid}
+            >
               <button
                 type="button"
                 className="epPlay"

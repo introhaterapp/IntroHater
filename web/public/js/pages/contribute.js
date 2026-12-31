@@ -154,8 +154,33 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Reset series options
                 document.getElementById('applySeries').checked = false;
                 document.getElementById('seriesWarning').classList.add('d-none');
+                updatePlayerRoute();
                 document.getElementById('submit-overlay').classList.add('active');
             }
+            // Player route (arm137): the submit dialog's primary
+            // route for anyone actually watching the episode. The
+            // link carries the show, plus the season and episode
+            // once both fields hold numbers, so the player opens
+            // on that episode ready to mark. The typed form stays
+            // as the fallback below it.
+            function updatePlayerRoute() {
+                const btn = document.getElementById('playerRouteBtn');
+                if (!btn || !currentItem) return;
+                const baseId = String(currentItem.imdbID || '').split(':')[0];
+                let href = `/play.html?show=${encodeURIComponent(baseId)}`;
+                const s = document.getElementById('seasonNum').value.trim();
+                const e = document.getElementById('episodeNum').value.trim();
+                if (s && e) href += `&s=${encodeURIComponent(s)}&e=${encodeURIComponent(e)}`;
+                btn.href = href;
+                const title = document.getElementById('playerRouteTitle');
+                if (title) {
+                    title.textContent = currentItem.Type === 'movie'
+                        ? 'Watching this film?'
+                        : 'Watching this episode?';
+                }
+            }
+            document.getElementById('seasonNum').addEventListener('input', updatePlayerRoute);
+            document.getElementById('episodeNum').addEventListener('input', updatePlayerRoute);
             // Season/episode pair validation on blur: flag it inline as soon
             // as one field is filled and the other is left empty.
             function validateEpisodePair() {

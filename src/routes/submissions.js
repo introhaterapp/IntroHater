@@ -6,6 +6,7 @@ const router = express.Router();
 const axios = require('axios');
 
 const skipService = require('../services/skip-service');
+const absenceAssertions = require('../services/absence-assertions');
 const userService = require('../services/user-service');
 const { requireDebridAuth: requireRdAuth, verifyDebridKey, DEBRID_PROVIDERS, sessionOrDebridAuth } = require('../middleware/debridAuth');
 const { generateUserToken, verifyUserToken } = require('../utils/auth');
@@ -67,6 +68,72 @@ const reportLimiter = rateLimit({
     keyGenerator: identityKey,
     message: { error: 'Too many requests, please try again later.' }
 });
+
+// Absence assertions through the session door (arm137, Live Mark
+// Phase 2): POST /api/submit learns the { absent: true, label }
+// shape the device and API-key doors of POST /api/v1/segments
+// already take. The assertion routes to the same absence service,
+// lands in the same episodeAbsences flow and moderation queue,
+// and answers in this route's dialect ({ success, absence } on
+// 201, { success: false, conflict, error } on 409). Two things
+// differ from the segment path below: an absence assertion is a
+// claim made under the contributor's own account, so it requires
+// the site session itself (a debrid key alone is not enough), and
+// it never moves the contributor's segment stats, matching the
+// other doors. The route's submit limiter already covers it.
+async function handleSessionAbsence(req, res) {
+    const authed = req.oidc && typeof req.oidc.isAuthenticated === 'function' && req.oidc.isAuthenticated();
+    if (!authed) {
+        return res.status(401).json({ success: false, error: 'Sign in to send this in.' });
+    }
+    const { imdbID, season, episode, label } = req.body || {};
+    if (!isValidImdbId(imdbID)) {
+        return res.status(400).json({ success: false, error: "That show ID doesn't look right — it should be an IMDb ID like tt0903747." });
+    }
+    const hasSeason = season !== undefined && season !== null && season !== '';
+    const hasEpisode = episode !== undefined && episode !== null && episode !== '';
+    if (!hasSeason || !hasEpisode) {
+        return res.status(400).json({ success: false, error: 'An absence report needs one specific episode, with its season and episode numbers.' });
+    }
+    if (!isIntInRange(Number(season), 0, 999) || !isIntInRange(Number(episode), 0, 9999)) {
+        return res.status(400).json({ success: false, error: 'Season and episode must be whole numbers, given together.' });
+    }
+    const fullId = `${imdbID}:${Number(season)}:${Number(episode)}`;
+    try {
+        const result = await absenceAssertions.submitAbsence({ fullId, label, userId: req.userId });
+        if (result.conflict) {
+            const cleanLabel = absenceAssertions.normalizeLabel(label);
+            return res.status(409).json({
+                success: false,
+                conflict: result.conflict,
+                error: result.conflict === 'verified-exists'
+                    ? `A verified ${cleanLabel} already exists for this episode.`
+                    : 'Someone already reported that. Thanks.'
+            });
+        }
+        eventsService.recordFromRequest({
+            type: 'submit',
+            videoId: fullId,
+            segmentType: result.assertion.label,
+            endpoint: '/api/submit'
+        }, req, '/api/submit');
+        return res.status(201).json({
+            success: true,
+            absence: {
+                id: String(result.assertion._id),
+                videoId: fullId,
+                label: result.assertion.label,
+                status: 'pending'
+            }
+        });
+    } catch (error) {
+        if (error && error.isValidationError) {
+            return res.status(400).json({ success: false, error: error.message });
+        }
+        console.error('[Submit] Absence error:', error);
+        return res.status(500).json({ success: false, error: 'Failed to submit absence report' });
+    }
+}
 
 
 /**
@@ -184,6 +251,10 @@ router.post('/report', requireRdAuth, reportLimiter, async (req, res) => {
  *                     type: string
  *                     default: Intro
  *                     example: Intro
+ *                   absent:
+ *                     type: boolean
+ *                     default: false
+ *                     description: Session-only absence assertion (arm137). With absent set to true and no times, asserts the episode has no segment of the given label (Intro, Recap or Credits only). Requires the site session. Returns 201 with an absence object, or 409 when a verified segment exists or an assertion is already on file.
  *                   applyToSeries:
  *                     type: boolean
  *                     default: false
@@ -223,6 +294,11 @@ router.post('/report', requireRdAuth, reportLimiter, async (req, res) => {
  */
 router.post('/submit', submitLimiter, sessionOrDebridAuth, async (req, res) => {
     try {
+        // The absence shape carries no times, so it branches
+        // before the segment validation below (arm137).
+        if ((req.body || {}).absent === true) {
+            return await handleSessionAbsence(req, res);
+        }
         const { imdbID, season, episode, start, end, label, applyToSeries, sourceDuration } = req.body || {};
         if (!imdbID || start === undefined || end === undefined) {
             return res.status(400).json({ success: false, error: "Something's missing — we need the show, a start time, and an end time." });

@@ -12,7 +12,7 @@
  * state lives in local storage.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { fetchSegments, fetchSession, submitSegmentSession } from './lib/api';
+import { fetchSegments, fetchSession, submitAbsenceSession, submitSegmentSession } from './lib/api';
 import { baseName, fmtSize, fmtTime, isVideo, parseFilename, isIOSPlatform } from './lib/debrid/parse';
 import Hls from 'hls.js';
 import {
@@ -61,17 +61,20 @@ import {
 import { classifySegment, SeekEvidence } from './lib/player/confidence';
 import { PlayerEngine, type EngineSegment, type LocalSegmentInput } from './lib/player/engine';
 import {
-  clearMarkDraft,
   draftComplete,
   draftSummary,
   evaluateDraft,
   fmtTenths,
+  listMarkDrafts,
   loadMarkDraft,
-  saveMarkDraft,
+  newMarkDraftId,
+  removeMarkDraft,
   setMarkResume,
-  takeMarkResume,
+  takeMarkResumeDraft,
+  upsertMarkDraft,
   type MarkDraft,
   type SegmentSpan,
+  type StoredMarkDraft,
 } from './lib/player/marking';
 import MarkDock, { type MarkFeedback } from './components/MarkDock';
 import { BingeMachine } from './lib/player/binge';
@@ -200,6 +203,9 @@ function PlayerControls(props: {
   /** The in-progress draft region for the seek bar; a null end
    * means the region is still growing with the playhead. */
   draftSeg?: { label: string; start: number; end: number | null } | null;
+  /** The episode's other saved drafts (Phase 2), drawn quieter
+   * than the active one so every draft is visible on the bar. */
+  otherDraftSegs?: { label: string; start: number; end: number | null }[];
 }) {
   const [t, setT] = useState(0);
   const [dur, setDur] = useState(0);
@@ -327,6 +333,19 @@ function PlayerControls(props: {
               style={{
                 left: (sg.start / dur) * 100 + '%',
                 width: Math.min(dur - sg.start, Math.max(0.007 * dur, sg.end - sg.start)) / dur * 100 + '%',
+              }}
+            />
+          ))}
+        {dur > 0 &&
+          (props.otherDraftSegs ?? []).map((d, i) => (
+            <div
+              key={'od' + i}
+              className={'segTlSeg draft other ' + d.label.toLowerCase()}
+              style={{
+                left: (d.start / dur) * 100 + '%',
+                width:
+                  (Math.min(dur, Math.max(d.start, d.end ?? d.start)) - d.start) / dur * 100 +
+                  '%',
               }}
             />
           ))}
@@ -479,7 +498,18 @@ export default function App() {
     off: boolean;
   } | null>(null);
   const [previewFired, setPreviewFired] = useState(0);
-  const [restoredDraft, setRestoredDraft] = useState<MarkDraft | null>(null);
+  const [restoredDraft, setRestoredDraft] = useState<StoredMarkDraft | null>(null);
+  // Phase 2 (arm137): every stored draft for the current episode
+  // (the dock's draft list), this session's absence reports for
+  // the skip list, and the absence submit round trip.
+  const [markDrafts, setMarkDrafts] = useState<StoredMarkDraft[]>([]);
+  const [absenceSending, setAbsenceSending] = useState(false);
+  const [myAbsences, setMyAbsences] = useState<{ label: string }[]>([]);
+  // The Contribute page's hand-off (arm137): /play.html?show=tt…&s=&e=
+  // opens the player's show page on that season, episode lit.
+  const [deepFocus, setDeepFocus] = useState<{ season: number | null; episode: number | null } | null>(
+    null,
+  );
   const [segsLoadedVid, setSegsLoadedVid] = useState('');
   const [inviteGoneVid, setInviteGoneVid] = useState('');
 
@@ -490,12 +520,17 @@ export default function App() {
     setMark(null);
     setMarkFeedback(null);
     setMarkSending(false);
+    setAbsenceSending(false);
+    setMyAbsences([]);
     setPreviewToast(null);
     mineRef.current = [];
     engineRef.current?.setLocalSegments([]);
     if (watchTarget) {
-      setRestoredDraft(loadMarkDraft(localStorage, videoIdOf(watchTarget)));
+      const drafts = listMarkDrafts(localStorage, videoIdOf(watchTarget));
+      setMarkDrafts(drafts);
+      setRestoredDraft(drafts[drafts.length - 1] ?? null);
     } else {
+      setMarkDrafts([]);
       setRestoredDraft(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -513,19 +548,61 @@ export default function App() {
   }, [view]);
 
   // Back from the guest sign-in round trip: reopen the sheet in
-  // the adjust state with the draft untouched.
+  // the adjust state with the exact draft the guest was editing
+  // untouched (Phase 2: the marker names the draft; the episode's
+  // other drafts stay in the list).
   useEffect(() => {
     if (markSession.status !== 'authed' || !watchTarget || mark) return;
     const vid = videoIdOf(watchTarget);
-    if (takeMarkResume(localStorage, vid)) {
-      const d = loadMarkDraft(localStorage, vid);
+    const resume = takeMarkResumeDraft(localStorage, vid);
+    if (resume.took) {
+      const drafts = listMarkDrafts(localStorage, vid);
+      const d =
+        drafts.find((x) => x.id === resume.draftId) ?? drafts[drafts.length - 1] ?? null;
       if (d) {
+        setMarkDrafts(drafts);
         setRestoredDraft(null);
         setMark({ phase: draftComplete(d) ? 'adjust' : 'capture', draft: d });
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [markSession, watchTarget]);
+
+  // The Contribute page's "Mark it in the player" hand-off: a
+  // ?show=tt… link (with optional s/e) opens that show's page in
+  // the player, on the season, with the episode lit. Read once
+  // on mount; the params are then stripped so a later in-app
+  // navigation never replays the jump.
+  const deepLinkHandledRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkHandledRef.current) return;
+    deepLinkHandledRef.current = true;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const show = params.get('show');
+      if (show && /^tt\d{7,10}$/.test(show)) {
+        const s = Number(params.get('s'));
+        const e = Number(params.get('e'));
+        setDeepFocus({
+          season: Number.isInteger(s) && s >= 0 && s <= 999 ? s : null,
+          episode: Number.isInteger(e) && e >= 1 && e <= 9999 ? e : null,
+        });
+        setView({ kind: 'show', imdbId: show });
+        params.delete('show');
+        params.delete('s');
+        params.delete('e');
+        const qs = params.toString();
+        window.history.replaceState(
+          null,
+          '',
+          window.location.pathname + (qs ? '?' + qs : '') + window.location.hash,
+        );
+      }
+    } catch {
+      /* a malformed URL must never break the player */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [undoToast, setUndoToast] = useState<{ seg: EngineSegment } | null>(null);
   const [promptSeg, setPromptSeg] = useState<{ seg: EngineSegment; target: number } | null>(null);
   const [eToast, setEToast] = useState<{ seg: EngineSegment; fileSec: number; refSec: number } | null>(null);
@@ -2848,7 +2925,7 @@ export default function App() {
     markToastTimer.current = setTimeout(() => setMarkToast(null), 6000);
   }
 
-  function openMark(preselectLabel?: string) {
+  function openMark(preselectLabel?: string, fresh = false) {
     const v = videoRef.current;
     const target = currentTargetRef.current;
     if (!v || !target) return;
@@ -2863,47 +2940,107 @@ export default function App() {
     }
     const vid = videoIdOf(target);
     setInviteGoneVid(vid);
-    const saved = loadMarkDraft(localStorage, vid);
-    if (saved) {
+    // Phase 2: an episode can hold several drafts. A plain open
+    // resumes the most recent one; a fresh open (Mark another)
+    // starts a parallel draft beside the ones already saved.
+    const drafts = listMarkDrafts(localStorage, vid);
+    setMarkDrafts(drafts);
+    if (!fresh && drafts.length) {
+      const latest = drafts[drafts.length - 1];
       setRestoredDraft(null);
-      setMark({ phase: draftComplete(saved) ? 'adjust' : 'capture', draft: saved });
+      setMark({ phase: draftComplete(latest) ? 'adjust' : 'capture', draft: latest });
       return;
     }
     setMark({
       phase: 'capture',
-      draft: { label: preselectLabel || 'Intro', start: null, end: null },
+      draft: { id: newMarkDraftId(), label: preselectLabel || 'Intro', start: null, end: null },
     });
   }
 
   function handleMarkDraftChange(d: MarkDraft) {
     const target = currentTargetRef.current;
-    setMark((m) => (m ? { ...m, draft: d } : m));
     setMarkFeedback(null);
-    if (target) saveMarkDraft(localStorage, videoIdOf(target), d);
+    if (!target) {
+      setMark((m) => (m ? { ...m, draft: d } : m));
+      return;
+    }
+    const stored = upsertMarkDraft(localStorage, videoIdOf(target), d);
+    setMark((m) => (m ? { ...m, draft: stored } : m));
+    if (stored.start !== null || stored.end !== null) {
+      setMarkDrafts(listMarkDrafts(localStorage, videoIdOf(target)));
+    }
+  }
+
+  /** Switch the sheet to another of this episode's drafts. The
+   * outgoing draft is already saved (every change upserts). */
+  function switchMarkDraft(d: StoredMarkDraft) {
+    setMarkFeedback(null);
+    setMark({ phase: draftComplete(d) ? 'adjust' : 'capture', draft: d });
+  }
+
+  /** Start a parallel draft beside the saved ones (the sheet's
+   * New draft, and the post-submit Mark another in openMark). */
+  function newMarkDraft() {
+    const current = markRef.current;
+    setMarkFeedback(null);
+    setMark({
+      phase: 'capture',
+      draft: {
+        id: newMarkDraftId(),
+        label: current?.draft.label || 'Intro',
+        start: null,
+        end: null,
+      },
+    });
   }
 
   function discardMark() {
     const target = currentTargetRef.current;
     const current = markRef.current;
-    if (target) clearMarkDraft(localStorage, videoIdOf(target));
-    setRestoredDraft(null);
-    setMark(null);
-    if (current && (current.draft.start !== null || current.draft.end !== null)) {
-      const snapshot = current.draft;
+    if (!current) return;
+    const snapshot = current.draft;
+    // Phase 2: discard removes the active draft only; the
+    // episode's other drafts stay, and the sheet moves to the
+    // most recent of them (or closes when none remain).
+    if (target && snapshot.id) {
+      removeMarkDraft(localStorage, videoIdOf(target), snapshot.id);
+    }
+    const remaining = target ? listMarkDrafts(localStorage, videoIdOf(target)) : [];
+    setMarkDrafts(remaining);
+    if (snapshot.start !== null || snapshot.end !== null) {
       showMarkToast('Draft discarded', {
         label: 'Undo',
         fn: () => {
-          if (target) saveMarkDraft(localStorage, videoIdOf(target), snapshot);
-          setMark({ phase: draftComplete(snapshot) ? 'adjust' : 'capture', draft: snapshot });
+          if (target) {
+            const restored = upsertMarkDraft(localStorage, videoIdOf(target), snapshot);
+            setMarkDrafts(listMarkDrafts(localStorage, videoIdOf(target)));
+            setMark({
+              phase: draftComplete(restored) ? 'adjust' : 'capture',
+              draft: restored,
+            });
+          }
         },
       });
+    }
+    if (remaining.length) {
+      const latest = remaining[remaining.length - 1];
+      setRestoredDraft(null);
+      setMark({ phase: draftComplete(latest) ? 'adjust' : 'capture', draft: latest });
+    } else {
+      setRestoredDraft(null);
+      setMark(null);
     }
   }
 
   function useTheirs(seg: SegmentSpan) {
     const target = currentTargetRef.current;
-    if (target) clearMarkDraft(localStorage, videoIdOf(target));
-    setRestoredDraft(null);
+    const current = markRef.current;
+    if (target && current?.draft.id) {
+      removeMarkDraft(localStorage, videoIdOf(target), current.draft.id);
+    }
+    const remaining = target ? listMarkDrafts(localStorage, videoIdOf(target)) : [];
+    setMarkDrafts(remaining);
+    setRestoredDraft(remaining[remaining.length - 1] ?? null);
     setMark(null);
     const v = videoRef.current;
     if (v) v.currentTime = seg.start;
@@ -2928,9 +3065,8 @@ export default function App() {
     const target = currentTargetRef.current;
     const m = markRef.current;
     if (!target || !m) return;
-    const d = m.draft;
-    saveMarkDraft(localStorage, videoIdOf(target), d);
-    setMarkResume(localStorage, videoIdOf(target));
+    const d = upsertMarkDraft(localStorage, videoIdOf(target), m.draft);
+    setMarkResume(localStorage, videoIdOf(target), Date.now(), d.id);
     saveContributeDraft({
       imdbId: target.imdbId,
       season: target.season,
@@ -2983,8 +3119,12 @@ export default function App() {
       ];
       engineRef.current!.setLocalSegments(mineRef.current);
       setUiSegments(engineRef.current!.getSegments());
-      clearMarkDraft(localStorage, vid);
-      setRestoredDraft(null);
+      // Only the submitted draft leaves the store (Phase 2);
+      // the episode's other drafts stay for later.
+      if (draft.id) removeMarkDraft(localStorage, vid, draft.id);
+      const remaining = listMarkDrafts(localStorage, vid);
+      setMarkDrafts(remaining);
+      setRestoredDraft(remaining[remaining.length - 1] ?? null);
       setMark(null);
       try {
         navigator.vibrate?.([15, 40, 15]);
@@ -2999,14 +3139,16 @@ export default function App() {
           ' to ' +
           fmtTenths(draft.end) +
           '. It skips for you now and goes to review for everyone else.',
-        { label: 'Mark another', fn: () => openMark(label) },
+        { label: 'Mark another', fn: () => openMark(label, true) },
       );
     } else if (res.kind === 'duplicate') {
       // The local check raced a segment that landed moments
       // earlier. The existing one already serves; refresh and
       // say so.
-      clearMarkDraft(localStorage, vid);
-      setRestoredDraft(null);
+      if (draft.id) removeMarkDraft(localStorage, vid, draft.id);
+      const remaining = listMarkDrafts(localStorage, vid);
+      setMarkDrafts(remaining);
+      setRestoredDraft(remaining[remaining.length - 1] ?? null);
       setMark(null);
       showMarkToast('That timing is already on file. Thanks for checking it.');
       if (v && Number.isFinite(v.duration) && v.duration > 0) {
@@ -3016,6 +3158,51 @@ export default function App() {
     } else if (res.kind === 'invalid') {
       setMark({ phase: 'adjust', draft });
       setMarkFeedback({ kind: 'invalid', message: res.error, at: Date.now() });
+    } else if (res.kind === 'rate') {
+      setMarkFeedback({ kind: 'rate', at: Date.now() });
+    } else if (res.kind === 'auth') {
+      setMarkSession({ status: 'guest' });
+      setMarkFeedback({ kind: 'auth', at: Date.now() });
+    } else {
+      showMarkToast('Could not send. Your draft is saved here.');
+      setMarkFeedback({ kind: 'network', at: Date.now() });
+    }
+  }
+
+  /**
+   * The absence action (Phase 2): "this episode has no intro",
+   * sent through the same session door with the absent shape.
+   * The draft's captured points are set aside, never deleted:
+   * the draft stays in the store whatever the answer, and Back
+   * in the sheet restores the timing flow untouched.
+   */
+  async function submitAbsence() {
+    const target = currentTargetRef.current;
+    const m = markRef.current;
+    if (!target || !m || absenceSending) return;
+    if (markSession.status === 'guest') return;
+    const label = m.draft.label;
+    setAbsenceSending(true);
+    setMarkFeedback(null);
+    const res = await submitAbsenceSession({
+      imdbID: target.imdbId,
+      season: target.season,
+      episode: target.episode,
+      label,
+    });
+    setAbsenceSending(false);
+    if (res.kind === 'stored') {
+      setMyAbsences((prev) => [...prev.filter((a) => a.label !== label), { label }]);
+      setMark(null);
+      showMarkToast(
+        'Noted. This episode is marked as having no ' +
+          label.toLowerCase() +
+          ', pending review.',
+      );
+    } else if (res.kind === 'conflict' || res.kind === 'invalid') {
+      // The server's message is written for humans; show it
+      // plainly in the confirm row and keep the sheet open.
+      setMarkFeedback({ kind: 'absence', message: res.error, at: Date.now() });
     } else if (res.kind === 'rate') {
       setMarkFeedback({ kind: 'rate', at: Date.now() });
     } else if (res.kind === 'auth') {
@@ -3192,6 +3379,8 @@ export default function App() {
           onConnectRequest={() => setConnectOpen(true)}
           continueFor={continueFor}
           watchedInSeason={watchedInSeason}
+          initialSeason={deepFocus?.season ?? null}
+          focusEpisode={deepFocus?.episode ?? null}
         />
       )}
       {view.kind === 'settings' && (
@@ -3293,6 +3482,9 @@ export default function App() {
                 ? { label: mark.draft.label, start: mark.draft.start, end: mark.draft.end }
                 : null
             }
+            otherDraftSegs={markDrafts
+              .filter((d) => d.id !== mark?.draft.id && d.start !== null)
+              .map((d) => ({ label: d.label, start: d.start as number, end: d.end }))}
           />
           {markToast && (
             <div className="undoToast markToast" key={markToast.key}>
@@ -3347,14 +3539,20 @@ export default function App() {
                 mine: s.mine,
                 suppressed: s.mode === 'suppressed',
               }))}
+              chapters={(probeChaptersRef.current ?? []).map((c) => c.start)}
+              drafts={markDrafts}
               sending={markSending}
+              absenceSending={absenceSending}
               feedback={markFeedback}
               previewFired={previewFired}
               onDraftChange={handleMarkDraftChange}
               onPhase={(p) => setMark((m) => (m ? { ...m, phase: p } : m))}
               onClose={() => setMark(null)}
               onSubmit={() => void submitMark()}
+              onSubmitAbsence={() => void submitAbsence()}
               onDiscard={discardMark}
+              onSwitchDraft={switchMarkDraft}
+              onNewDraft={newMarkDraft}
               onGuestSignIn={guestSignIn}
               onPreview={startPreview}
               onPreviewCancel={() => engineRef.current!.disarmPreview()}
@@ -3669,8 +3867,10 @@ export default function App() {
             <button
               className="btn ghost"
               onClick={() => {
-                clearMarkDraft(localStorage, videoIdOf(watchTarget));
-                setRestoredDraft(null);
+                removeMarkDraft(localStorage, videoIdOf(watchTarget), restoredDraft.id);
+                const remaining = listMarkDrafts(localStorage, videoIdOf(watchTarget));
+                setMarkDrafts(remaining);
+                setRestoredDraft(remaining[remaining.length - 1] ?? null);
               }}
             >
               Discard
@@ -3767,6 +3967,18 @@ export default function App() {
                           : 'Asks first'
                       : 'Button only'}
                 </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {myAbsences.length > 0 && (
+          <div className="card">
+            <h3>Reported for this episode</h3>
+            {myAbsences.map((a) => (
+              <div key={a.label} className="srcRow">
+                <span>{a.label}: none reported</span>
+                <span className="tag">In review</span>
               </div>
             ))}
           </div>

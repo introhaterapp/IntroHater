@@ -2,11 +2,11 @@
  * IntroHater API client — the read path of the extension's
  * lib/api.js, copied for the web player (SPEC v2 section 3:
  * one shared core, thin surface shells). The event-posting paths
- * stay extension-only. Since arm132 the web player writes exactly
- * one thing: segment submissions from the Live Mark flow, posted
- * to POST /api/submit under the site's own session cookie (the
- * identity is the session subject, never a debrid key or any
- * credential the player holds).
+ * stay extension-only. Since arm132 the web player writes through
+ * exactly one door: POST /api/submit under the site's own session
+ * cookie (the identity is the session subject, never a debrid key
+ * or any credential the player holds). arm137 added the door's
+ * absence shape ({ absent: true, label }) beside segment times.
  *
  * Read paths are KEYLESS against the production API:
  *   GET https://introhater.com/api/stats
@@ -216,6 +216,97 @@ export async function submitSegmentSession(
     if (data.duplicate === true) return { kind: 'duplicate' };
     return { kind: 'stored', segment: normaliseSegment(data.segment ?? null) };
   }
+  return { kind: 'network' };
+}
+
+export interface SubmitAbsencePayload {
+  imdbID: string;
+  season: number;
+  episode: number;
+  label: string;
+}
+
+export type SubmitAbsenceResult =
+  | { kind: 'stored' }
+  | { kind: 'conflict'; conflict: 'duplicate' | 'verified-exists'; error: string }
+  | { kind: 'invalid'; error: string }
+  | { kind: 'auth' }
+  | { kind: 'rate' }
+  | { kind: 'network' };
+
+/**
+ * Live Mark Phase 2's second write through the same door: an
+ * absence assertion ("this episode has no intro") posted to
+ * POST /api/submit as { imdbID, season, episode, absent: true,
+ * label }, the shape the device and API-key doors of
+ * POST /api/v1/segments already take. The session door answers
+ * 201 when the assertion lands pending, 409 when a verified
+ * segment exists or an assertion is already on file (the body's
+ * own message is written for humans and safe to show), 400 for a
+ * malformed report, 401 without a session, 429 from the submit
+ * limiter. Anything else maps to 'network' so the caller keeps
+ * the draft and says so.
+ */
+export async function submitAbsenceSession(
+  payload: SubmitAbsencePayload,
+  fetchFn?: FetchFn,
+): Promise<SubmitAbsenceResult> {
+  const f = fetchFn || (globalThis.fetch as FetchFn);
+  const body: Record<string, unknown> = {
+    imdbID: payload.imdbID,
+    season: payload.season,
+    episode: payload.episode,
+    absent: true,
+    label: payload.label,
+  };
+  let res: Awaited<ReturnType<FetchFn>> | null = null;
+  try {
+    res = await f(`${BASE}/api/submit`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return { kind: 'network' };
+  }
+  if (!res) return { kind: 'network' };
+  if (res.status === 401) return { kind: 'auth' };
+  if (res.status === 429) return { kind: 'rate' };
+  interface AbsenceResponse {
+    success?: unknown;
+    conflict?: unknown;
+    error?: unknown;
+  }
+  let data: AbsenceResponse | null = null;
+  try {
+    data = (await res.json()) as AbsenceResponse;
+  } catch {
+    data = null;
+  }
+  if (res.status === 409) {
+    const conflict = data?.conflict === 'verified-exists' ? 'verified-exists' : 'duplicate';
+    return {
+      kind: 'conflict',
+      conflict,
+      error:
+        typeof data?.error === 'string' && data.error
+          ? data.error
+          : conflict === 'verified-exists'
+            ? `A verified ${payload.label} already exists for this episode.`
+            : 'Someone already reported that. Thanks.',
+    };
+  }
+  if (res.status === 400) {
+    return {
+      kind: 'invalid',
+      error:
+        typeof data?.error === 'string' && data.error
+          ? data.error
+          : 'The server could not take that report.',
+    };
+  }
+  if (res.ok && data?.success === true) return { kind: 'stored' };
   return { kind: 'network' };
 }
 
