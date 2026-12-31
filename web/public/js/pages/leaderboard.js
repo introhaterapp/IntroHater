@@ -58,7 +58,7 @@ let currentTab = 'segments';
                     userId: data.userId || (session.user && session.user.sub) || null,
                     name: (session.user && session.user.name) || null,
                     email: (session.user && session.user.email) || null,
-                    rank: data.rank || 0,
+                    rank: data.rank,
                     segments: data.segments || 0,
                     votes: data.votes || 0
                 };
@@ -81,7 +81,13 @@ let currentTab = 'segments';
             const initials = typeof window.ihInitials === 'function'
                 ? window.ihInitials(mySession.name, mySession.email)
                 : '?';
-            const rank = Number(mySession.rank) || 0;
+            // Strict derivation, the homepage strip's rule
+            // (arm131): a rank is a positive finite number or it
+            // is no rank at all. The endpoint sends null for
+            // unranked accounts; anything unranked lands on the
+            // honest pin below, never NaN.
+            const rankRaw = Number(mySession.rank);
+            const rank = Number.isFinite(rankRaw) && rankRaw > 0 ? rankRaw : 0;
             const segs = Number(mySession.segments) || 0;
             const votes = Number(mySession.votes) || 0;
             const name = mySession.name || 'You';

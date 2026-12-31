@@ -403,6 +403,11 @@ router.post('/stats/personal', sessionOrDebridAuth, async (req, res) => {
 
         if (stats) {
             const leaderboard = await userService.getLeaderboard(1000);
+            // Rank is a positive integer or null, never a
+            // display string (arm131): consumers read it
+            // numerically, and the old "-" placeholder for
+            // unranked accounts coerced to NaN in the homepage
+            // signed-in strip ("Your rank #NaN").
             const rank = leaderboard.findIndex(u => u.userId === userId) + 1;
             const breakdownData = await skipService.getContributorBreakdown(userId);
             const breakdown = {
@@ -446,7 +451,7 @@ router.post('/stats/personal', sessionOrDebridAuth, async (req, res) => {
                 ...stats,
                 userId: userId,
                 savedTime: stats.savedTime || 0,
-                rank: rank > 0 ? rank : "-",
+                rank: rank > 0 ? rank : null,
                 history: enrichedHistory,
                 breakdown,
                 showsContributed: breakdownData.showsContributed || 0,
@@ -459,7 +464,7 @@ router.post('/stats/personal', sessionOrDebridAuth, async (req, res) => {
                 segments: 0,
                 votes: 0,
                 savedTime: 0,
-                rank: "-",
+                rank: null,
                 history: [],
                 breakdown: { byLabel: {}, total: 0, verified: 0 },
                 showsContributed: 0,

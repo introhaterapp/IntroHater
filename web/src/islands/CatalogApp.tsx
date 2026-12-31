@@ -320,7 +320,20 @@ export default function CatalogApp() {
             </div>
             {!loading && !error && total > 0 && (
                 <p class="catalog-count">
-                    Showing {page * pageSize + 1}–{Math.min(total, (page + 1) * pageSize)} of {total.toLocaleString('en-US')} shows{universeRow ? '' : ' with at least one indexed episode'}
+                    {/* The count caption (arm131, closing the
+                        arm122 wording residual): two sentences,
+                        one per case, each strictly true. The
+                        carried listing counts shows with at
+                        least one indexed episode and says so.
+                        The universe fallback page's single row
+                        is a show with no indexed episodes yet,
+                        and the filtered count (which the service
+                        reports as 1 for that row) does not
+                        describe it, so it gets its own sentence
+                        instead of a count it is not part of. */}
+                    {universeRow
+                        ? <>Showing {rows.length} show{rows.length === 1 ? '' : 's'} with no indexed episodes yet</>
+                        : <>Showing {page * pageSize + 1}–{Math.min(total, (page + 1) * pageSize)} of {total.toLocaleString('en-US')} shows with at least one indexed episode</>}
                 </p>
             )}
             {loading && view === 'grid' && (

@@ -137,10 +137,14 @@ describe('arm125: catalog poster grid (roadmap 3, section 2)', () => {
     });
 
     test('the count caption is accurate when a universe row is in the results', () => {
-        // With a zero-episode universe row among the results, the
-        // "with at least one indexed episode" qualifier is dropped
-        // rather than claimed falsely.
-        expect(catalogApp).toMatch(/universeRow \? '' : ' with at least one indexed episode'/);
+        // arm125 dropped the qualifier rather than claim it
+        // falsely. arm131 supersedes that wording (recorded
+        // supersession): dropping it still left "of N shows"
+        // counting the universe row among the timed shows, so
+        // the caption is now one strictly true sentence per
+        // case, pinned in full in the arm131 suite.
+        expect(catalogApp).toMatch(/with no indexed episodes yet/);
+        expect(catalogApp).toMatch(/shows with at least one indexed episode/);
     });
 
     test('the grid cards carry the play grid card language and the phone table drops its header band', () => {

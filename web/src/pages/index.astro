@@ -257,16 +257,27 @@ import LiveStats from '../islands/LiveStats.tsx';
                         var name = user.name || user.email || 'there';
                         var first = String(name).split(/\s+/)[0];
                         var facts = [];
-                        if (data.rank) facts.push('rank #' + Number(data.rank).toLocaleString('en-US') + ' on the leaderboard');
+                        // Rank arrives as a positive integer or
+                        // null; derive strictly, so an unranked
+                        // account can never print as a number
+                        // (arm131: the old truthiness check let
+                        // the endpoint's "-" placeholder through
+                        // and Number("-") printed as NaN).
+                        var rankNum = Number(data.rank);
+                        var ranked = isFinite(rankNum) && rankNum > 0;
+                        if (ranked) facts.push('rank #' + rankNum.toLocaleString('en-US') + ' on the leaderboard');
                         facts.push(Number(data.segments || 0).toLocaleString('en-US') + ' timings added');
                         if (Number(data.savedTime) > 0) facts.push(savedText(data.savedTime));
+                        var factsLine = ranked
+                            ? 'Your ' + facts.join(' · ') + '.'
+                            : 'You are not on the leaderboard yet · ' + facts.join(' · ') + '.';
                         var action = Number(data.segments || 0) > 0
                             ? { href: '/review.html', label: 'Review the queue' }
                             : { href: '/contribute.html', label: 'Add your first timing' };
                         strip.innerHTML =
                             '<span class="member-avatar" aria-hidden="true">' + esc(initials(user.name, user.email)) + '</span>' +
                             '<span class="member-text"><strong>Welcome back, ' + esc(first) + '.</strong> ' +
-                            '<span class="member-facts">Your ' + esc(facts.join(' · ')) + '.</span></span>' +
+                            '<span class="member-facts">' + esc(factsLine) + '</span></span>' +
                             '<span class="member-actions"><a class="btn btn-primary" href="' + action.href + '">' + action.label + '</a>' +
                             '<a class="member-profile-link" href="/profile.html">Your profile</a></span>';
                         strip.hidden = false;

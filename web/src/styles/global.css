@@ -593,7 +593,12 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .home-hero h1 { font-family: var(--font-display); font-size: clamp(2.75rem, 5.6vw, 4.4rem); font-weight: 900; letter-spacing: -0.01em; line-height: 1.03; margin-bottom: 18px; }
 .home-hero .lede { color: var(--muted); font-size: 1.18rem; line-height: 1.55; max-width: 40ch; }
 .hero-demo video { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid var(--border); background: #1d1a16; box-shadow: var(--shadow); }
-.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 18px; }
+/* The row tops its children (arm131, owner's phone review):
+   the default stretch made the Install button as tall as the
+   primary block (button plus caption), a tall empty box. With
+   flex-start both buttons take the house 48px and the caption
+   hangs under the primary alone. */
+.hero-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin: 26px 0 18px; }
 .hero-actions .btn { min-height: var(--btn-h-lg); padding: 0 22px; font-size: var(--fs-16); }
 /* The beta caption under the primary button (arm127, design
    audit section 5): the honesty stays, the handle comes off the
@@ -982,7 +987,16 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
    carries tabular figures, so columns still line up. */
 .stat-num { font-family: var(--font); font-size: 1.55rem; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .stat-label { color: var(--muted); font-size: 0.92rem; }
-@media (max-width: 640px) { .stats-strip { grid-template-columns: repeat(2, 1fr); } }
+/* One row at every width (arm131, owner's phone review): the
+   strip never breaks into a two-column grid. On a phone the
+   figures and labels step down instead, the labels stopping at
+   the 12px floor, so all five figures stay on one row with no
+   horizontal overflow. */
+@media (max-width: 640px) {
+    .stats-strip { gap: 8px; padding: 16px 0; }
+    .stat-num { font-size: 1rem; }
+    .stat-label { font-size: var(--fs-12); line-height: 1.3; }
+}
 
 /* Catalog episode breakdown (arm108). */
 .ep-season { margin: 18px 0 8px; font-size: 1rem; scroll-margin-top: calc(var(--header-h) + 14px); }
