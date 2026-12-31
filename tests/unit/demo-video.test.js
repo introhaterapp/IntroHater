@@ -68,6 +68,15 @@ describe('homepage hero film (arm139)', () => {
         expect(indexAstro).toContain('INTRO_START = 8, INTRO_END = 14, AUTO_AT = 11');
     });
 
+    test('the readout rounds like the player fmtTime, and the hidden toggle glyph stays hidden', () => {
+        expect(indexAstro).toContain('Math.max(0, Math.round(v))');
+        // The base sheet paints svg as block, which outranks
+        // the UA [hidden] rule; without this rule both toggle
+        // glyphs would paint at once (seen in the first
+        // after-arm139 render and fixed in this release).
+        expect(css).toContain('.hv-btn svg[hidden] { display: none; }');
+    });
+
     test('reduced motion gets the poster and a play button, never autoplay', () => {
         expect(indexAstro).toContain('prefers-reduced-motion: reduce');
         expect(indexAstro).toContain('data-hv-bigplay');

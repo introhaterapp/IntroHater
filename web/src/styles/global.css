@@ -666,6 +666,11 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 }
 .hv-btn:hover { background: rgba(245, 239, 227, 0.16); }
 .hv-btn:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+/* The toggle carries both glyphs and hides one with the
+   hidden attribute; the sheet's base rule (img, svg, video
+   display block) outranks the UA's [hidden] rule, so the
+   hidden glyph needs this said out loud or both glyphs paint. */
+.hv-btn svg[hidden] { display: none; }
 .hv-jump { font-size: 0.8rem; font-weight: 700; }
 .hv-time { font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 4px; }
 .hv-spacer { flex: 1; }

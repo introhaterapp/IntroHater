@@ -445,7 +445,9 @@ import LiveStats from '../islands/LiveStats.tsx';
                 var userPaused = false, inView = false;
                 var skipped = false, undone = false, toastTimer = null;
                 function fmt(v) {
-                    var s = Math.max(0, Math.floor(v));
+                    // The player's own fmtTime rounds; the
+                    // readout matches it (0:29 for this film).
+                    var s = Math.max(0, Math.round(v));
                     return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
                 }
                 function sync() {
