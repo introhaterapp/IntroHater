@@ -140,7 +140,16 @@
                     btn.addEventListener('click', function () {
                         var c = g.candidates[parseInt(btn.getAttribute('data-i'), 10)];
                         var value = parseInt(btn.getAttribute('data-vote'), 10);
-                        card.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+                        card.querySelectorAll('button').forEach(function (b) { b.disabled = true; b.classList.remove('is-confirmed'); });
+                        // The vote visibly lands (arm126, design
+                        // audit section 3): the clicked button
+                        // carries a pending state while the ballot
+                        // is in flight, a confirmed fill when it
+                        // counts, and the count ticks as it changes.
+                        // The request itself is unchanged.
+                        btn.disabled = false;
+                        btn.classList.add('is-pending');
+                        btn.setAttribute('aria-busy', 'true');
                         fetch('/api/v1/segments/' + encodeURIComponent(g.videoId) + '/vote', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
@@ -149,15 +158,26 @@
                             if (r.status === 401) { authed = false; applyAuthState(); return null; }
                             return r.ok ? r.json() : null;
                         }).then(function (res) {
+                            btn.classList.remove('is-pending');
+                            btn.removeAttribute('aria-busy');
                             card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
                             applyAuthState();
                             if (res && typeof res.votes === 'number') {
+                                btn.classList.add('is-confirmed');
                                 var row = btn.closest('.rq-cand');
-                                if (row) row.querySelector('.rq-cvotes').innerHTML = '&middot; ' + res.votes + (res.votes === 1 ? ' vote' : ' votes');
+                                if (row) {
+                                    var cv = row.querySelector('.rq-cvotes');
+                                    cv.innerHTML = '&middot; ' + res.votes + (res.votes === 1 ? ' vote' : ' votes');
+                                    cv.classList.remove('tick');
+                                    void cv.offsetWidth;
+                                    cv.classList.add('tick');
+                                }
                                 voted[keyOf(g.videoId, g.label, c)] = value;
                                 try { localStorage.setItem('ih-review-votes', JSON.stringify(voted)); } catch (e) {}
                             }
                         }).catch(function () {
+                            btn.classList.remove('is-pending');
+                            btn.removeAttribute('aria-busy');
                             card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
                             applyAuthState();
                         });

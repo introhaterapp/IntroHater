@@ -47,25 +47,39 @@ const current = (href) => {
     </div>
 </header>
 <nav class="drawer" id="siteDrawer" hidden aria-label="Site menu">
-    {/* Account block (arm120): header.js fills this from the same
-        session probe as the desktop slot. The placeholder holds
-        the height until the probe resolves. */}
-    <div id="drawerAccount"><div class="drawer-account-ph" aria-hidden="true"></div></div>
-    <h2>Watch</h2>
-    <a href="/configure.html">Install</a>
-    <a href="/catalog.html">Catalog</a>
-    <a href="/faq.html">FAQ</a>
-    <h2>Community</h2>
-    <a href="/contribute.html">Contribute</a>
-    <a href="/review.html">Review</a>
-    <a href="/leaderboard.html">Leaderboard</a>
-    <a href="/profile.html">Profile</a>
-    <h2>Developers</h2>
-    <a href="/api.html">For developers</a>
-    <a href="/api-docs">API docs</a>
-    <a href="/api-keys.html">API console</a>
-    <a href="/changelog.html">Changelog</a>
-    <h2>Legal</h2>
-    <a href="/privacy.html">Privacy</a>
-    <a href="/terms.html">Terms</a>
+    {/* Overlay drawer (arm126, design audit section 3): a backdrop
+        and a sliding panel with its own Close control, replacing
+        the in-flow expansion that shoved the page down. nav.js
+        drives it; the account block and links carry over. */}
+    <div class="drawer-backdrop" aria-hidden="true"></div>
+    <div class="drawer-panel">
+        <div class="drawer-head">
+            <span class="drawer-title">Menu</span>
+            <button class="drawer-close" id="drawerClose" type="button" aria-label="Close menu">
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-close"></use></svg>
+                Close
+            </button>
+        </div>
+        {/* Account block (arm120): header.js fills this from the same
+            session probe as the desktop slot. The placeholder holds
+            the height until the probe resolves. */}
+        <div id="drawerAccount"><div class="drawer-account-ph" aria-hidden="true"></div></div>
+        <h2>Watch</h2>
+        <a href="/configure.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-download"></use></svg>Install</a>
+        <a href="/catalog.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-book"></use></svg>Catalog</a>
+        <a href="/faq.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg>FAQ</a>
+        <h2>Community</h2>
+        <a href="/contribute.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-plus"></use></svg>Contribute</a>
+        <a href="/review.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-eye"></use></svg>Review</a>
+        <a href="/leaderboard.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-chart"></use></svg>Leaderboard</a>
+        <a href="/profile.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-user"></use></svg>Profile</a>
+        <h2>Developers</h2>
+        <a href="/api.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-code"></use></svg>For developers</a>
+        <a href="/api-docs"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-book"></use></svg>API docs</a>
+        <a href="/api-keys.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-key"></use></svg>API console</a>
+        <a href="/changelog.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-clock"></use></svg>Changelog</a>
+        <h2>Legal</h2>
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+    </div>
 </nav>

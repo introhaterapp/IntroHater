@@ -21,8 +21,21 @@ import BaseLayout from '../layouts/BaseLayout.astro';
             </div>
 
             <div class="changelog">
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: One design, everywhere</h2>
+                <article class="changelog-entry" id="december-30-2026-icons-motion-and-a-branded-api-reference">
+                    <h2>December 30, 2026: Icons, motion, and a branded API reference<span class="changelog-new">New</span><a class="changelog-permalink" href="#december-30-2026-icons-motion-and-a-branded-api-reference" aria-label="Link to this entry">#</a></h2>
+                    <ul>
+                        <li>Every platform on the homepage and the install pages has its own drawn icon now, and the whole site shares one small icon set: search, play, check, key, and the rest are drawn in the same hand instead of borrowed text characters.</li>
+                        <li>Menus, dialogs, and the phone menu open and close with the same gentle fade the pages already used, instead of snapping in and out. The phone menu is now a panel that slides over the page, with its own Close button.</li>
+                        <li>Voting on the review queue shows its work: the button you pressed shows it is counting, then fills in, and the vote count ticks as it lands.</li>
+                        <li>Toast messages match the rest of the site, with an amber edge, a soft shadow, and drawn icons.</li>
+                        <li>The API reference wears the site's own design: paper background, amber buttons, and the IntroHater mark where the Swagger logo used to be.</li>
+                        <li>Code examples on the API page are colored like code, so keys, values, and commands are easier to scan.</li>
+                        <li>Every entry on this page has its own link now, and the newest one is marked as new.</li>
+                        <li>Fixed: in the catalog's table view on a phone, a row's View button could run off the right edge of the screen. Rows now fit the screen they are on.</li>
+                    </ul>
+                </article>
+                <article class="changelog-entry" id="december-30-2026-one-design-everywhere">
+                    <h2>December 30, 2026: One design, everywhere<a class="changelog-permalink" href="#december-30-2026-one-design-everywhere" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>The catalog opens as a poster grid now, with the same cards the player uses: a poster, the title, the year, the skip count, and a thin bar showing how much of the show is timed. The table is still there behind a Grid and Table switch, and the page remembers your pick. The table rows carry the coverage bar too, so a row says more than a raw count.</li>
                         <li>The catalog's sort control is a designed menu now, in the site's own style, instead of the browser's plain dropdown.</li>
@@ -33,8 +46,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                         <li>When a catalog search includes a show that has no episodes indexed yet, the count line says so plainly instead of claiming every result has one.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: One mark, everywhere</h2>
+                <article class="changelog-entry" id="december-30-2026-one-mark-everywhere">
+                    <h2>December 30, 2026: One mark, everywhere<a class="changelog-permalink" href="#december-30-2026-one-mark-everywhere" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>IntroHater has one logo now: the amber IH tile in the header is the mark, drawn as a clean vector, and it is the same asset on the sign-in page, in social shares, in the browser tab, and in the extension. The old blue and purple mark, which still turned up on shared links and the sign-in page, is retired.</li>
                         <li>The big numbers on the homepage and on your profile no longer space out their punctuation: 582,333 reads as one number again, the way the show pages already showed it.</li>
@@ -42,15 +55,15 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                         <li>Buttons, form fields, and pills across the site now share one set of sizes and corner shapes from a single design token file, so pages stop drifting apart in the small details.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: Dialogs that fit your phone</h2>
+                <article class="changelog-entry" id="december-30-2026-dialogs-that-fit-your-phone">
+                    <h2>December 30, 2026: Dialogs that fit your phone<a class="changelog-permalink" href="#december-30-2026-dialogs-that-fit-your-phone" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Pop-up forms, like the one for submitting a skip time, now fit the visible screen on phones. Before, on mobile browsers a tall form could run past the top and bottom of the screen with no way to scroll to the parts cut off; now the form scrolls inside its own frame and the whole thing stays on screen.</li>
                         <li>The close button on those forms stays in the corner while you scroll, and the page behind a form no longer scrolls underneath it. The same fix covers the refine form on your profile, the catalog quick view, the API key dialogs, and the player's pop-ups.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: Search finds every show</h2>
+                <article class="changelog-entry" id="december-30-2026-search-finds-every-show">
+                    <h2>December 30, 2026: Search finds every show<a class="changelog-permalink" href="#december-30-2026-search-finds-every-show" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Searching a TMDB or TVDB ID now finds shows that have no skip times yet, not just shows already in the catalog. The result links to the show's page, where it waits in the work queue for its first timing, instead of a search coming back empty for a show that exists.</li>
                         <li>Search results rank the same way everywhere: for a franchise name, the main series comes ahead of its specials and spin-offs, in the catalog, the API search, and the contributor search alike.</li>
@@ -58,15 +71,15 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                         <li>The API console drops its own Logout button; signing out lives in the account menu in the header, like everywhere else. The API reference pages carry the same account slot in their header, signed in or out.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: Long shows open shorter, and sources are sources</h2>
+                <article class="changelog-entry" id="december-30-2026-long-shows-open-shorter-and-sources-are-sources">
+                    <h2>December 30, 2026: Long shows open shorter, and sources are sources<a class="changelog-permalink" href="#december-30-2026-long-shows-open-shorter-and-sources-are-sources" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Very long show pages open with their seasons folded away: on a show with more than 8 seasons or more than 1,000 episodes, only the first season starts open. Pick a season title to open or fold it, and the season jump chips open the season they name, so a page like One Piece starts as a tidy season list instead of a very long scroll.</li>
                         <li>The player calls a media source a source now. The status pill reads "No media source" until you link one, the buttons say Link and Unlink, and sign-in words belong to your IntroHater account alone, so the two never get mixed up.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: Your account, in the header</h2>
+                <article class="changelog-entry" id="december-30-2026-your-account-in-the-header">
+                    <h2>December 30, 2026: Your account, in the header<a class="changelog-permalink" href="#december-30-2026-your-account-in-the-header" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>The header knows you now. Signed out, it offers a Sign in link; signed in, it shows your name with a small menu to your Profile, your API keys, and Sign out. The phone menu carries the same account block.</li>
                         <li>The Profile page is dressed at last: your avatar (initials from your name, not from a string of ID characters), your stat tiles, badges, and contribution history all render in the site's card style instead of plain stacked text.</li>
@@ -78,8 +91,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                         <li>Catalog no longer appears twice in the navigation menus.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: Small calls, made</h2>
+                <article class="changelog-entry" id="december-30-2026-small-calls-made">
+                    <h2>December 30, 2026: Small calls, made<a class="changelog-permalink" href="#december-30-2026-small-calls-made" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>The homepage demo no longer opens on its near-black alley scene; it starts on the bright scene where the skip happens.</li>
                         <li>Show page headers let the backdrop artwork show through more, instead of flattening it into a wash of color.</li>
@@ -87,8 +100,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                         <li>The key on the contribute page's sign-in banner is a drawn icon now, in the same style as the rest of the site.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: A polish pass</h2>
+                <article class="changelog-entry" id="december-30-2026-a-polish-pass">
+                    <h2>December 30, 2026: A polish pass<a class="changelog-permalink" href="#december-30-2026-a-polish-pass" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>The homepage has a search box: type a show name or an ID and land on its catalog results, no detour through the nav.</li>
                         <li>Page titles on the leaderboard, contribute, and review pages now align the way the rest of the site aligns them, and the FAQ, API, and changelog pages use the same page width as everything else.</li>
@@ -99,43 +112,43 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                         <li>Small consistencies: the homepage's player pills are all one tone, the profile card's list lines up with its text, the install page's Kodi entry is trimmed to match the others, the contribute page's two cards have their gap back, and a show with no timings says so once instead of twice.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: A faster catalog, and episode grids that reach the end</h2>
+                <article class="changelog-entry" id="december-30-2026-a-faster-catalog-and-episode-grids-that-reach-the-end">
+                    <h2>December 30, 2026: A faster catalog, and episode grids that reach the end<a class="changelog-permalink" href="#december-30-2026-a-faster-catalog-and-episode-grids-that-reach-the-end" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>The catalog's View pop-up no longer loads a show's whole episode list. It opens right away with the poster, the coverage counts, and a button to the full show page, which is where episode-by-episode detail now lives.</li>
                         <li>Catalog rows now carry poster thumbnails, so shows that share a title are easy to tell apart at a glance.</li>
                         <li>On long shows, the episode grid on a show page used to stop after the first 500 episodes, which hid later seasons of shows like One Piece and Bleach. Every season now shows, a screenful at a time, with a button to reveal more episodes in that season.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: Show counts that agree, and search by TMDB or TVDB ID</h2>
+                <article class="changelog-entry" id="december-30-2026-show-counts-that-agree-and-search-by-tmdb-or-tvdb-id">
+                    <h2>December 30, 2026: Show counts that agree, and search by TMDB or TVDB ID<a class="changelog-permalink" href="#december-30-2026-show-counts-that-agree-and-search-by-tmdb-or-tvdb-id" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Some show pages listed episodes under impossible season numbers, and a few real episodes, mostly specials filed under season 0, never showed up at all. Episode lists now show only real seasons in order, specials included, and the bad entries are cleaned out of the index.</li>
                         <li>The numbers on a show's page, in search results, and in the catalog did not always agree: each place was counting a little differently, and one count labeled as skip times was really an episode count. Every surface now uses the same count, so a show reports the same episodes tracked, episodes with timings, and skip times wherever you look.</li>
                         <li>Search now understands TMDB and TVDB IDs: paste one on its own, or as tmdb:209867 or tvdb:424536, in the catalog search, the site search, or the API search, and you get the show it belongs to.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: Room to grow again</h2>
+                <article class="changelog-entry" id="december-30-2026-room-to-grow-again">
+                    <h2>December 30, 2026: Room to grow again<a class="changelog-permalink" href="#december-30-2026-room-to-grow-again" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Our activity records were growing faster than the database could hold, mostly from automated clients asking for the same shows thousands of times. Those repeat requests are now counted in the daily totals instead of being stored one by one, and detailed activity records now clear out after a week while the daily totals stay. Nothing about your segments, votes, or keys changes.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: Sign in to vote on review timings</h2>
+                <article class="changelog-entry" id="december-30-2026-sign-in-to-vote-on-review-timings">
+                    <h2>December 30, 2026: Sign in to vote on review timings<a class="changelog-permalink" href="#december-30-2026-sign-in-to-vote-on-review-timings" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Voting on community review timings now asks you to sign in first. The review queue stays open for anyone to browse; only casting a vote needs an account, so every ballot belongs to a signed-in reviewer. Signed-out visitors now see a clear sign-in note instead of buttons that quietly did nothing.</li>
                         <li>The IntroHater logo now shows on the sign-in page, where it was missing before.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: Show pages stay put through restarts</h2>
+                <article class="changelog-entry" id="december-30-2026-show-pages-stay-put-through-restarts">
+                    <h2>December 30, 2026: Show pages stay put through restarts<a class="changelog-permalink" href="#december-30-2026-show-pages-stay-put-through-restarts" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Pages for shows we do not carry yet could briefly show as missing right after a site restart, while the show index rebuilt itself. They now come back right away, from the first seconds.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: Show pages, redesigned</h2>
+                <article class="changelog-entry" id="december-30-2026-show-pages-redesigned">
+                    <h2>December 30, 2026: Show pages, redesigned<a class="changelog-permalink" href="#december-30-2026-show-pages-redesigned" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Every show page now opens with the show's poster and backdrop artwork, its IDs, and a coverage summary at the top: episodes tracked, episodes with timings, total skip times, and the share of episodes timed.</li>
                         <li>The episode list is now a coverage grid: one cell per episode, colored by whether the episode is timed, partly timed, still missing, or confirmed to have none. Select an episode to see its skip times drawn on a timeline.</li>
@@ -143,8 +156,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                         <li>Shows with no timings yet get the same poster header above their work-queue card.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: Phone layout, names, and show page navigation</h2>
+                <article class="changelog-entry" id="december-30-2026-phone-layout-names-and-show-page-navigation">
+                    <h2>December 30, 2026: Phone layout, names, and show page navigation<a class="changelog-permalink" href="#december-30-2026-phone-layout-names-and-show-page-navigation" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>The small-screen layout was tightened end to end and guarded so no wide element can push a page sideways on a phone: panels and tables give back some padding at phone widths, and everything fits the screen it is on.</li>
                         <li>Poster titles in the web player wrap onto two lines instead of cutting off mid-word, and the full title is still there on hover.</li>
@@ -154,8 +167,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                         <li>Pages for shows with no timings yet lay out their work-queue card properly, with what a complete entry needs listed beside the explanation.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 30, 2026: A page for every show</h2>
+                <article class="changelog-entry" id="december-30-2026-a-page-for-every-show">
+                    <h2>December 30, 2026: A page for every show<a class="changelog-permalink" href="#december-30-2026-a-page-for-every-show" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Every show we know about now has its own page: introhater.com/show/ followed by its IMDb, TMDB, or TVDB ID. Shows we carry show their full episode-by-episode skip times, the same view the catalog pop-up has, as a full page you can link to.</li>
                         <li>Shows we do not carry yet get a page too, marked as part of the public work queue: what a complete entry needs, and a straight path to add the first timing. The show list comes from the public Wikidata cross-reference data, the same source behind the TMDB and TVDB lookups: 83,742 series in all.</li>
@@ -163,8 +176,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                         <li>The browser extension gained a fallback for sites it does not have a dedicated integration for: when a page carries a TMDB ID and a clear season and episode, it looks the episode up by TMDB ID and skips with it. Pages without a confident match are left completely alone, and this path is read-only: no timing submissions from it.</li>
                     </ul>
                 </article>
-                <article class="changelog-entry">
-                    <h2>December 29, 2026: TMDB and TVDB lookups, confirmed-none flags</h2>
+                <article class="changelog-entry" id="december-29-2026-tmdb-and-tvdb-lookups-confirmed-none-flags">
+                    <h2>December 29, 2026: TMDB and TVDB lookups, confirmed-none flags<a class="changelog-permalink" href="#december-29-2026-tmdb-and-tvdb-lookups-confirmed-none-flags" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Episodes can now be looked up by TMDB or TVDB show ID anywhere the IMDb and anime ID forms work, in the API and the SponsorBlock format. Coverage today: TMDB IDs resolve for 7,653 of the 8,670 shows in the catalog, TVDB IDs for 6,107; an unmapped ID answers like an unknown IMDb ID.</li>
                         <li>An episode can now be confirmed to have no intro, no recap, or no credits. Contributors assert it when they submit, a moderator approves it, and the API reports it, so "nobody has timed one" and "there is not one" are finally different answers.</li>
@@ -173,8 +186,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                     </ul>
                 </article>
 
-                <article class="changelog-entry">
-                    <h2>December 29, 2026: Episode breakdowns, and this changelog</h2>
+                <article class="changelog-entry" id="december-29-2026-episode-breakdowns-and-this-changelog">
+                    <h2>December 29, 2026: Episode breakdowns, and this changelog<a class="changelog-permalink" href="#december-29-2026-episode-breakdowns-and-this-changelog" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Catalog show pages now break down every episode: its skip times, which are verified, and which segment types are still missing.</li>
                         <li>This changelog page exists, linked from the footer and the Developers menu.</li>
@@ -186,8 +199,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                     </ul>
                 </article>
 
-                <article class="changelog-entry">
-                    <h2>December 29, 2026: API keys and read confidence</h2>
+                <article class="changelog-entry" id="december-29-2026-api-keys-and-read-confidence">
+                    <h2>December 29, 2026: API keys and read confidence<a class="changelog-permalink" href="#december-29-2026-api-keys-and-read-confidence" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>API write keys are self-serve: sign in, open the API console, and mint a key with submission access, or upgrade an existing key in place. No more asking by email.</li>
                         <li>Segment reads now include a confidence score and a submission count for each timing, so players can judge how much to trust a segment.</li>
@@ -196,8 +209,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                     </ul>
                 </article>
 
-                <article class="changelog-entry">
-                    <h2>December 29, 2026: Anime IDs and review order</h2>
+                <article class="changelog-entry" id="december-29-2026-anime-ids-and-review-order">
+                    <h2>December 29, 2026: Anime IDs and review order<a class="changelog-permalink" href="#december-29-2026-anime-ids-and-review-order" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Segment lookups accept MyAnimeList and AniList IDs, in the URL or as query parameters, alongside IMDb IDs.</li>
                         <li>Catalog show pages display a show's MyAnimeList and AniList IDs where it has them.</li>
@@ -205,8 +218,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                     </ul>
                 </article>
 
-                <article class="changelog-entry">
-                    <h2>December 28, 2026: Player reliability and the new design</h2>
+                <article class="changelog-entry" id="december-28-2026-player-reliability-and-the-new-design">
+                    <h2>December 28, 2026: Player reliability and the new design<a class="changelog-permalink" href="#december-28-2026-player-reliability-and-the-new-design" aria-label="Link to this entry">#</a></h2>
                     <ul>
                         <li>Web player: a file that cannot play directly now fails fast instead of loading forever, and the Now playing bar only appears once the picture is actually showing.</li>
                         <li>Season and show pages load faster, including very long-running shows.</li>

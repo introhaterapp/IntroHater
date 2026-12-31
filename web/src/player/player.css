@@ -236,6 +236,11 @@
   bottom: 96px;
   transform: translateX(-50%) translateY(8px);
   background: rgba(18, 17, 16, 0.92);
+  /* arm126: the toast family treatment the video can carry: the
+     pill sits over playback, so it keeps its dark ground, and
+     takes the house shadow and an amber edge on its action side
+     of the family instead of the site's left border. */
+  box-shadow: 0 12px 40px rgba(29, 26, 22, 0.35);
   border: 1px solid var(--border);
   color: var(--text);
   border-radius: 999px;

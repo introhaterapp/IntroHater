@@ -64,8 +64,29 @@
                 '</span></span>';
             var chip = document.getElementById('accountChip');
             var menu = document.getElementById('accountMenu');
+            var closeTimer = null;
+            var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             function setOpen(open) {
-                menu.classList.toggle('open', open);
+                // Enter and exit share the house recipe (arm126,
+                // design audit section 3): opening runs the rise
+                // animation in CSS; closing plays it out before
+                // the menu hides, unless reduced motion is on.
+                if (open) {
+                    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+                    menu.classList.remove('closing');
+                    menu.classList.add('open');
+                } else if (menu.classList.contains('open')) {
+                    if (reduced) {
+                        menu.classList.remove('open');
+                    } else {
+                        menu.classList.add('closing');
+                        closeTimer = setTimeout(function () {
+                            menu.classList.remove('open');
+                            menu.classList.remove('closing');
+                            closeTimer = null;
+                        }, 180);
+                    }
+                }
                 chip.setAttribute('aria-expanded', open ? 'true' : 'false');
             }
             chip.addEventListener('click', function (e) {

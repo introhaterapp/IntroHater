@@ -14,13 +14,20 @@
         return container;
     }
 
-    
+
+    // Drawn icons from the site set (arm126, design audit 1.6):
+    // the toast types used to be text glyphs in whatever font the
+    // device fell back to. They are the set's own glyphs now.
     const ICONS = {
-        success: '✓',
-        error: '✕',
-        warning: '⚠',
-        info: 'ℹ'
+        success: 'i-check',
+        error: 'i-close',
+        warning: 'i-alert',
+        info: 'i-info'
     };
+
+    function iconSvg(id) {
+        return '<svg class="icon" aria-hidden="true"><use href="/icons.svg#' + id + '"></use></svg>';
+    }
 
     
     function showToast(message, type = 'info', duration = 3000) {
@@ -31,7 +38,7 @@
 
         const icon = document.createElement('span');
         icon.className = 'toast-icon';
-        icon.textContent = ICONS[type] || ICONS.info;
+        icon.innerHTML = iconSvg(ICONS[type] || ICONS.info);
 
         const text = document.createElement('span');
         text.className = 'toast-message';
@@ -39,7 +46,8 @@
 
         const closeBtn = document.createElement('button');
         closeBtn.className = 'toast-close';
-        closeBtn.innerHTML = '&times;';
+        closeBtn.setAttribute('aria-label', 'Dismiss');
+        closeBtn.innerHTML = iconSvg('i-close');
         closeBtn.onclick = () => removeToast(toast);
 
         toast.appendChild(icon);

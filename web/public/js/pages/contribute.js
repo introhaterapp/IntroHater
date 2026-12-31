@@ -185,7 +185,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             }
             function closeSubmit() {
-                document.getElementById('submit-overlay').classList.remove('active');
+                // Exit recipe (arm126, design audit section 3):
+                // the dialog plays the house fade-and-settle out
+                // before it hides, unless reduced motion is on.
+                // The arm123 mechanics (scroll region, page lock)
+                // are untouched; the lock releases when .active
+                // goes, exactly as before.
+                const overlay = document.getElementById('submit-overlay');
+                if (!overlay.classList.contains('active')) return;
+                if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    overlay.classList.remove('active');
+                    return;
+                }
+                overlay.classList.add('closing');
+                setTimeout(() => {
+                    overlay.classList.remove('active');
+                    overlay.classList.remove('closing');
+                }, 180);
             }
             function parseTime(v) {
                 // Accepts plain seconds ("85"), MM:SS ("1:25") and
@@ -240,6 +256,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 const btn = document.getElementById('submitBtn');
                 btn.disabled = true;
+                btn.classList.add('is-pending');
                 btn.textContent = 'Sending...';
                 try {
                     const segmentType = document.getElementById('segmentType').value;
@@ -288,6 +305,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 finally {
                     btn.disabled = false;
+                    btn.classList.remove('is-pending');
                     btn.textContent = 'Submit for review';
                 }
             };

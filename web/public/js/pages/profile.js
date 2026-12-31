@@ -326,10 +326,28 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             function closeRefineModal() {
+                // Exit recipe (arm126, design audit section 3):
+                // same house fade-and-settle out as the submit
+                // dialog, then the overlay hides. Reduced motion
+                // closes at once. The arm123 mechanics are
+                // untouched.
                 const overlay = document.getElementById('refine-overlay');
-                overlay.classList.remove('active');
-                overlay.classList.add('d-none');
                 currentRefineItem = null;
+                if (!overlay.classList.contains('active')) {
+                    overlay.classList.add('d-none');
+                    return;
+                }
+                if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    overlay.classList.remove('active');
+                    overlay.classList.add('d-none');
+                    return;
+                }
+                overlay.classList.add('closing');
+                setTimeout(() => {
+                    overlay.classList.remove('active');
+                    overlay.classList.remove('closing');
+                    overlay.classList.add('d-none');
+                }, 180);
             }
 
             function parseTime(v) {
@@ -386,6 +404,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const btn = document.getElementById('refineSubmitBtn');
                 btn.disabled = true;
+                btn.classList.add('is-pending');
                 btn.textContent = 'Submitting...';
 
                 try {
@@ -421,6 +440,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     showMessage("Network error. Please try again.");
                 } finally {
                     btn.disabled = false;
+                    btn.classList.remove('is-pending');
                     btn.textContent = 'Submit Refinement';
                 }
             });

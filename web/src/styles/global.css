@@ -221,19 +221,52 @@ p { margin: 0 0 1em; }
     background: var(--surface); border-radius: var(--radius); color: var(--text);
     font-weight: 600; font-size: 0.95rem; white-space: nowrap;
 }
-.drawer {
-    display: none; position: fixed; inset: var(--header-h) 0 0 0;
-    background: var(--bg); padding: 20px; overflow: auto; z-index: 40;
-}
+/* Phone drawer as an overlay panel (arm126, design audit
+   section 3): the drawer used to expand in flow and shove the
+   page down. It is now a panel that slides over a dimmed
+   backdrop, with its own Close control; the page behind it is
+   locked with the same body-fix pattern the dialogs use
+   (arm123, applied in nav.js). Enter and exit run the house
+   recipe: fade plus a small travel at the house ease. */
+.drawer { display: none; position: fixed; inset: 0; z-index: 70; }
 .drawer.open { display: block; }
+.drawer-backdrop {
+    position: absolute; inset: 0; background: rgba(29, 26, 22, 0.45);
+    animation: ih-fade var(--dur) var(--ease) both;
+}
+.drawer-panel {
+    position: absolute; top: 0; right: 0; bottom: 0;
+    width: min(340px, 88vw); background: var(--bg);
+    padding: 16px 20px 24px; overflow-y: auto; overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch; box-shadow: var(--shadow);
+    animation: ih-drawer-in var(--dur) var(--ease) both;
+}
+.drawer.closing .drawer-backdrop { animation: ih-fade-out var(--dur) var(--ease) both; }
+.drawer.closing .drawer-panel { animation: ih-drawer-out var(--dur) var(--ease) both; }
+@keyframes ih-drawer-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes ih-drawer-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(28px); } }
+.drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 0 10px; border-bottom: 1px solid var(--border);
+}
+.drawer-title { font-weight: 700; font-size: var(--fs-16); }
+.drawer-close {
+    display: inline-flex; align-items: center; gap: 6px;
+    min-height: 40px; padding: 0 12px;
+    border: 1px solid var(--border); background: var(--surface);
+    border-radius: var(--radius); color: var(--text); font-weight: 600;
+}
+.drawer-close .icon { width: 14px; height: 14px; }
 .drawer h2 {
     margin: 18px 0 8px; font-size: 0.75rem; letter-spacing: 0.12em;
     text-transform: uppercase; color: var(--muted);
 }
 .drawer a {
-    display: block; padding: 12px 4px; color: var(--text);
+    display: flex; align-items: center; gap: 10px;
+    min-height: 44px; padding: 10px 4px; color: var(--text);
     border-bottom: 1px solid var(--border); font-weight: 600;
 }
+.drawer a .icon { width: 18px; height: 18px; color: var(--muted); flex: none; }
 
 /* Footer */
 .site-footer {
@@ -443,14 +476,29 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .tab-indicator { display: none; }
 
 #toast-container { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 100; }
+/* Toasts in the family (arm126, design audit section 3): the
+   amber left edge and the house shadow bring the site's only
+   feedback channel into the same language as the cards, and the
+   type icon is a drawn glyph from the icon set (toast.js), in
+   the type's color, instead of a text character. Enter and exit
+   run on the house duration and ease. */
 .toast {
     display: flex; gap: 8px; align-items: center; min-width: 220px;
-    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px;
-    opacity: 0; transform: translateY(8px); transition: 0.2s ease;
+    background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+    border-radius: var(--radius); padding: 10px 12px; box-shadow: var(--shadow);
+    opacity: 0; transform: translateY(4px);
+    transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 .toast-visible { opacity: 1; transform: none; }
 .toast-hiding { opacity: 0; }
-.toast-close { background: none; border: 0; color: var(--muted); }
+.toast-icon { display: inline-flex; flex: none; }
+.toast-icon .icon { width: 18px; height: 18px; }
+.toast-success .toast-icon { color: var(--success); }
+.toast-error .toast-icon { color: var(--danger); }
+.toast-warning .toast-icon { color: var(--accent-text); }
+.toast-info .toast-icon { color: var(--muted); }
+.toast-close { background: none; border: 0; color: var(--muted); display: inline-flex; padding: 2px; }
+.toast-close .icon { width: 14px; height: 14px; }
 
 .dashboard-grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 20px; }
 .api-code {
@@ -1149,3 +1197,117 @@ body.scroll-locked { position: fixed; left: 0; right: 0; width: 100%; overflow: 
    exactly while a dialog is open, so the header's own menus and
    drawer are never affected. */
 body.scroll-locked .page-main { z-index: 60; }
+
+/* arm126: icon set, motion kit, and the carried fixes.
+   Design audit 1.6 (icons), 1.8 (docs, in server.js), and all
+   of section 3 (motion and interaction). */
+
+/* The icon set (audit 1.6): one drawn set in /icons.svg, one
+   stroke weight, currentColor throughout. .icon sizes the
+   glyph; context rules below set the size per surface. */
+.icon { display: inline-block; width: 18px; height: 18px; flex: none; vertical-align: -3px; }
+.player-chip .icon { width: 16px; height: 16px; color: var(--accent-text); }
+.player-chip { gap: 7px; }
+.install-way h3 .icon, .step-card h2 .icon { width: 20px; height: 20px; color: var(--accent-text); margin-right: 8px; vertical-align: -4px; }
+.footer-ext .icon { width: 13px; height: 13px; vertical-align: -1px; margin-left: 3px; }
+
+/* One enter and exit recipe (audit section 3): fade plus a 4px
+   rise at the house duration and ease, the language page-in
+   already speaks, now applied to the surfaces users touch most:
+   the account menu, the desktop drop menus, the catalog sort
+   menu, and both premium modals (motion only; the arm123 modal
+   mechanics underneath are untouched). The reduced-motion kill
+   switch at the end of this file's earlier sections governs
+   every animation here: with it on, transitions and animations
+   are none, and the close paths in the page scripts skip their
+   exit wait when the media query matches. */
+@keyframes ih-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ih-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes ih-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes ih-rise-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(4px); } }
+.account-menu.open { animation: ih-rise var(--dur) var(--ease) both; }
+.account-menu.closing { display: grid; animation: ih-rise-out var(--dur) var(--ease) both; }
+.nav-drop:hover .nav-drop-menu, .nav-drop:focus-within .nav-drop-menu { animation: ih-rise var(--dur) var(--ease) both; }
+.catalog-sort-menu { animation: ih-rise var(--dur) var(--ease) both; }
+.modal.active { animation: ih-fade var(--dur) var(--ease) both; }
+.modal.active .modal-content, .modal.active .premium-modal { animation: ih-rise var(--dur) var(--ease) both; }
+.modal.closing { animation: ih-fade-out var(--dur) var(--ease) both; }
+.modal.closing .modal-content, .modal.closing .premium-modal { animation: ih-rise-out var(--dur) var(--ease) both; }
+
+/* Hover lift where it was still missing (audit section 3):
+   integration entries and step cards take the same 2px lift
+   and shadow deepen the poster cards already had. A table row
+   cannot translate inside table layout, so catalog rows take
+   the closest honest equivalent: the hover wash deepens and an
+   amber edge marks the row, on the same tokens. */
+.step-card { transition: transform var(--dur) var(--ease); }
+.step-card:hover { transform: translateY(-2px); }
+.catalog-table tbody tr { transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.catalog-table tbody tr:hover { box-shadow: inset 3px 0 0 var(--accent); }
+.catalog-table tbody tr:hover .poster-box { box-shadow: var(--shadow-card); }
+
+/* Stateful feedback on the money actions (audit section 3):
+   vote and submit buttons show pressed, pending, and confirmed
+   states. Behavior, endpoints, and the arm114 gate are exactly
+   as before; this is choreography only. The pending spinner is
+   a small ring in the button's own colors. */
+.rq-btn { transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur) var(--ease), opacity var(--dur) var(--ease); }
+.rq-btn:not(:disabled):active { transform: translateY(1px); }
+.rq-btn.is-pending, .btn.is-pending { opacity: 0.65; pointer-events: none; }
+.rq-btn.is-pending::before, .btn.is-pending::before {
+    content: ''; width: 11px; height: 11px; flex: none;
+    border: 2px solid currentColor; border-top-color: transparent;
+    border-radius: 50%; animation: spin 0.7s linear infinite;
+}
+.rq-btn.is-pending { display: inline-flex; align-items: center; gap: 6px; }
+.rq-btn.is-confirmed { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.rq-cvotes { display: inline-block; }
+.rq-cvotes.tick { animation: ih-tick 0.35s var(--ease) both; }
+@keyframes ih-tick { 0% { transform: scale(1); } 40% { transform: scale(1.18); color: var(--accent-text); } 100% { transform: scale(1); } }
+
+/* API page code treatment (audit section 2, minor): the page's
+   examples are tokenized by js/pages/api.js into these spans
+   (text content unchanged), colored from the site's palette. */
+.api-code .tok-key { color: var(--accent-text); font-weight: 600; }
+.api-code .tok-str { color: var(--success); }
+.api-code .tok-num { color: #38618c; }
+.api-code .tok-kw { color: var(--accent-text); font-weight: 700; }
+
+/* Changelog touches (audit section 2: anchor links per entry
+   and a marker on the latest; the page is otherwise unchanged
+   by design). */
+.changelog-permalink { color: var(--muted); font-weight: 400; margin-left: 8px; opacity: 0; transition: opacity var(--dur) var(--ease); }
+.changelog-entry h2:hover .changelog-permalink, .changelog-permalink:focus-visible { opacity: 1; }
+.changelog-new {
+    display: inline-block; vertical-align: 3px; margin-left: 10px;
+    background: var(--accent); color: var(--accent-ink);
+    font-size: var(--fs-12); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+    padding: 2px 8px; border-radius: var(--radius-pill);
+}
+
+/* Catalog table skeleton rows carry the poster's shape too, so
+   the loading rhythm matches the rows that replace them. */
+.skeleton-poster { width: 40px; height: 60px; }
+
+/* Carried fix (from arm125): in catalog table view at phone
+   widths the row's View button clipped at the right edge. The
+   table now lays out to the container's exact width at 560px
+   and under: fixed layout with set column shares, tighter cell
+   padding, a smaller poster, and the ID chip allowed to sit
+   under the title instead of forcing the row wide. Desktop
+   layout is untouched. */
+@media (max-width: 560px) {
+    .catalog-table { table-layout: fixed; width: 100%; }
+    .catalog-table th, .catalog-table td { padding: 8px 5px; }
+    .catalog-table th:nth-child(1), .catalog-table td:nth-child(1) { width: 46px; }
+    .catalog-table th:nth-child(3), .catalog-table td:nth-child(3) { width: 40px; }
+    .catalog-table th:nth-child(4), .catalog-table td:nth-child(4) { width: 56px; }
+    .catalog-table th:nth-child(5), .catalog-table td:nth-child(5) { width: 62px; }
+    .catalog-poster-cell { width: 46px; }
+    .poster-row { width: 32px; height: 48px; }
+    .catalog-table .catalog-title-link { overflow-wrap: anywhere; }
+    .catalog-table .catalog-id-chip { margin-left: 0; }
+    .catalog-table .cov-bar { max-width: 100%; }
+    .catalog-table td:nth-child(5) .btn { padding: 0 8px; min-height: 34px; }
+    .catalog-table td:nth-child(3), .catalog-table td:nth-child(4) { font-size: var(--fs-13); white-space: nowrap; }
+}

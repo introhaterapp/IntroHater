@@ -96,6 +96,8 @@
                     .then(function (res) {
                         var segs = Array.isArray(res.body) ? res.body : (res.body && res.body.segments) || [];
                         out.textContent = JSON.stringify(res.body, null, 2);
+                        delete out.dataset.highlighted;
+                        highlightCode(out);
                         out.style.display = 'block';
                         if (!segs.length) {
                             summary.textContent = 'No segments for ' + id + ' yet. That episode has not been timed.';
@@ -141,4 +143,61 @@
                     }
                 })
                 .catch(function () { /* recent list is a bonus */ });
+
+            /* Code treatment (arm126, design audit section 2):
+               the page's examples used to be plain mono text. This
+               tokenizer wraps tokens in spans for the palette in
+               global.css (.tok-key, .tok-str, .tok-num, .tok-kw).
+               It works from textContent and rebuilds with escaped
+               text, so the examples' content is byte-for-byte the
+               same, only colored. Two shapes occur on this page:
+               JSON answers and curl command lines. */
+            function escHtml(s) {
+                return s.replace(/[&<>"']/g, function (c) {
+                    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                });
+            }
+            function highlightJson(text) {
+                var re = /("(?:\\.|[^"\\])*")(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+                var out = '', last = 0, m;
+                while ((m = re.exec(text)) !== null) {
+                    out += escHtml(text.slice(last, m.index));
+                    if (m[1] !== undefined) {
+                        out += m[2]
+                            ? '<span class="tok-key">' + escHtml(m[1]) + '</span>' + escHtml(m[2])
+                            : '<span class="tok-str">' + escHtml(m[1]) + '</span>';
+                    } else if (/^-?\d/.test(m[0])) {
+                        out += '<span class="tok-num">' + escHtml(m[0]) + '</span>';
+                    } else {
+                        out += '<span class="tok-kw">' + escHtml(m[0]) + '</span>';
+                    }
+                    last = m.index + m[0].length;
+                }
+                return out + escHtml(text.slice(last));
+            }
+            function highlightCurl(text) {
+                return text.split('\n').map(function (line) {
+                    var re = /("(?:\\.|[^"\\])*")/g;
+                    var out = '', last = 0, m;
+                    while ((m = re.exec(line)) !== null) {
+                        out += escHtml(line.slice(last, m.index));
+                        out += '<span class="tok-str">' + escHtml(m[1]) + '</span>';
+                        last = m.index + m[0].length;
+                    }
+                    out += escHtml(line.slice(last));
+                    return out.replace(/^curl\b/, '<span class="tok-kw">curl</span>');
+                }).join('\n');
+            }
+            function highlightCode(el) {
+                if (!el || el.dataset.highlighted) return;
+                var text = el.textContent || '';
+                var trimmed = text.replace(/^\s+/, '');
+                el.innerHTML = (trimmed.charAt(0) === '[' || trimmed.charAt(0) === '{')
+                    ? highlightJson(text)
+                    : highlightCurl(text);
+                el.dataset.highlighted = '1';
+            }
+            document.querySelectorAll('.api-code').forEach(function (el) {
+                if (el.id !== 'try-out') highlightCode(el);
+            });
         })();

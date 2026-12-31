@@ -21,13 +21,13 @@ import PlayerCta from '../components/PlayerCta.astro';
                 <button class="btn btn-secondary" type="submit">Search</button>
             </form>
             <div class="player-row" aria-label="Where IntroHater works">
-                <a class="player-chip" href="https://chromewebstore.google.com/detail/intro-hater/jmcpbmieghlpjknnafoaejjodiefhppf">Chrome</a>
-                <a class="player-chip" href="https://addons.mozilla.org/en-US/firefox/addon/intro-hater/">Firefox</a>
-                <a class="player-chip" href="/stremio.html">Stremio</a>
-                <a class="player-chip" href="/configure.html#jellyfin">Jellyfin</a>
-                <a class="player-chip" href="/downloads/introhater_emby_1.0.5.0.zip">Emby</a>
-                <a class="player-chip" href="/configure.html#kodi">Kodi</a>
-                <a class="player-chip" href="/downloads/mpv/1.0.1/introhater.lua">mpv</a>
+                <a class="player-chip" href="https://chromewebstore.google.com/detail/intro-hater/jmcpbmieghlpjknnafoaejjodiefhppf"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-chrome"></use></svg>Chrome</a>
+                <a class="player-chip" href="https://addons.mozilla.org/en-US/firefox/addon/intro-hater/"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-firefox"></use></svg>Firefox</a>
+                <a class="player-chip" href="/stremio.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-stremio"></use></svg>Stremio</a>
+                <a class="player-chip" href="/configure.html#jellyfin"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-jellyfin"></use></svg>Jellyfin</a>
+                <a class="player-chip" href="/downloads/introhater_emby_1.0.5.0.zip"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-emby"></use></svg>Emby</a>
+                <a class="player-chip" href="/configure.html#kodi"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-kodi"></use></svg>Kodi</a>
+                <a class="player-chip" href="/downloads/mpv/1.0.1/introhater.lua"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mpv"></use></svg>mpv</a>
             </div>
         </div>
         <div class="hero-demo"><video src="/media/intro-skip-demo.mp4" poster="/media/intro-skip-demo-poster.jpg" autoplay muted loop playsinline preload="auto" aria-label="IntroHater skipping an intro"></video></div>
@@ -62,19 +62,19 @@ import PlayerCta from '../components/PlayerCta.astro';
         </div>
         <div class="steps steps-4">
             <article class="step-card">
-                <h2>Jacktook</h2>
+                <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-kodi"></use></svg>Jacktook</h2>
                 <p>Kodi add-on that uses IntroHater as a skip source for intros, recaps, and endings during playback. <a href="https://github.com/Sam-Max/plugin.video.jacktook">View the project</a>.</p>
             </article>
             <article class="step-card">
-                <h2>AnimES</h2>
+                <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-stremio"></use></svg>AnimES</h2>
                 <p>Stremio anime add-on. Works with IntroHater when playback opens through Cinemeta (or any IMDb-ID meta addon): the client reads IntroHater timings by IMDb ID while AnimES supplies the streams. <a href="https://github.com/Pigamer37/animeflv-stremio-addon">View the project</a>.</p>
             </article>
             <article class="step-card">
-                <h2>Skippy</h2>
+                <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-kodi"></use></svg>Skippy</h2>
                 <p>Kodi add-on that reads IntroHater timings for intros, recaps, and credits during playback, and can send new timings back with a pilot key. <a href="https://github.com/jonnypuma/service.skippy">View the project</a>.</p>
             </article>
             <article class="step-card">
-                <h2>Build on IntroHater</h2>
+                <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-code"></use></svg>Build on IntroHater</h2>
                 <p>The read API is keyless, so any player can look up segments today. A signed-in user can also create a key that submits segments: tick the option when creating the key in the <a href="/api-keys.html">API console</a>, or enable submissions on a key they already have. See the <a href="/api-docs/">API docs</a>.</p>
             </article>
         </div>

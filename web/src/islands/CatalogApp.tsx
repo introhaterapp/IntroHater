@@ -334,6 +334,10 @@ export default function CatalogApp() {
                 <div class="skeleton-rows" role="status" aria-label="Loading the catalog">
                     {Array.from({ length: 8 }, (_, i) => (
                         <div class="skeleton-row" key={i}>
+                            {/* arm126: the poster block joins the
+                                lines, so the loading rows carry the
+                                same rhythm as the rows they become. */}
+                            <div class="skl skeleton-poster" />
                             <div class="skl" style={{ width: `${34 + ((i * 13) % 26)}%`, height: '14px' }} />
                             <div class="skl" style={{ width: '44px', height: '14px' }} />
                             <div class="skl" style={{ width: '58px', height: '14px', marginLeft: 'auto' }} />

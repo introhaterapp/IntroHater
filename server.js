@@ -309,42 +309,84 @@ app.use('/api/', globalLimiter);
 // /api-docs for the full reference, so no redirect is needed.
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
     customSiteTitle: 'IntroHater API Docs',
-    customCss: 'body { background: #121110; }'
-        + ' .swagger-ui { color: #f3eee6; }'
-        + ' .swagger-ui .topbar { background: #1c1a17; }'
+    customfavIcon: '/favicon.ico',
+    // Branded docs (arm126, design audit 1.8): the docs were the
+    // one foreign surface on the domain, stock Swagger dark with
+    // Swagger's own logo. The theme below is the site's own
+    // system: paper ground, amber accent, Source Sans, the site's
+    // radius and focus treatment, and the unified brand mark in
+    // place of the Swagger logo (hidden here, inserted by the
+    // custom JS). No API content changes.
+    customCss: 'body { background: #f7f4ee; }'
+        + ' .swagger-ui { color: #1d1a16; font-family: "Source Sans 3", "Segoe UI", system-ui, sans-serif; }'
+        + ' .swagger-ui .topbar { background: #f7f4ee; border-bottom: 1px solid #e3ded4; padding: 10px 0; }'
         + ' .swagger-ui .topbar-wrapper { display: flex; align-items: center; }'
-        + ' .swagger-ui .ih-back { margin-left: auto; color: #f3eee6; font-weight: 600;'
+        + ' .swagger-ui .topbar-wrapper > a:not(.ih-brand):not(.ih-back) { display: none; }'
+        + ' .swagger-ui .ih-brand { display: inline-flex; align-items: center; gap: 9px; color: #1d1a16; font-weight: 700; font-size: 16px; letter-spacing: -0.02em; text-decoration: none; }'
+        + ' .swagger-ui .ih-brand img { width: 28px; height: 28px; display: block; }'
+        + ' .swagger-ui .ih-back { margin-left: auto; color: #1d1a16; font-weight: 600;'
         + ' text-decoration: none; font-size: 14px; white-space: nowrap; }'
         + ' .swagger-ui .ih-back:hover { text-decoration: underline; }'
-        + ' .swagger-ui .info .title, .swagger-ui .info p, .swagger-ui .info li, .swagger-ui .opblock-tag { color: #f3eee6; }'
-        + ' .swagger-ui .scheme-container, .swagger-ui .opblock { background: #1c1a17; }'
+        + ' .swagger-ui .info .title, .swagger-ui .info p, .swagger-ui .info li, .swagger-ui .opblock-tag { color: #1d1a16; }'
+        + ' .swagger-ui .info a { color: #b97f14; }'
+        + ' .swagger-ui .scheme-container { background: #ffffff; border: 1px solid #e3ded4; border-radius: 12px; box-shadow: none; }'
+        + ' .swagger-ui .opblock { background: #ffffff; border-color: #e3ded4; border-radius: 12px; }'
+        + ' .swagger-ui .opblock .opblock-summary { border-color: #e3ded4; }'
+        + ' .swagger-ui input[type=text], .swagger-ui input[type=password], .swagger-ui input[type=search], .swagger-ui input[type=email], .swagger-ui select, .swagger-ui textarea { background: #ffffff; color: #1d1a16; border: 1px solid #e3ded4; border-radius: 12px; }'
+        + ' .swagger-ui .btn { border-radius: 12px; font-family: inherit; }'
+        + ' .swagger-ui .btn.execute { background: #e3a93c; border-color: #e3a93c; color: #121110; }'
+        + ' .swagger-ui .btn.authorize { color: #b97f14; border-color: #b97f14; }'
+        + ' .swagger-ui .btn.authorize svg { fill: #b97f14; }'
+        + ' .swagger-ui :focus-visible { outline: 2px solid #e3a93c; outline-offset: 3px; }'
+        + ' .swagger-ui .model-box, .swagger-ui .model { background: #fbf9f4; }'
+        + ' .swagger-ui table thead tr th, .swagger-ui table thead tr td { border-color: #e3ded4; }'
+        + ' .swagger-ui .response-col_status { color: #1d1a16; }'
         // Account presence on the docs pages (arm122, audit round
         // 4 P4): the same header account element the rest of the
-        // site carries since arm120, restyled for the docs' dark
-        // topbar. The slot keeps the site's placeholder discipline:
-        // a fixed-height slot with a neutral pill until the session
-        // probe resolves, so nothing shifts when the real control
-        // lands. header.js fills it; the rules below style the
-        // markup header.js emits.
+        // site carries since arm120, restyled for the docs topbar
+        // (paper since arm126). The slot keeps the site's
+        // placeholder discipline: a fixed-height slot with a
+        // neutral pill until the session probe resolves, so
+        // nothing shifts when the real control lands. header.js
+        // fills it; the rules below style the markup header.js
+        // emits.
         + ' .swagger-ui .topbar-wrapper .header-account { display: inline-flex; align-items: center; margin-left: 16px; min-height: 40px; }'
-        + ' .swagger-ui .header-account-ph { display: block; width: 84px; height: 28px; border-radius: 999px; background: #33302a; }'
-        + ' .swagger-ui .header-account > a { color: #f3eee6; font-weight: 600; text-decoration: none; font-size: 14px; white-space: nowrap; }'
+        + ' .swagger-ui .header-account-ph { display: block; width: 84px; height: 28px; border-radius: 999px; background: #e3ded4; }'
+        + ' .swagger-ui .header-account > a { color: #1d1a16; font-weight: 600; text-decoration: none; font-size: 14px; white-space: nowrap; }'
         + ' .swagger-ui .header-account > a:hover { text-decoration: underline; }'
         + ' .swagger-ui .account-menu-wrap { position: relative; display: inline-block; }'
-        + ' .swagger-ui .account-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 230px; background: #26231f; border: 1px solid #45403a; border-radius: 999px; padding: 4px 12px 4px 5px; font-weight: 650; color: #f3eee6; cursor: pointer; font-size: 14px; }'
+        + ' .swagger-ui .account-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 230px; background: #ffffff; border: 1px solid #e3ded4; border-radius: 999px; padding: 4px 12px 4px 5px; font-weight: 650; color: #1d1a16; cursor: pointer; font-size: 14px; }'
         + ' .swagger-ui .account-avatar { width: 28px; height: 28px; border-radius: 50%; flex: none; background: #e3a93c; color: #121110; display: grid; place-items: center; font-size: 11px; font-weight: 800; }'
         + ' .swagger-ui .account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }'
-        + ' .swagger-ui .account-menu { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; min-width: 200px; padding: 8px; background: #26231f; border: 1px solid #45403a; border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); text-align: left; }'
+        + ' .swagger-ui .account-menu { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; min-width: 200px; padding: 8px; background: #ffffff; border: 1px solid #e3ded4; border-radius: 12px; box-shadow: 0 12px 40px rgba(29, 26, 22, 0.12); text-align: left; }'
         + ' .swagger-ui .account-menu.open { display: grid; }'
-        + ' .swagger-ui .account-menu a { display: block; padding: 8px 10px; border-radius: 8px; color: #f3eee6; font-weight: 600; text-decoration: none; font-size: 14px; }'
-        + ' .swagger-ui .account-menu a:hover { background: #332f2a; }'
-        + ' .swagger-ui .account-menu-head { display: block; padding: 6px 10px 9px; border-bottom: 1px solid #45403a; margin-bottom: 6px; color: #f3eee6; font-size: 14px; }'
+        + ' .swagger-ui .account-menu a { display: block; padding: 8px 10px; border-radius: 8px; color: #1d1a16; font-weight: 600; text-decoration: none; font-size: 14px; }'
+        + ' .swagger-ui .account-menu a:hover { background: #fbf9f4; }'
+        + ' .swagger-ui .account-menu-head { display: block; padding: 6px 10px 9px; border-bottom: 1px solid #e3ded4; margin-bottom: 6px; color: #1d1a16; font-size: 14px; }'
         + ' .swagger-ui .account-menu-head .nm { font-weight: 700; overflow-wrap: anywhere; }'
-        + ' .swagger-ui .account-menu-head .em { color: #b8b0a2; font-size: 12px; overflow-wrap: anywhere; }',
+        + ' .swagger-ui .account-menu-head .em { color: #6f6a61; font-size: 12px; overflow-wrap: anywhere; }',
     customJsStr: '(function () {'
         + ' function addChrome() {'
         + '   var wrapper = document.querySelector(".swagger-ui .topbar-wrapper");'
         + '   if (!wrapper) { setTimeout(addChrome, 300); return; }'
+        + '   if (!document.querySelector(".ih-brand")) {'
+        + '     var brand = document.createElement("a");'
+        + '     brand.className = "ih-brand";'
+        + '     brand.href = "/";'
+        + '     var bimg = document.createElement("img");'
+        + '     bimg.src = "/icon.svg";'
+        + '     bimg.alt = "";'
+        + '     bimg.setAttribute("aria-hidden", "true");'
+        + '     brand.appendChild(bimg);'
+        + '     brand.appendChild(document.createTextNode("IntroHater API"));'
+        + '     wrapper.insertBefore(brand, wrapper.firstChild);'
+        + '     if (!document.querySelector("link[href*=\\"fonts.css\\"]")) {'
+        + '       var fl = document.createElement("link");'
+        + '       fl.rel = "stylesheet";'
+        + '       fl.href = "/fonts/fonts.css";'
+        + '       document.head.appendChild(fl);'
+        + '     }'
+        + '   }'
         + '   if (!document.querySelector(".ih-back")) {'
         + '     var a = document.createElement("a");'
         + '     a.className = "ih-back";'
