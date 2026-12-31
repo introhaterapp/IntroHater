@@ -23,6 +23,19 @@
   --danger: #c24b3a;
   --ok: #4c7a37;
   --ease: cubic-bezier(0.22, 0.61, 0.21, 1);
+  /* Shared component tokens (arm125, design audit 1.7): the
+     same values as the site's :root layer (--radius, --radius-sm,
+     --radius-pill, --btn-h, --shadow, --shadow-card). Buttons,
+     inputs, pills, and cards below consume these, so the player
+     and the site share one component treatment instead of two
+     systems that merely share colors. Keep in sync with the
+     site tokens, per the note at the top of this block. */
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-pill: 999px;
+  --btn-h: 44px;
+  --shadow: 0 12px 40px rgba(29, 26, 22, 0.12);
+  --shadow-card: 0 1px 2px rgba(29, 26, 22, 0.05), 0 10px 30px rgba(29, 26, 22, 0.05);
   color: var(--text);
   font-family: inherit;
 }
@@ -55,7 +68,7 @@
 .ihp section {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   padding: 16px 18px;
   margin: 0 0 16px;
   box-shadow: 0 1px 2px rgba(29, 26, 22, 0.04);
@@ -88,18 +101,23 @@
   color: var(--muted);
   margin: 10px 0 5px;
 }
+/* Inputs take the site's treatment (arm125, design audit 1.7):
+   white surface, the shared radius, the shared height. The
+   beige panel fill this rule used before existed nowhere else
+   on the site. */
 .ihp input[type="text"], .ihp input[type="password"], .ihp input[type="number"], .ihp select {
   width: 100%;
-  background: var(--panel2);
+  background: var(--panel);
   border: 1px solid var(--border);
   color: var(--text);
-  border-radius: 9px;
-  padding: 9px 11px;
-  font-size: 0.95rem;
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 1rem;
+  min-height: var(--btn-h);
 }
 .ihp input:focus, .ihp select:focus {
   outline: 2px solid var(--accent);
-  outline-offset: 0;
+  outline-offset: 3px;
 }
 .ihp .row {
   display: flex;
@@ -111,12 +129,20 @@
   flex: 1;
   min-width: 180px;
 }
+/* Buttons take the site's treatment (arm125, design audit
+   1.7): the shared radius and the shared 44px height, not the
+   pill shape this rule used before. */
 .ihp .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   background: transparent;
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 8px 16px;
+  border-radius: var(--radius);
+  min-height: var(--btn-h);
+  padding: 0 16px;
   font-weight: 700;
   font-size: 0.9rem;
   cursor: pointer;
@@ -192,7 +218,7 @@
 .ihp .playerWrap {
   position: relative;
   background: #000;
-  border-radius: 12px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 .ihp video {
@@ -305,7 +331,7 @@
 .ihp .devicePanel {
   border: 1px solid var(--border);
   background: var(--panel2);
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 14px 16px;
   margin-top: 12px;
 }
@@ -351,7 +377,7 @@
   top: calc(100% + 6px);
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   overflow: hidden;
   z-index: 40;
   box-shadow: 0 14px 34px rgba(29, 26, 22, 0.18);
@@ -417,7 +443,7 @@
   border: 1px solid var(--border);
   background: var(--panel);
   color: var(--text);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 7px 14px;
   font-size: 0.85rem;
   font-weight: 600;
@@ -445,7 +471,7 @@
   flex: 0 0 230px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   overflow: hidden;
   cursor: pointer;
   text-align: left;
@@ -456,7 +482,7 @@
 .ihp .cwCard:hover {
   transform: translateY(-2px);
   border-color: #d5cfc0;
-  box-shadow: 0 10px 24px rgba(29, 26, 22, 0.12);
+  box-shadow: var(--shadow);
 }
 .ihp .cwCard img {
   width: 100%;
@@ -494,7 +520,7 @@
 .ihp .posterTile {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   overflow: hidden;
   cursor: pointer;
   text-align: left;
@@ -505,7 +531,7 @@
 .ihp .posterTile:hover {
   transform: translateY(-2px);
   border-color: #d5cfc0;
-  box-shadow: 0 10px 24px rgba(29, 26, 22, 0.12);
+  box-shadow: var(--shadow);
 }
 .ihp .posterTile img {
   width: 100%;
@@ -538,7 +564,7 @@
   font-weight: 700;
   letter-spacing: 0.02em;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 2px 8px;
   color: var(--muted);
 }
@@ -684,7 +710,7 @@
   background: transparent;
   border: 1px solid var(--border);
   color: var(--text);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 4px 10px;
   min-width: 40px;
   min-height: 40px;
@@ -746,7 +772,7 @@
   inset: auto;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius);
   padding: 20px 22px;
   max-width: 560px;
   width: 100%;
@@ -818,7 +844,7 @@
 .ihp .panelNote {
   border: 1px solid var(--border);
   background: var(--panel2);
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 14px 16px;
   margin: 12px 0;
   line-height: 1.5;
@@ -1009,21 +1035,41 @@
 /* Top bar uniformity: the Library link, the search box, Open file
    and the connection pill share one height and baseline, so the
    row reads as one control strip instead of three unrelated
-   widgets at three sizes. */
+   widgets at three sizes. arm125: the shared height is the
+   site's button height token, the row is closed off with a
+   hairline so it reads as one designed toolbar, and on narrow
+   screens the gaps tighten and the search box gives up its wide
+   minimum so the strip wraps to two rows instead of three. */
+.ihp .topbar {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+}
 .ihp .topbar .backLink {
   display: inline-flex;
   align-items: center;
-  min-height: 42px;
-  padding: 0 6px;
+  min-height: var(--btn-h);
+  padding: 0 8px;
+  border-radius: var(--radius);
   font-weight: 600;
   white-space: nowrap;
 }
+.ihp .topbar .backLink:hover {
+  background: var(--panel2);
+}
 .ihp .topbar .btn,
 .ihp .topbar .pill {
-  min-height: 42px;
+  min-height: var(--btn-h);
 }
 .ihp .topbar .searchBox input {
-  min-height: 42px;
+  min-height: var(--btn-h);
+}
+@media (max-width: 640px) {
+  .ihp .topbar {
+    gap: 10px;
+  }
+  .ihp .searchBox {
+    min-width: 150px;
+  }
 }
 
 /* Episode rows on narrow screens: title on its own line, timing
@@ -1161,7 +1207,7 @@
   margin-top: 10px;
   border: 1px solid var(--border);
   background: var(--panel2);
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 12px 14px;
 }
 .ihp .convertTitle {
@@ -1191,7 +1237,7 @@
   margin: 10px 0;
   border: 1px solid var(--gold, #b97f16);
   background: #fff8ea;
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 12px 14px;
 }
 .ihp .needsCard p {

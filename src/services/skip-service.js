@@ -1638,6 +1638,35 @@ async function getShowCoverageFull(imdbId) {
     }
 }
 
+// Batch form of getShowCoverageFull for the catalog listing
+// (arm125, design audit roadmap item 3): the catalog's grid cards
+// and table rows carry a coverage bar, and the bar's numbers must
+// be the shared derivation's, not a second counting that can
+// drift from the show page's. Runs the same per-show assembly
+// (computeShowCoverage) for each ID and answers a map; a show
+// neither baked store knows maps to null, and a per-show failure
+// maps to null rather than failing the batch, matching the
+// single-show version's read-as-zeros discipline one level up.
+async function getCoverageForShows(imdbIds) {
+    const out = {};
+    const ids = [...new Set((imdbIds || []).filter((id) => typeof id === 'string' && id))];
+    await Promise.all(ids.map(async (imdbId) => {
+        try {
+            const { coverage, found } = await computeShowCoverage(imdbId);
+            out[imdbId] = found ? {
+                episodesTracked: coverage.episodesTracked,
+                episodesWithTimings: coverage.episodesWithTimings,
+                seasonsCovered: coverage.seasonsCovered,
+                totalSegments: coverage.totalSegments
+            } : null;
+        } catch (e) {
+            log.error({ err: e.message, imdbId }, 'getCoverageForShows error');
+            out[imdbId] = null;
+        }
+    }));
+    return out;
+}
+
 // Visible segment count for one episode doc, for the rare
 // episode the segment store knows but the catalog bake has not
 // registered yet: the episodes route lists those episodes from
@@ -1771,6 +1800,7 @@ module.exports = {
     refreshShowSegmentSummary,
     getShowCoverage,
     getShowCoverageFull,
+    getCoverageForShows,
     countVisibleSegmentsForEpisode,
     getReviewGroups,
     getCurrentSegment,

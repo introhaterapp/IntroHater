@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { queryFromSearch } from './catalogQuery';
 
 // Catalog (arm108 table, arm111 ID chips, arm112 title links,
-// arm117 quick-look and row posters).
+// arm117 quick-look and row posters, arm125 poster grid default
+// with the table kept as a toggle, a designed sort menu in place
+// of the native select, and coverage bars fed by the shared
+// derivation's figures in the row payload).
 //
 // The View pop-up used to be a second episode surface: it waited
 // on two full payloads (about 1.36 MB for One Piece) behind a
@@ -19,7 +22,11 @@ import { queryFromSearch } from './catalogQuery';
 // show page button the primary action. No episode list, no
 // segment payload, nothing that can stall on a cold cache.
 
-type Row = [string, string | number, unknown, number, string];
+// Row shape from the DataTables form of /api/catalog: title,
+// year, coverage (arm125: the shared derivation's figures for
+// this show, or null when the server could not enrich the row),
+// total segments, canonical ID.
+type Row = [string, string | number, Coverage | null, number, string];
 
 type AnimeEntry = { malId: number; anilistId: number | null; season: number | null; type: string };
 
@@ -58,6 +65,37 @@ function Poster({ id, title, sizeClass }: { id: string; title: string; sizeClass
     );
 }
 
+// The coverage bar (arm125, design audit roadmap item 3): a
+// thin track under a show's title, filled to the share of its
+// tracked episodes that carry timings. The figures are the
+// server's shared derivation (utils/coverage), the same numbers
+// the show page and the quick-look quote, so the bar can never
+// tell a different story from the page it links to. A row the
+// server did not enrich renders no bar rather than a wrong one.
+function CoverageBar({ coverage }: { coverage: Coverage | null }) {
+    if (!coverage) return null;
+    const pct = coverage.episodesTracked > 0
+        ? Math.round((coverage.episodesWithTimings / coverage.episodesTracked) * 100)
+        : 0;
+    return (
+        <span class="cov">
+            <span class="cov-bar" role="img" aria-label={`${pct}% of tracked episodes have timings`}>
+                <span class="cov-fill" style={{ width: `${pct}%` }} />
+            </span>
+            <span class="cov-text">
+                {coverage.episodesWithTimings.toLocaleString('en-US')} of {coverage.episodesTracked.toLocaleString('en-US')} episodes timed
+            </span>
+        </span>
+    );
+}
+
+const SORT_OPTIONS: { key: string; label: string }[] = [
+    { key: 'title', label: 'Title A to Z' },
+    { key: 'segments', label: 'Most segments' },
+    { key: 'newest', label: 'Newest first' },
+    { key: 'oldest', label: 'Oldest first' }
+];
+
 export default function CatalogApp() {
     // The homepage hero search lands here with ?q=<term>
     // (arm118): open with that search already run. Both states
@@ -70,6 +108,18 @@ export default function CatalogApp() {
     const [page, setPage] = useState(0);
     const [rows, setRows] = useState<Row[]>([]);
     const [total, setTotal] = useState(0);
+    const [universeRow, setUniverseRow] = useState(false);
+    // Poster grid by default (arm125, design audit roadmap item
+    // 3): the play page's grid proved the visual form of this
+    // data, so the catalog opens with it and keeps the table one
+    // toggle away for power users. The choice is remembered.
+    const [view, setView] = useState<'grid' | 'table'>(() => {
+        try {
+            return typeof window !== 'undefined' && window.localStorage.getItem('ih-catalog-view') === 'table' ? 'table' : 'grid';
+        } catch { return 'grid'; }
+    });
+    const [sortOpen, setSortOpen] = useState(false);
+    const sortWrapRef = useRef<HTMLDivElement>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [modal, setModal] = useState<{ title: string; id: string; year: string | number; segments: number } | null>(null);
@@ -114,12 +164,34 @@ export default function CatalogApp() {
             .then((data) => {
                 setRows(data.data || []);
                 setTotal(data.recordsFiltered || 0);
+                setUniverseRow(data.universeRow === true);
             })
             .catch(() => setError('The catalog didn\'t load. Check your connection and try again.'))
             .finally(() => setLoading(false));
     };
 
     useEffect(() => { load(); }, [page, debounced, sort]);
+
+    const chooseView = (v: 'grid' | 'table') => {
+        setView(v);
+        try { window.localStorage.setItem('ih-catalog-view', v); } catch { /* private mode */ }
+    };
+
+    // The sort menu closes the way menus do: picking an option,
+    // pressing Escape, or clicking anywhere else on the page.
+    useEffect(() => {
+        if (!sortOpen) return;
+        const onDoc = (e: MouseEvent) => {
+            if (sortWrapRef.current && !sortWrapRef.current.contains(e.target as Node)) setSortOpen(false);
+        };
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSortOpen(false); };
+        document.addEventListener('mousedown', onDoc);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onDoc);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [sortOpen]);
 
     const pages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -183,26 +255,82 @@ export default function CatalogApp() {
                     placeholder="e.g. The Office"
                     aria-label="Search the catalog"
                 />
-                <label class="catalog-sort">
-                    Sort
-                    <select
-                        value={sort}
-                        onChange={(e) => { setSort((e.target as HTMLSelectElement).value); setPage(0); }}
-                        aria-label="Sort the catalog"
+                {/* The native select retires here (arm125, design
+                    audit section 2): it was the one visibly dated
+                    control on the site. The sort is a menu in the
+                    site's own component language instead, over the
+                    same four orderings. */}
+                <div class="catalog-sort">
+                    <span id="catalog-sort-label">Sort</span>
+                    <div class="catalog-sort-wrap" ref={sortWrapRef}>
+                        <button
+                            type="button"
+                            class="catalog-sort-btn"
+                            aria-haspopup="listbox"
+                            aria-expanded={sortOpen}
+                            aria-labelledby="catalog-sort-label"
+                            onClick={() => setSortOpen(!sortOpen)}
+                        >
+                            {SORT_OPTIONS.find((o) => o.key === sort)?.label}
+                            <span class="catalog-sort-caret" aria-hidden="true">▾</span>
+                        </button>
+                        {sortOpen && (
+                            <ul class="catalog-sort-menu" role="listbox" aria-labelledby="catalog-sort-label">
+                                {SORT_OPTIONS.map((o) => (
+                                    <li key={o.key}>
+                                        <button
+                                            type="button"
+                                            role="option"
+                                            aria-selected={sort === o.key}
+                                            class={sort === o.key ? 'catalog-sort-option active' : 'catalog-sort-option'}
+                                            onClick={() => { setSort(o.key); setPage(0); setSortOpen(false); }}
+                                        >
+                                            {o.label}
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                </div>
+                <div class="catalog-view-toggle" role="group" aria-label="Catalog view">
+                    <button
+                        type="button"
+                        class={view === 'grid' ? 'active' : ''}
+                        aria-pressed={view === 'grid'}
+                        onClick={() => chooseView('grid')}
                     >
-                        <option value="title">Title A to Z</option>
-                        <option value="segments">Most segments</option>
-                        <option value="newest">Newest first</option>
-                        <option value="oldest">Oldest first</option>
-                    </select>
-                </label>
+                        Grid
+                    </button>
+                    <button
+                        type="button"
+                        class={view === 'table' ? 'active' : ''}
+                        aria-pressed={view === 'table'}
+                        onClick={() => chooseView('table')}
+                    >
+                        Table
+                    </button>
+                </div>
             </div>
             {!loading && !error && total > 0 && (
                 <p class="catalog-count">
-                    Showing {page * pageSize + 1}–{Math.min(total, (page + 1) * pageSize)} of {total.toLocaleString('en-US')} shows with at least one indexed episode
+                    Showing {page * pageSize + 1}–{Math.min(total, (page + 1) * pageSize)} of {total.toLocaleString('en-US')} shows{universeRow ? '' : ' with at least one indexed episode'}
                 </p>
             )}
-            {loading && (
+            {loading && view === 'grid' && (
+                <div class="catalog-grid" role="status" aria-label="Loading the catalog">
+                    {Array.from({ length: 10 }, (_, i) => (
+                        <div class="catalog-card catalog-card-skeleton" key={i}>
+                            <div class="skl catalog-card-poster-skl" />
+                            <div class="catalog-card-body">
+                                <div class="skl" style={{ width: '72%', height: '14px' }} />
+                                <div class="skl" style={{ width: '46%', height: '12px', marginTop: '8px' }} />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+            {loading && view === 'table' && (
                 <div class="skeleton-rows" role="status" aria-label="Loading the catalog">
                     {Array.from({ length: 8 }, (_, i) => (
                         <div class="skeleton-row" key={i}>
@@ -221,6 +349,38 @@ export default function CatalogApp() {
             )}
             {!loading && !error && (
                 <>
+                    {view === 'grid' && (
+                        <div class="catalog-grid">
+                            {rows.length === 0 && (
+                                <p class="catalog-grid-empty">Nothing in the catalog matches yet. Try a different spelling, or add this show on the <a href={contributeHref}>Contribute page</a>.</p>
+                            )}
+                            {rows.map((row) => (
+                                <article class="catalog-card" key={row[4]}>
+                                    <a class="catalog-card-poster" href={`/show/${row[4]}`} aria-label={row[0]}>
+                                        <Poster id={row[4]} title={row[0]} sizeClass="poster-card" />
+                                    </a>
+                                    <div class="catalog-card-body">
+                                        <div class="catalog-card-title">
+                                            <a class="catalog-title-link" href={`/show/${row[4]}`}>{row[0]}</a>
+                                            <span class="badge catalog-id-chip">{row[4]}</span>
+                                        </div>
+                                        <p class="catalog-card-meta">
+                                            {[row[1] ? String(row[1]) : null, `${(row[3] || 0).toLocaleString('en-US')} skip times`]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </p>
+                                        <CoverageBar coverage={row[2]} />
+                                        {row[3] > 0 && (
+                                            <button class="btn btn-secondary btn-sm catalog-card-view" type="button" onClick={() => openShow(row)}>
+                                                View
+                                            </button>
+                                        )}
+                                    </div>
+                                </article>
+                            ))}
+                        </div>
+                    )}
+                    {view === 'table' && (
                     <div class="table-container">
                         <table class="catalog-table">
                             <thead>
@@ -251,6 +411,7 @@ export default function CatalogApp() {
                                                 indistinguishable; the IMDb ID chip tells
                                                 them apart alongside the year column. */}
                                             <span class="badge catalog-id-chip">{row[4]}</span>
+                                            <CoverageBar coverage={row[2]} />
                                         </td>
                                         <td>{row[1] || '—'}</td>
                                         <td>{(row[3] || 0).toLocaleString('en-US')}</td>
@@ -266,6 +427,7 @@ export default function CatalogApp() {
                             </tbody>
                         </table>
                     </div>
+                    )}
                     <div class="catalog-pager">
                         <button class="btn btn-secondary btn-sm" type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
                         <span>Page {page + 1} of {pages}</span>

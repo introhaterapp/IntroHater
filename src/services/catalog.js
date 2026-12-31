@@ -477,6 +477,11 @@ async function getCatalogData(page = 1, limit = 1000, search = '', sort = { titl
                         type: 'series',
                         episodes: {},
                         totalSegments: 0,
+                        // Tagged so the catalog route can tell the
+                        // listing's caption that this row is not a
+                        // catalog show with indexed episodes
+                        // (arm125, the arm122 wording residual).
+                        universeOnly: true,
                         lastUpdated: new Date().toISOString()
                     }
                 },

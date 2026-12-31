@@ -616,17 +616,44 @@ router.get('/catalog', async (req, res) => {
         const catalog = await catalogService.getCatalogData(page, length, search, sort);
 
         if (req.query.draw) {
+            const entries = Object.entries(catalog.media || {});
+            const rows = entries.map(([id, item]) => [
+                item.title,
+                item.year,
+                null,
+                item.totalSegments,
+                id
+            ]);
+            // Coverage per row (arm125, design audit roadmap item
+            // 3): the catalog's grid cards and table rows draw a
+            // coverage bar from the shared derivation's figures,
+            // carried in the row's third slot (which used to ship
+            // the raw episode map, projected out of the listing
+            // query long ago and null ever since). Enrichment is
+            // best-effort: any failure leaves the slot null and
+            // the listing answers exactly as it did before.
+            try {
+                const imdbIds = entries.map(([id]) => id).filter((id) => /^tt\d+$/.test(id));
+                if (imdbIds.length) {
+                    const coverageById = await skipService.getCoverageForShows(imdbIds);
+                    for (const row of rows) {
+                        if (coverageById[row[4]]) row[2] = coverageById[row[4]];
+                    }
+                }
+            } catch (e) {
+                log.error({ err: e.message }, 'Catalog coverage enrichment failed');
+            }
             return res.json({
                 draw: draw,
                 recordsTotal: catalog.total || 0,
                 recordsFiltered: catalog.filteredTotal || 0,
-                data: Object.entries(catalog.media || {}).map(([id, item]) => [
-                    item.title,
-                    item.year,
-                    item.episodes,
-                    item.totalSegments,
-                    id
-                ])
+                // True when the page carries the arm122 universe
+                // fallback row: a real show with no indexed
+                // episodes, which the listing's usual caption
+                // ("shows with at least one indexed episode")
+                // would misdescribe (arm125).
+                universeRow: entries.some(([, item]) => item && item.universeOnly),
+                data: rows
             });
         }
 

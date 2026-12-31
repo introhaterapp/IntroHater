@@ -37,6 +37,10 @@
     --btn-h-lg: 48px;
     --header-h: 64px;
     --container: 1080px;
+    /* The second sanctioned width (arm125, design audit 1.9):
+       reading surfaces (Review, Install) sit at 760, everything
+       else at the 1080 content width above. No third width. */
+    --container-reading: 760px;
     --shadow: 0 12px 40px rgba(29, 26, 22, 0.12);
     --shadow-card: 0 1px 2px rgba(29, 26, 22, 0.05), 0 10px 30px rgba(29, 26, 22, 0.05);
     --ease: cubic-bezier(0.22, 0.61, 0.21, 1);
@@ -129,6 +133,10 @@ p { margin: 0 0 1em; }
 .pt-100 { padding-top: 32px; }
 .p-40 { padding: 28px; }
 .max-w-600 { max-width: 720px; }
+/* Reading-width container (arm125, design audit 1.9): the 760
+   sanctioned width for reading surfaces, as a class parallel to
+   .container. Review's queue list takes the same token. */
+.container-reading { max-width: var(--container-reading); }
 .w-full { width: 100%; }
 .flex { display: flex; }
 .flex-1 { flex: 1; }
@@ -297,6 +305,29 @@ p { margin: 0 0 1em; }
 .page-hero { margin-bottom: 28px; }
 .page-hero-title, .hero-title { font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -0.03em; font-weight: 800; }
 .page-hero-subtitle, .hero-subtitle { color: var(--muted); font-size: 1.1rem; }
+/* Play page app header (arm125, design audit roadmap item 4):
+   the player is a tool, not a landing page, so its hero
+   compacts into a one-line band: the title at a step down, the
+   pitch held to a single line beside it, and the section's top
+   padding cut, so the toolbar and the first posters are what a
+   returning visitor lands on. On a phone the eyebrow goes away
+   and the pitch keeps exactly one line. */
+.section-play { padding: 28px 0 64px; }
+.page-hero-app {
+    display: flex; align-items: baseline; gap: 6px 18px;
+    flex-wrap: wrap; margin-bottom: 4px;
+}
+.page-hero-app .eyebrow { margin-bottom: 0; }
+.page-hero-app .page-hero-title { font-size: var(--fs-28); letter-spacing: -0.02em; }
+.page-hero-app .page-hero-subtitle {
+    flex: 1 1 260px; min-width: 0; margin: 0;
+    font-size: var(--fs-16);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+    .page-hero-app .eyebrow { display: none; }
+    .page-hero-app .page-hero-subtitle { flex-basis: 100%; }
+}
 .section-head-left { margin-bottom: 24px; }
 .section-head-left p { color: var(--muted); }
 /* Install ways read as an index, not a stack of cards: hairline
@@ -509,7 +540,45 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .catalog-toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
 .catalog-toolbar input[type="search"] { flex: 1; min-width: 200px; }
 .catalog-sort { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; font-weight: 600; }
-.catalog-sort select { min-height: 40px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); padding: 0 10px; font: inherit; }
+/* Sort menu (arm125): the native select retired for a menu in
+   the site's component language, same button treatment as the
+   rest of the toolbar. */
+.catalog-sort-wrap { position: relative; }
+.catalog-sort-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    min-height: var(--btn-h); padding: 0 14px;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--surface); color: var(--text);
+    font: inherit; font-weight: 600; cursor: pointer;
+}
+.catalog-sort-btn:hover { border-color: var(--muted); }
+.catalog-sort-caret { color: var(--muted); font-size: 0.75rem; }
+.catalog-sort-menu {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 30;
+    min-width: 190px; margin: 0; padding: 6px; list-style: none;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.catalog-sort-option {
+    display: block; width: 100%; text-align: left;
+    padding: 9px 10px; border: none; border-radius: var(--radius-sm);
+    background: transparent; color: var(--text); font: inherit; cursor: pointer;
+}
+.catalog-sort-option:hover { background: #fbf9f4; }
+.catalog-sort-option.active { background: #fbf9f4; font-weight: 700; color: var(--accent-text); }
+/* Grid / table view toggle: a segmented pair sharing the
+   toolbar's button treatment. */
+.catalog-view-toggle {
+    display: inline-flex; margin-left: auto;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--surface); padding: 3px; gap: 3px;
+}
+.catalog-view-toggle button {
+    border: none; background: transparent; color: var(--muted);
+    font: inherit; font-weight: 600; cursor: pointer;
+    min-height: 36px; padding: 0 14px; border-radius: var(--radius-sm);
+}
+.catalog-view-toggle button.active { background: var(--accent); color: var(--accent-ink); }
 .catalog-count { color: var(--muted); font-size: 0.9rem; margin: 0 0 10px; }
 .catalog-table { width: 100%; }
 .catalog-table th {
@@ -535,6 +604,47 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .poster-row .poster-tile { font-size: 0.85rem; }
 .poster-ql { width: 84px; height: 126px; border-radius: 8px; flex: 0 0 auto; }
 .poster-ql .poster-tile { font-size: 1.5rem; }
+/* Grid card posters (arm125): full card width at the poster's
+   own 2:3 ratio, the play grid's proportions. */
+.poster-card { width: 100%; aspect-ratio: 2 / 3; border-radius: 0; border: none; }
+.poster-card .poster-tile { font-size: 1.6rem; }
+/* Coverage bar (arm125): the thin track that says how much of a
+   show is timed, in the table rows and on the grid cards. The
+   figures behind it are the shared derivation's, served in the
+   row payload; the bar is presentation only. */
+.cov { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.cov-bar {
+    display: block; width: 100%; max-width: 220px; height: 5px;
+    background: #ece5d3; border-radius: var(--radius-pill); overflow: hidden;
+}
+.cov-fill { display: block; height: 100%; background: var(--accent); border-radius: var(--radius-pill); }
+.cov-text { color: var(--muted); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+/* Poster grid (arm125, design audit roadmap item 3): the play
+   grid's card promoted to the catalog, same proportions, same
+   border and radius, same hover lift on the house shadow. */
+.catalog-grid {
+    display: grid; gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+}
+.catalog-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+    display: flex; flex-direction: column;
+    transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.catalog-card:hover {
+    transform: translateY(-2px); border-color: var(--border-bright);
+    box-shadow: var(--shadow);
+}
+.catalog-card-poster { display: block; }
+.catalog-card-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.catalog-card-title { display: flex; align-items: baseline; flex-wrap: wrap; }
+.catalog-card-meta { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-13); font-variant-numeric: tabular-nums; }
+.catalog-card .cov { margin-top: 8px; margin-bottom: 10px; }
+.catalog-card-view { margin-top: auto; align-self: flex-start; }
+.catalog-card-skeleton { padding-bottom: 12px; }
+.catalog-card-poster-skl { aspect-ratio: 2 / 3; border-radius: 0; margin-bottom: 10px; }
+.catalog-grid-empty { grid-column: 1 / -1; color: var(--muted); }
 /* Quick-look pop-up (arm117): the identity row and the coverage
    figures under it. The stats reuse the show page's classes. */
 .ql-head { display: flex; gap: 16px; align-items: flex-start; margin: 6px 0 4px; }
@@ -615,7 +725,7 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 .not-found { min-height: 50vh; display: grid; place-items: center; text-align: center; padding: 64px 20px; }
 .not-found h1 { font-size: 5rem; color: var(--accent-text); }
 
-.rq-list { max-width: 760px; margin: 0 auto; text-align: left; }
+.rq-list { max-width: var(--container-reading); margin: 0 auto; text-align: left; }
 .rq-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; }
 .rq-title { font-weight: 800; }
 .rq-note { color: var(--muted); font-size: 0.85rem; }
@@ -669,6 +779,15 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
     .glass-panel, .card { padding: 18px; }
     th, td { padding: 8px 6px; }
     .catalog-table th, .catalog-table td { padding: 8px; }
+    /* The table's header band is a desktop reading aid. On a
+       phone the rows speak for themselves (poster, title, year,
+       count), and the gray TITLE / YEAR / SEGMENTS band only
+       repeats over them (arm125, design audit section 2). It
+       stays in the accessibility tree, just not on screen. */
+    .catalog-table thead {
+        position: absolute; width: 1px; height: 1px;
+        overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+    }
     .home-hero { padding: 44px 0 32px; gap: 32px; }
     .footer-grid { gap: 22px; }
 }
@@ -892,7 +1011,9 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
    styles at all, so the header, avatar, stat tiles, badges,
    breakdown, and history rendered as unstyled stacked text.
    These rules give them the site's card language. */
-.container-profile { max-width: 880px; }
+/* arm125 (design audit 1.9): the profile container's old 880px
+   cap is gone; the page takes the standard 1080 content width
+   like every other non-reading surface. */
 .profile-top-section { padding-top: 40px; }
 .profile-header {
     display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
