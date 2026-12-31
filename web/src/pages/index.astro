@@ -41,7 +41,39 @@ import LiveStats from '../islands/LiveStats.tsx';
                 <a class="player-chip" href="/downloads/mpv/1.0.1/introhater.lua"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mpv"></use></svg>mpv</a>
             </div>
         </div>
-        <div class="hero-demo"><video src="/media/intro-skip-demo.mp4" poster="/media/intro-skip-demo-poster.jpg" autoplay muted loop playsinline preload="auto" aria-label="IntroHater skipping an intro"></video></div>
+        {/* arm133 (design audit roadmap item 2, in the interactive
+            form the Grok second pass argued for and the owner
+            approved): the hero demo is a working model of a skip.
+            A playhead runs into a marked intro region and jumps
+            it, by the visitor's press or on its own, captioned as
+            it lands. It is honest about what it is (a demonstration
+            of the mechanic, not footage of a real show), and it
+            weighs a few kilobytes where the retired loop was a
+            1.4 MB autoplay video; the clip and its poster are
+            deleted. The static markup is the landed state, so the
+            frame reads correctly with no JavaScript and under
+            reduced motion; the script at the foot of the page
+            runs it live. Everything else in the hero is as it was. */}
+        <div class="hero-demo">
+            <div class="skip-demo" id="skipDemo" data-phase="still" role="group" aria-label="Interactive demo: a playhead reaches an episode intro and skips past it">
+                <div class="sd-screen">
+                    <span class="sd-showline">HARBOUR LIGHTS &middot; S1 E4</span>
+                    <span class="sd-scene-label" data-scene-label>The episode</span>
+                    <button type="button" class="sd-skip" data-skip hidden>Skip intro <svg width="13" height="11" viewBox="0 0 15 12" fill="none" aria-hidden="true" focusable="false"><path d="M1 6h12M9 1.5 13.5 6 9 10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                </div>
+                <div class="sd-bottom">
+                    <div class="sd-track" data-track tabindex="0" role="slider" aria-label="Demo timeline" aria-valuemin="0" aria-valuemax="1450" aria-valuenow="127" aria-valuetext="2:07">
+                        <span class="sd-intro-region" data-intro-region style="left:2.9%;width:5.9%"></span>
+                        <span class="sd-playhead" data-playhead style="left:8.8%"></span>
+                    </div>
+                    <div class="sd-meta">
+                        <span class="sd-caption" data-caption>The intro, skipped: the playhead jumps from 0:42 to 2:07.</span>
+                        <button type="button" class="sd-run" data-run hidden>Run it</button>
+                        <span class="sd-clock"><span data-clock>2:07</span> / 24:10</span>
+                    </div>
+                </div>
+            </div>
+        </div>
     </section>
 
     {/* Signed-in strip (arm128, design audit 4.4, roadmap item
@@ -95,7 +127,7 @@ import LiveStats from '../islands/LiveStats.tsx';
             <h2>Recently timed</h2>
             <p>The newest skip times the community has added, as they land.</p>
         </div>
-        <div class="poster-rail poster-rail-sm" id="rail-recent" role="list" aria-label="Recently timed episodes"></div>
+        <div class="poster-rail poster-rail-sm" id="rail-recent" role="list" aria-label="Recently timed shows"></div>
     </section>
 
     <section class="container home-section reveal" style="--d:.08s" aria-label="Integrations">
@@ -198,9 +230,25 @@ import LiveStats from '../islands/LiveStats.tsx';
                     fetch('/api/activity')
                         .then(function (r) { return r.json(); })
                         .then(function (items) {
-                            (items || []).slice(0, 12).forEach(function (item) {
+                            // arm133: one tile per show. A bulk
+                            // run timing a whole series in one
+                            // sitting used to fill this rail with
+                            // the same poster a dozen times (the
+                            // Grok second pass caught it live:
+                            // eleven of twelve tiles were one
+                            // show). The feed is newest first, so
+                            // a show's first item here is its
+                            // newest timing; the rail stops at
+                            // twelve shows.
+                            var seenShows = {};
+                            var tiles = 0;
+                            (items || []).forEach(function (item) {
+                                if (tiles >= 12) return;
                                 var imdbId = String(item.videoId || '').split(':')[0];
                                 if (!/^tt\d+$/.test(imdbId)) return;
+                                if (seenShows[imdbId]) return;
+                                seenShows[imdbId] = true;
+                                tiles += 1;
                                 var caption = (item.label || 'Intro') + (item.episode ? ' · ' + item.episode : '') + ' · ' + ago(item.timestamp);
                                 recent.appendChild(tile('/show/' + imdbId, imdbId, item.title || imdbId, caption));
                             });
@@ -283,6 +331,151 @@ import LiveStats from '../islands/LiveStats.tsx';
                         strip.hidden = false;
                     })
                     .catch(function () { /* the strip stays hidden; the page stands without it */ });
+            })();
+        </script>
+        <script is:inline>
+            // Hero skip demo (arm133): runs the model in the hero.
+            // A playhead crosses a short cold open, meets the amber
+            // intro region, and jumps it, by the visitor's press or
+            // on its own after a beat, then loops after a pause. It
+            // advances only while the hero is on screen and the tab
+            // is in front. Under prefers-reduced-motion it never
+            // starts on its own: the still frame stands, and the
+            // Run it button plays one pass for anyone who asks.
+            // The timeline itself seeks, by click and by arrow key.
+            (function () {
+                var root = document.getElementById('skipDemo');
+                if (!root) return;
+                var TOTAL = 1450, INTRO_START = 42, INTRO_END = 127, START_AT = 30;
+                var label = root.querySelector('[data-scene-label]');
+                var caption = root.querySelector('[data-caption]');
+                var clock = root.querySelector('[data-clock]');
+                var playhead = root.querySelector('[data-playhead]');
+                var region = root.querySelector('[data-intro-region]');
+                var track = root.querySelector('[data-track]');
+                var skipBtn = root.querySelector('[data-skip]');
+                var runBtn = root.querySelector('[data-run]');
+                region.style.left = (INTRO_START / TOTAL * 100) + '%';
+                region.style.width = ((INTRO_END - INTRO_START) / TOTAL * 100) + '%';
+                function fmt(v) {
+                    var s = Math.max(0, Math.floor(v));
+                    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+                }
+                var t = INTRO_END, phase = 'still', phaseTime = 0, raf = null, lastTs = 0, visible = false, once = false;
+                var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                function render() {
+                    playhead.style.left = (t / TOTAL * 100) + '%';
+                    clock.textContent = fmt(t);
+                    track.setAttribute('aria-valuenow', String(Math.round(t)));
+                    track.setAttribute('aria-valuetext', fmt(t));
+                }
+                function setPhase(next, sceneText, capText) {
+                    phase = next;
+                    phaseTime = 0;
+                    root.setAttribute('data-phase', next);
+                    label.textContent = sceneText;
+                    if (capText) caption.textContent = capText;
+                    skipBtn.hidden = next !== 'intro';
+                }
+                function jump(cause) {
+                    var at = t;
+                    t = INTRO_END;
+                    setPhase('episode', 'The episode',
+                        cause === 'pressed'
+                            ? 'Skipped. In your player, IntroHater presses that button for you.'
+                            : 'Intro skipped at ' + fmt(at) + ', automatically. Nobody touched anything.');
+                    render();
+                }
+                function reset() {
+                    t = START_AT;
+                    setPhase('coldopen', 'Cold open', 'The episode is playing. Its intro starts at 0:42.');
+                    render();
+                }
+                function step(ts) {
+                    raf = requestAnimationFrame(step);
+                    var dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0);
+                    lastTs = ts;
+                    if (!visible || document.hidden || dt <= 0) return;
+                    phaseTime += dt;
+                    if (phase === 'coldopen') {
+                        t += dt * 14;
+                        if (t >= INTRO_START) {
+                            t = INTRO_START;
+                            setPhase('intro', 'Opening titles', 'The intro is playing, and this timing is on file. Press Skip intro, or let it happen.');
+                        }
+                    } else if (phase === 'intro') {
+                        t += dt * 3;
+                        if (phaseTime > 3.4 || t >= INTRO_START + 12) jump('auto');
+                    } else if (phase === 'episode') {
+                        t += dt * 14;
+                        if (t >= INTRO_END + 56) setPhase('pause', 'The episode', null);
+                    } else if (phase === 'pause') {
+                        if (phaseTime > 2.6) {
+                            if (once) { stop(); toStill(); return; }
+                            reset();
+                        }
+                    }
+                    render();
+                }
+                function start() {
+                    if (raf) return;
+                    lastTs = 0;
+                    raf = requestAnimationFrame(step);
+                }
+                function stop() {
+                    if (raf) cancelAnimationFrame(raf);
+                    raf = null;
+                }
+                function toStill() {
+                    t = INTRO_END;
+                    setPhase('still', 'The episode', 'The intro, skipped: the playhead jumps from 0:42 to 2:07.');
+                    runBtn.hidden = false;
+                    render();
+                }
+                function seekTo(next) {
+                    t = Math.max(0, Math.min(TOTAL, next));
+                    if (t < INTRO_START) {
+                        setPhase('coldopen', 'Cold open', 'The episode is playing. Its intro starts at 0:42.');
+                    } else if (t < INTRO_END) {
+                        setPhase('intro', 'Opening titles', 'The intro is playing, and this timing is on file. Press Skip intro, or let it happen.');
+                    } else {
+                        setPhase('episode', 'The episode', null);
+                    }
+                    render();
+                    start();
+                }
+                skipBtn.addEventListener('click', function () { if (phase === 'intro') jump('pressed'); });
+                runBtn.addEventListener('click', function () {
+                    once = true;
+                    runBtn.hidden = true;
+                    visible = true;
+                    reset();
+                    start();
+                });
+                track.addEventListener('click', function (e) {
+                    var r = track.getBoundingClientRect();
+                    seekTo(((e.clientX - r.left) / r.width) * TOTAL);
+                });
+                track.addEventListener('keydown', function (e) {
+                    if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(t + 5); }
+                    if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(t - 5); }
+                });
+                render();
+                if (reduced) {
+                    runBtn.hidden = false;
+                    return;
+                }
+                if ('IntersectionObserver' in window) {
+                    new IntersectionObserver(function (entries) {
+                        visible = entries[0].isIntersecting;
+                        if (visible && phase === 'still') reset();
+                        if (visible) start();
+                    }, { threshold: 0.25 }).observe(root);
+                } else {
+                    visible = true;
+                    reset();
+                    start();
+                }
             })();
         </script>
     </Fragment>

@@ -1,34 +1,29 @@
-// Homepage demo video (arm119) — the near-black alley scene that
-// opened the loop is cut. The file is binary, so this pins the one
-// property that proves the cut landed: the running time, read from
-// the mvhd atom with no external tools. The original cut ran 9.0s
-// (about 2.8s of it the dark scene); the trimmed loop is the bright
-// scene only, about 6.2s.
+// Homepage demo (arm119 to arm132: a trimmed video loop;
+// arm133: retired). The loop and its poster are gone from
+// web/public/media, replaced by the interactive skip demo in
+// index.astro: a working model of a skip that weighs a few
+// kilobytes instead of a 1.4 MB autoplay file. This file's old
+// pin (the trimmed clip's running time, read from its mvhd
+// atom) is superseded by the retirement; what it pins now is
+// that the retirement is real and the model stands in its
+// place. The demo's own pins live in
+// arm133-leftover-fixes.test.js.
 const fs = require('fs');
 const path = require('path');
 
-function mp4DurationSeconds(buf) {
-    const idx = buf.indexOf('mvhd');
-    if (idx < 0) return null;
-    const version = buf[idx + 4];
-    let timescale; let duration;
-    if (version === 1) {
-        timescale = buf.readUInt32BE(idx + 24);
-        duration = Number(buf.readBigUInt64BE(idx + 28));
-    } else {
-        timescale = buf.readUInt32BE(idx + 16);
-        duration = buf.readUInt32BE(idx + 20);
-    }
-    if (!timescale || !duration) return null;
-    return duration / timescale;
-}
+const root = path.join(__dirname, '..', '..');
+const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-describe('homepage demo video (arm119)', () => {
-    test('the dark opening scene is cut (bright scene only remains)', () => {
-        const buf = fs.readFileSync(path.join(__dirname, '..', '..', 'web', 'public', 'media', 'intro-skip-demo.mp4'));
-        const seconds = mp4DurationSeconds(buf);
-        expect(seconds).not.toBeNull();
-        expect(seconds).toBeGreaterThan(5);
-        expect(seconds).toBeLessThan(7.5);
+describe('homepage demo (arm133: the video loop is retired)', () => {
+    test('the clip and its poster no longer ship', () => {
+        expect(fs.existsSync(path.join(root, 'web', 'public', 'media', 'intro-skip-demo.mp4'))).toBe(false);
+        expect(fs.existsSync(path.join(root, 'web', 'public', 'media', 'intro-skip-demo-poster.jpg'))).toBe(false);
+    });
+
+    test('the hero carries the interactive skip demo instead', () => {
+        const indexAstro = read('web/src/pages/index.astro');
+        expect(indexAstro).toContain('class="skip-demo"');
+        expect(indexAstro).not.toContain('intro-skip-demo');
+        expect(indexAstro).not.toContain('<video');
     });
 });

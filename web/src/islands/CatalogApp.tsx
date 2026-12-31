@@ -393,11 +393,15 @@ export default function CatalogApp() {
                                                 .join(' · ')}
                                         </p>
                                         <CoverageBar coverage={row[2]} />
-                                        {row[3] > 0 && (
-                                            <button class="btn btn-secondary btn-sm catalog-card-view" type="button" onClick={() => openShow(row)}>
-                                                View
-                                            </button>
-                                        )}
+                                        {/* arm133: no View button on
+                                            the grid card. The poster
+                                            and the title already link
+                                            to the show page, as in
+                                            the play grid; the button
+                                            was a leftover from the
+                                            table. The table view
+                                            keeps its View button and
+                                            the quick-look behind it. */}
                                     </div>
                                 </article>
                             ))}

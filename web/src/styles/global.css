@@ -592,7 +592,81 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 }
 .home-hero h1 { font-family: var(--font-display); font-size: clamp(2.75rem, 5.6vw, 4.4rem); font-weight: 900; letter-spacing: -0.01em; line-height: 1.03; margin-bottom: 18px; }
 .home-hero .lede { color: var(--muted); font-size: 1.18rem; line-height: 1.55; max-width: 40ch; }
-.hero-demo video { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid var(--border); background: #1d1a16; box-shadow: var(--shadow); }
+/* The hero demo (arm133, design audit roadmap item 2 in the
+   interactive form the Grok second pass argued for and the
+   owner approved): a working model of a skip, not footage. A
+   playhead runs down a timeline, meets the amber intro region,
+   and jumps it, by the visitor's press or on its own. A few
+   kilobytes of markup and script replace the arm119 video
+   loop's 1.4 MB autoplay file; the clip and its poster are
+   retired. The frame keeps the video's footprint and furniture:
+   the same 16:9 box, radius, border, and shadow. The script
+   lives in index.astro; the still state it ships in is the
+   landed skip, so the frame reads correctly with no JavaScript
+   and under reduced motion. */
+.skip-demo {
+    position: relative; display: flex; flex-direction: column;
+    aspect-ratio: 16 / 9; overflow: hidden;
+    border-radius: 16px; border: 1px solid var(--border);
+    background: #1d1a16; color: #f7f4ee; box-shadow: var(--shadow);
+    user-select: none; -webkit-user-select: none;
+}
+.sd-screen {
+    position: relative; flex: 1; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(120deg, #2b2620 0%, #3a2f22 55%, #241f19 100%);
+}
+.skip-demo[data-phase="intro"] .sd-screen {
+    background: linear-gradient(120deg, #4a3418 0%, #6b4a1c 55%, #33270f 100%);
+}
+.sd-showline {
+    position: absolute; top: 12px; left: 14px;
+    font-family: var(--mono); font-size: var(--fs-12); letter-spacing: 0.04em;
+    color: rgba(247, 244, 238, 0.75);
+}
+.sd-scene-label {
+    font-family: var(--font-display); font-weight: 900; letter-spacing: -0.01em;
+    font-size: clamp(1.3rem, 2.6vw, 1.9rem); color: #f7f4ee;
+    text-align: center; padding: 0 16px;
+}
+.sd-skip {
+    position: absolute; right: 14px; bottom: 14px;
+    display: inline-flex; align-items: center; gap: 8px;
+    min-height: 40px; padding: 0 16px;
+    font: inherit; font-weight: 650; font-size: var(--fs-14);
+    color: #121110; background: #f7f4ee;
+    border: 1px solid rgba(18, 17, 16, 0.35); border-radius: var(--radius-pill);
+    cursor: pointer; box-shadow: var(--shadow);
+}
+.sd-skip:hover { background: #ffffff; }
+.sd-skip[hidden] { display: none; }
+@keyframes sd-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+.skip-demo[data-phase="intro"] .sd-skip { animation: sd-pulse 1.1s ease-in-out infinite; }
+.sd-bottom { padding: 12px 14px 13px; background: rgba(0, 0, 0, 0.28); }
+.sd-track { position: relative; height: 22px; cursor: pointer; border-radius: var(--radius-pill); }
+.sd-track::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 6px;
+    transform: translateY(-50%); border-radius: var(--radius-pill);
+    background: rgba(247, 244, 238, 0.28);
+}
+.sd-intro-region {
+    position: absolute; top: 50%; height: 6px; transform: translateY(-50%);
+    background: var(--accent); border-radius: var(--radius-pill);
+}
+.sd-playhead {
+    position: absolute; top: 50%; width: 13px; height: 13px;
+    transform: translate(-50%, -50%);
+    background: #f7f4ee; border: 2px solid #121110; border-radius: 50%;
+}
+.sd-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 6px; }
+.sd-caption { font-size: var(--fs-13); color: rgba(247, 244, 238, 0.88); }
+.sd-clock { font-family: var(--mono); font-size: var(--fs-12); color: rgba(247, 244, 238, 0.75); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sd-run {
+    font: inherit; font-size: var(--fs-13); font-weight: 650;
+    color: var(--accent); background: none; border: none; padding: 0; cursor: pointer;
+    white-space: nowrap;
+}
+.sd-run[hidden] { display: none; }
+.sd-skip:focus-visible, .sd-run:focus-visible, .sd-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* The row tops its children (arm131, owner's phone review):
    the default stretch made the Install button as tall as the
    primary block (button plus caption), a tall empty box. With
@@ -805,7 +879,6 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .catalog-card-title { display: flex; align-items: baseline; flex-wrap: wrap; }
 .catalog-card-meta { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-13); font-variant-numeric: tabular-nums; }
 .catalog-card .cov { margin-top: 8px; margin-bottom: 10px; }
-.catalog-card-view { margin-top: auto; align-self: flex-start; }
 .catalog-card-skeleton { padding-bottom: 12px; }
 .catalog-card-poster-skl { aspect-ratio: 2 / 3; border-radius: 0; margin-bottom: 10px; }
 .catalog-grid-empty { grid-column: 1 / -1; color: var(--muted); }
@@ -1128,6 +1201,14 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
         z-index: 60;
     }
     .show-mobile-cta .btn { flex: 1; justify-content: center; box-shadow: var(--shadow); }
+    /* One Add a timing action on a phone (arm133): the sticky
+       bar above is that action, thumb-anchored and reachable
+       through the whole coverage grid below, so the hero row
+       keeps only its secondary action at these widths. The
+       Grok second pass counted both and called it a duplicate;
+       it was right. Desktop is unchanged: no bar exists there,
+       and the hero row keeps both of its actions. */
+    .show-hero .show-cta-row .btn-primary { display: none; }
     .show-mobile-cta-close {
         flex: none; width: 44px; display: inline-grid; place-items: center;
         background: var(--surface); color: var(--muted);
