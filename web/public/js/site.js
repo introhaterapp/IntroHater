@@ -101,6 +101,14 @@
         var els = document.querySelectorAll('.reveal');
         if (!els.length) return;
         document.documentElement.classList.add('js-reveal');
+        // arm127 (design audit section 2, Homepage): sections now
+        // reveal as they approach, with a positive margin, instead
+        // of waiting until they are already on screen; and a
+        // safety timer settles anything still hidden shortly after
+        // load, so a fast scroller or a full-page capture never
+        // meets a large empty band where a section should be. The
+        // motion itself is unchanged for the sections a reader
+        // actually watches arrive.
         var io = new IntersectionObserver(function (entries) {
             entries.forEach(function (entry) {
                 if (entry.isIntersecting) {
@@ -108,8 +116,12 @@
                     io.unobserve(entry.target);
                 }
             });
-        }, { rootMargin: '0px 0px -8% 0px' });
+        }, { rootMargin: '0px 0px 20% 0px' });
         els.forEach(function (el) { io.observe(el); });
+        window.setTimeout(function () {
+            els.forEach(function (el) { el.classList.add('in'); });
+            io.disconnect();
+        }, 2800);
     }
     /* site.js loads in the head, before the body exists. */
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

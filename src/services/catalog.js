@@ -13,6 +13,58 @@ async function ensureInit() {
     await catalogRepository.ensureInit();
 }
 
+// ---------------------------------------------------------------------------
+// Weekly skip counts (arm127, design audit 4.3): "Most skipped this
+// week" ranks catalog shows by the skip events clients reported in
+// the last 7 days. Skip events (type 'skip') carry the episode's
+// videoId, and the events collection keeps 7 days of raw rows, so
+// the window is a true 7 days, counted from the same data the daily
+// rollups summarize. The aggregate is cached in memory for 15
+// minutes: the catalog sort is a browse interaction and must never
+// pay a full events scan per page.
+// ---------------------------------------------------------------------------
+const WEEKLY_SKIPS_TTL_MS = 15 * 60 * 1000;
+const WEEKLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+let weeklySkipsCache = { at: 0, counts: null };
+
+// Pure ordering for the weekly sort, exported for tests: most
+// reported skips first; ties (and shows with no reported skips)
+// keep the order the caller supplied, which getCatalogData sets to
+// totalSegments desc, title asc, so the tail of the list is still
+// the most-covered shows rather than noise.
+function sortByWeeklyCounts(items, counts) {
+    return items
+        .map((item, index) => ({ item, index, n: (counts && counts.get(item.imdbId)) || 0 }))
+        .sort((a, b) => (b.n - a.n) || (a.index - b.index))
+        .map((entry) => entry.item);
+}
+
+async function getWeeklySkipCounts(now = Date.now()) {
+    if (weeklySkipsCache.counts && (now - weeklySkipsCache.at) < WEEKLY_SKIPS_TTL_MS) {
+        return weeklySkipsCache.counts;
+    }
+    const counts = new Map();
+    try {
+        const mongoService = require('./mongodb');
+        const events = await mongoService.getCollection('events');
+        if (events) {
+            const since = new Date(now - WEEKLY_WINDOW_MS);
+            const rows = await events.aggregate([
+                { $match: { type: 'skip', ts: { $gte: since }, videoId: { $regex: '^tt\\d+:' } } },
+                { $project: { show: { $arrayElemAt: [{ $split: ['$videoId', ':'] }, 0] } } },
+                { $group: { _id: '$show', n: { $sum: 1 } } }
+            ]).toArray();
+            for (const row of rows) counts.set(row._id, row.n);
+        }
+    } catch (e) {
+        // The weekly sort degrades to the coverage order rather
+        // than failing the listing.
+        log.error({ err: e.message }, 'Weekly skip counts failed');
+    }
+    weeklySkipsCache = { at: now, counts };
+    return counts;
+}
+
 
 async function fetchMetadata(imdbId) {
     let data = null;
@@ -454,7 +506,27 @@ async function getCatalogData(page = 1, limit = 1000, search = '', sort = { titl
         }
     }
 
-    const { items, total, filteredTotal } = await catalogRepository.getCatalogData(query, skip, limit, effectiveSearch, sort);
+    let items, total, filteredTotal;
+    if (sort && typeof sort.weeklySkips === 'number') {
+        // Weekly sort (arm127): the ranking key lives in the events
+        // collection, not on the catalog document, so it cannot be
+        // a Mongo sort. Fetch the filtered listing in coverage
+        // order (the repository projects the episode map out, so
+        // the full filtered set is a light read), order it by the
+        // weekly counts in memory, then take the requested page.
+        const all = await catalogRepository.getCatalogData(
+            query, 0, 20000, effectiveSearch, { totalSegments: -1, title: 1 }
+        );
+        total = all.total;
+        filteredTotal = all.filteredTotal;
+        const counts = await getWeeklySkipCounts();
+        const ordered = sort.weeklySkips < 0
+            ? sortByWeeklyCounts(all.items, counts)
+            : sortByWeeklyCounts(all.items, counts).reverse();
+        items = ordered.slice(skip, skip + limit);
+    } else {
+        ({ items, total, filteredTotal } = await catalogRepository.getCatalogData(query, skip, limit, effectiveSearch, sort));
+    }
 
     // Universe fallback (arm122, audit round 4 M1): a provider ID
     // search that matched nothing in the catalog can still name a
@@ -609,5 +681,7 @@ module.exports = {
     resolveProviderQueryToImdbIds,
     resolveUniverseShowByProviderQuery,
     universeShowToCatalogDoc,
-    rankByTitleQuery
+    rankByTitleQuery,
+    getWeeklySkipCounts,
+    sortByWeeklyCounts
 };

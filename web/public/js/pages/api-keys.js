@@ -115,12 +115,18 @@ const UI = {
                         ? key.permissions.map(p => PERMISSION_LABELS[p] || p).join(' · ')
                         : '';
                     const canSubmit = Array.isArray(key.permissions) && key.permissions.includes('write:segments');
+                    // Metadata stacks as labeled rows (arm127,
+                    // design audit section 2, API console): one
+                    // fact per cell under its own label, instead
+                    // of a single running line of text.
                     el.innerHTML = `
                         <div class="key-info">
                             <span class="key-name">${esc(key.name)}</span>
-                            <span class="text-xs text-dim">Created: ${new Date(key.createdAt).toLocaleDateString()}</span>
-                            ${permissionsText ? `<span class="text-xs text-dim">${esc(permissionsText)}</span>` : ''}
-                            ${key.lastUsed ? `<span class="text-xs text-dim">Last used: ${new Date(key.lastUsed).toLocaleDateString()}</span>` : ''}
+                            <dl class="key-meta">
+                                <div><dt>Created</dt><dd>${new Date(key.createdAt).toLocaleDateString()}</dd></div>
+                                ${permissionsText ? `<div><dt>Can</dt><dd>${esc(permissionsText)}</dd></div>` : ''}
+                                <div><dt>Last used</dt><dd>${key.lastUsed ? new Date(key.lastUsed).toLocaleDateString() : 'Never'}</dd></div>
+                            </dl>
                             <span class="key-string">${esc(key.partialKey)}</span>
                         </div>
                         <div class="flex gap-12">
@@ -142,6 +148,23 @@ const UI = {
             }
         }
 
+        // A 30-point sparkline as inline SVG (arm127): a filled
+        // area under a stroked line, scaled to the busiest day in
+        // the series. An all-quiet series draws a flat baseline.
+        function sparklineSvg(daily) {
+            const w = 300, h = 44, pad = 2;
+            const max = Math.max(1, ...daily.map(d => d.count || 0));
+            const step = (w - pad * 2) / Math.max(1, daily.length - 1);
+            const pts = daily.map((d, i) => {
+                const x = pad + i * step;
+                const y = h - pad - ((d.count || 0) / max) * (h - pad * 2);
+                return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+            });
+            const line = pts.map(p => p.join(',')).join(' ');
+            const area = `${pad},${h - pad} ${line} ${w - pad},${h - pad}`;
+            return `<svg class="usage-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polygon class="spark-area" points="${area}"></polygon><polyline class="spark-line" points="${line}"></polyline></svg>`;
+        }
+
         async function loadUsage() {
             try {
                 const res = await fetch('/api/keys/usage');
@@ -153,22 +176,33 @@ const UI = {
                     return;
                 }
 
-                // P-4: there is no fixed per-key quota in the backend, so the
-                // bar is relative to the busiest key instead of a fake "/ 5,000".
-                const totals = data.usage.map(item => item.stats.reduce((sum, s) => sum + s.count, 0));
-                const maxCalls = Math.max(1, ...totals);
-                data.usage.forEach((item, i) => {
-                    const totalCalls = totals[i];
+                // The card's copy promises the last 30 days, and
+                // since arm127 the API returns a per-day series
+                // per key (item.daily): the totals and the
+                // sparkline both come from it, so the card finally
+                // shows the window it names. Older responses
+                // without the series fall back to the all-time
+                // endpoint totals, labeled as what they are.
+                data.usage.forEach((item) => {
                     const el = document.createElement('div');
-                    el.innerHTML = `
+                    if (Array.isArray(item.daily) && item.daily.length) {
+                        const total30 = item.daily.reduce((sum, d) => sum + (d.count || 0), 0);
+                        el.innerHTML = `
                         <div class="flex justify-between items-center text-sm mb-4">
                             <span>${esc(item.keyName)}</span>
-                            <span class="text-dim">${totalCalls.toLocaleString('en-US')} calls</span>
+                            <span class="text-dim">${total30.toLocaleString('en-US')} calls in the last 30 days</span>
                         </div>
-                        <div class="usage-bar-container">
-                            <div class="usage-bar-fill" style="width: ${Math.min(100, Math.max(5, (totalCalls / maxCalls) * 100))}%"></div>
+                        ${sparklineSvg(item.daily)}
+                    `;
+                    } else {
+                        const totalCalls = (item.stats || []).reduce((sum, s) => sum + s.count, 0);
+                        el.innerHTML = `
+                        <div class="flex justify-between items-center text-sm mb-4">
+                            <span>${esc(item.keyName)}</span>
+                            <span class="text-dim">${totalCalls.toLocaleString('en-US')} calls all time</span>
                         </div>
                     `;
+                    }
                     UI.usageContainer.appendChild(el);
                 });
             } catch (e) {

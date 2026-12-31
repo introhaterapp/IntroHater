@@ -491,3 +491,27 @@ document.addEventListener('DOMContentLoaded', () => {
                 } catch { /* prefill is a convenience; the page works without it */ }
             })();
         });
+
+/* Contribute card panes (arm127): the search and the
+   missing-timings checker share one card now. The tabs only
+   switch which pane is visible; both panes keep their own
+   state, and every element id the rest of this script uses is
+   unchanged. */
+document.addEventListener('DOMContentLoaded', () => {
+    const tabSearch = document.getElementById('paneTabSearch');
+    const tabMissing = document.getElementById('paneTabMissing');
+    const paneSearch = document.getElementById('search-section');
+    const paneMissing = document.getElementById('worklist-section');
+    if (!tabSearch || !tabMissing || !paneSearch || !paneMissing) return;
+    function show(which) {
+        const searchActive = which === 'search';
+        paneSearch.classList.toggle('d-none', !searchActive);
+        paneMissing.classList.toggle('d-none', searchActive);
+        tabSearch.classList.toggle('active', searchActive);
+        tabMissing.classList.toggle('active', !searchActive);
+        tabSearch.setAttribute('aria-selected', String(searchActive));
+        tabMissing.setAttribute('aria-selected', String(!searchActive));
+    }
+    tabSearch.addEventListener('click', () => show('search'));
+    tabMissing.addEventListener('click', () => show('missing'));
+});

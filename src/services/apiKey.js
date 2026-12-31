@@ -11,6 +11,25 @@ function hashApiKey(key) {
   return crypto.createHash('sha256').update(String(key)).digest('hex');
 }
 
+// Fill a per-day count series for the last `days` days (arm127,
+// design audit section 2, API console): the console's sparkline
+// needs one point per day including the quiet ones, and the fill
+// is pure so it is unit-testable without a database. Rows are
+// { _id: 'YYYY-MM-DD', count } in UTC, matching the $dateToString
+// grouping in getDailyUsage below.
+function fillDailySeries(rows, days = 30, now = new Date()) {
+  const byDay = new Map((rows || []).map((r) => [r._id, r.count]));
+  const out = [];
+  const cursor = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  cursor.setUTCDate(cursor.getUTCDate() - (days - 1));
+  for (let i = 0; i < days; i++) {
+    const key = cursor.toISOString().slice(0, 10);
+    out.push({ date: key, count: byDay.get(key) || 0 });
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return out;
+}
+
 class ApiKeyService {
   constructor() {
     this.apiKeys = null;
@@ -196,6 +215,32 @@ class ApiKeyService {
     return stats;
   }
 
+  // Per-day request counts for one key over the last `days` days
+  // (arm127): the console's usage card has promised "last 30 days"
+  // in its copy while serving all-time endpoint totals; this is
+  // the series that makes the copy true, drawn as a sparkline.
+  async getDailyUsage(apiKeyId, days = 30) {
+    await this.init();
+
+    if (!ObjectId.isValid(apiKeyId)) return fillDailySeries([], days);
+
+    const since = new Date();
+    since.setUTCDate(since.getUTCDate() - (days - 1));
+    since.setUTCHours(0, 0, 0, 0);
+
+    const rows = await this.apiUsage.aggregate([
+      { $match: { apiKeyId: new ObjectId(apiKeyId), timestamp: { $gte: since } } },
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp' } },
+          count: { $sum: 1 }
+        }
+      }
+    ]).toArray();
+
+    return fillDailySeries(rows, days);
+  }
+
   async getAllKeys() {
     await this.init();
     return await this.apiKeys.find({}).toArray();
@@ -297,3 +342,4 @@ class ApiKeyService {
 
 module.exports = new ApiKeyService();
 module.exports.hashApiKey = hashApiKey;
+module.exports.fillDailySeries = fillDailySeries;

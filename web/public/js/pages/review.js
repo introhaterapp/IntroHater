@@ -76,11 +76,18 @@
                 return;
             }
             list.innerHTML = '';
-            groups.forEach(function (g) {
+            groups.forEach(function (g, gi) {
                 var card = document.createElement('div');
                 card.className = 'rq-card';
                 var title = displayTitle(g);
-                var html = '<div class="rq-title">' + esc(title) + ' &middot; ' + esc(epLabel(g.videoId)) + ' &middot; ' + esc(g.label) + '</div>';
+                // The one-line legend lives on the first card
+                // (arm127, design audit section 2, Review): the
+                // hero no longer carries two paragraphs of
+                // explanation before the work starts.
+                var html = gi === 0
+                    ? '<p class="rq-card-legend">On each timeline: the grey bar is what is live now, the gold bar is the leading candidate, and the letters match the rows under it.</p>'
+                    : '';
+                html += '<div class="rq-title">' + esc(title) + ' &middot; ' + esc(epLabel(g.videoId)) + ' &middot; ' + esc(g.label) + '</div>';
 
                 // One muted status line: disagreement count plus the live reference
                 var sayParts = [];

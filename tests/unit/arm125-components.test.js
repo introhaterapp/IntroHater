@@ -78,7 +78,11 @@ describe('arm125: one header pattern, two widths (audit 1.9)', () => {
     test('the reading width is a token and the only second width', () => {
         expect(css).toMatch(/--container-reading:\s*760px/);
         expect(css).toMatch(/\.container-reading \{ max-width: var\(--container-reading\); \}/);
-        expect(css).toMatch(/\.rq-list \{ max-width: var\(--container-reading\)/);
+        // arm127 (design audit section 2, Review) deliberately
+        // superseded the reading width for the review queue: the
+        // queue takes the standard container now. The token and
+        // the reading container themselves are unchanged.
+        expect(css).toMatch(/\.rq-list \{ max-width: var\(--container\)/);
     });
 
     test('the profile page lost its third width and its centered hero', () => {

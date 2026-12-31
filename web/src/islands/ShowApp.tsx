@@ -61,6 +61,7 @@ export default function ShowApp() {
     const [segLoading, setSegLoading] = useState(false);
     const [posterOk, setPosterOk] = useState(true);
     const [bgOk, setBgOk] = useState(true);
+    const [ctaDismissed, setCtaDismissed] = useState(false);
 
     useEffect(() => {
         const id = idFromPath();
@@ -209,7 +210,7 @@ export default function ShowApp() {
         : null;
 
     return (
-        <div class="show-app">
+        <div class={ctaDismissed ? 'show-app' : 'show-app has-mobile-cta'}>
             <div class="show-hero">
                 {backdropUrl && bgOk && (
                     <img class="show-hero-bg" src={backdropUrl} alt="" onError={() => setBgOk(false)} />
@@ -317,23 +318,25 @@ export default function ShowApp() {
             </div>
 
             {animeIds.length > 0 && (
-                <div style={{ margin: '4px 0 14px', fontSize: '0.9rem' }}>
-                    <strong>Anime IDs</strong>
-                    <ul style={{ margin: '6px 0 0', paddingLeft: '18px' }}>
-                        {animeIds.map((entry) => (
-                            <li key={entry.malId}>
-                                {entry.type === 'TV' ? `Season ${entry.season}: ` : ''}
-                                MyAnimeList{' '}
-                                <a href={`https://myanimelist.net/anime/${entry.malId}`} target="_blank" rel="noreferrer">{entry.malId}</a>
-                                {entry.anilistId != null && (
-                                    <>
-                                        {' · '}AniList{' '}
-                                        <a href={`https://anilist.co/anime/${entry.anilistId}`} target="_blank" rel="noreferrer">{entry.anilistId}</a>
-                                    </>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
+                /* arm127 (design audit section 2, Show pages): the
+                   anime IDs are data, so they wear the same mono
+                   chip row as the IMDb, TMDB, and TVDB IDs in the
+                   hero instead of a bulleted body-text list. */
+                <div class="show-ids anime-ids">
+                    <span class="anime-ids-label">Anime IDs</span>
+                    {animeIds.map((entry) => (
+                        <span class="badge" key={entry.malId}>
+                            {entry.type === 'TV' ? `S${entry.season} · ` : ''}
+                            MAL{' '}
+                            <a href={`https://myanimelist.net/anime/${entry.malId}`} target="_blank" rel="noreferrer">{entry.malId}</a>
+                            {entry.anilistId != null && (
+                                <>
+                                    {' · '}AniList{' '}
+                                    <a href={`https://anilist.co/anime/${entry.anilistId}`} target="_blank" rel="noreferrer">{entry.anilistId}</a>
+                                </>
+                            )}
+                        </span>
+                    ))}
                 </div>
             )}
 
@@ -423,6 +426,24 @@ export default function ShowApp() {
                         <a class="btn btn-primary" href={identity.imdbId ? `/contribute.html?imdb=${identity.imdbId}` : '/contribute.html'}>Add the first timing</a>
                         <a class="btn btn-secondary" href="/catalog.html">Browse shows with timings</a>
                     </div>
+                </div>
+            )}
+
+            {/* arm127 (design audit section 6): on a phone, the one
+                action this page exists for sits under the thumb,
+                sticky at the bottom of the screen. It is
+                dismissible, rendered only at phone widths (the CSS
+                keeps it off larger screens), and the page pads its
+                foot so it never covers the coverage grid's own
+                controls or the panels below. */}
+            {!ctaDismissed && (
+                <div class="show-mobile-cta">
+                    <a class="btn btn-primary" href={identity.imdbId ? `/contribute.html?imdb=${identity.imdbId}` : '/contribute.html'}>
+                        {identity.carried ? 'Add a timing for this show' : 'Add the first timing'}
+                    </a>
+                    <button type="button" class="show-mobile-cta-close" aria-label="Dismiss" onClick={() => setCtaDismissed(true)}>
+                        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-close"></use></svg>
+                    </button>
                 </div>
             )}
         </div>

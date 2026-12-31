@@ -150,13 +150,17 @@ router.get('/usage', async (req, res) => {
         // Get all keys for this user
         const keys = await apiKeyService.getKeysByUser(userId);
 
-        // Fetch usage for each key
+        // Fetch usage for each key. `daily` is the last-30-days
+        // per-day series the console's sparkline draws (arm127);
+        // it is additive, `stats` keeps its existing shape.
         const usagePromises = keys.map(async (key) => {
             const stats = await apiKeyService.getUsageStats(key._id, startDate, endDate);
+            const daily = await apiKeyService.getDailyUsage(key._id);
             return {
                 keyId: key._id,
                 keyName: key.name,
-                stats
+                stats,
+                daily
             };
         });
 

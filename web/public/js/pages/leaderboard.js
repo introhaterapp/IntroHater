@@ -107,6 +107,19 @@ let currentTab = 'segments';
                 const isYou = !!myUserId && !!user.userId && user.userId.substring(0, 8) === myUserId.substring(0, 8);
                 const displayName = user.name ? esc(user.name) : esc(user.userId || 'Unknown');
 
+                // Initials avatar (arm127, design audit section 2,
+                // Leaderboard): the same initials the header chip
+                // and the profile use, from the shared helper when
+                // it is loaded, with the same rule inlined when it
+                // is not. The name a row shows is the name the
+                // initials come from: the account's display name,
+                // else the pseudonym the server sent.
+                const rawName = user.name ? String(user.name) : String(user.userId || '');
+                const initials = typeof window.ihInitials === 'function'
+                    ? window.ihInitials(rawName)
+                    : (rawName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('') || '?');
+                const podiumClass = index < 3 ? ` class="podium-row podium-${index + 1}"` : '';
+
                 // The metric this tab is not ranked by is dimmed:
                 // on Most Segments the Votes column is nearly all
                 // zeros, and at full weight it read as data instead
@@ -119,9 +132,9 @@ let currentTab = 'segments';
                     : 'class="metric-dim" style="text-align: right;"';
 
                 return `
-                <tr>
+                <tr${podiumClass}>
                     <td style="text-align: center;">${rankDisplay}</td>
-                    <td><span class="user-cell" title="${esc(user.userId || '')}">${displayName}</span>${isYou ? '<span class="text-link"> · You</span>' : ''}</td>
+                    <td><span class="lb-contributor"><span class="lb-avatar" aria-hidden="true">${esc(initials)}</span><span class="user-cell" title="${esc(user.userId || '')}">${displayName}</span></span>${isYou ? '<span class="text-link"> · You</span>' : ''}</td>
                     <td ${segAttrs} data-count="${Number(user.segments) || 0}" data-count-kind="int">${(Number(user.segments) || 0).toLocaleString()}</td>
                     <td ${voteAttrs} data-count="${Number(user.votes) || 0}" data-count-kind="int">${(Number(user.votes) || 0).toLocaleString()}</td>
                 </tr>

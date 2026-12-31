@@ -42,7 +42,7 @@
                             <p class="hint-line">The name on your account. On the leaderboard you appear under your stored display name; until one is stored, a generated pseudonym stands in for you.</p>
                             <p>Rank: <span id="userRank">#-</span><span id="joinDateWrap"> · Member since <span id="joinDate">-</span></span></p>
                         </div>
-                        <a href="/logout" class="btn btn-danger-ghost ml-auto">Sign out</a>
+                        <a href="/logout" class="btn btn-secondary ml-auto">Sign out</a>
                     </div>
 
 
@@ -117,11 +117,24 @@
                     </div>
 
 
-                    <div class="glass-panel dashboard-panel dashboard-panel-last">
+                    <div class="glass-panel dashboard-panel">
                         <h3 class="section-title">Recently Watched</h3>
                         <p class="hint-line">Shows you watched with IntroHater recently. Refine lets you fix a skip's times; Report flags a wrong skip.</p>
                         <div id="history-list" class="history-list">
 
+                        </div>
+                    </div>
+
+                    <!-- arm127 (design audit section 2, Profile):
+                         the page stops being a dead end. The three
+                         places a signed-in contributor goes next,
+                         at the foot of the page. -->
+                    <div class="glass-panel dashboard-panel dashboard-panel-last">
+                        <h3 class="section-title">Keep going</h3>
+                        <div class="profile-next-actions">
+                            <a class="btn btn-secondary" href="/api-keys.html">Your API keys</a>
+                            <a class="btn btn-secondary" href="/review.html">Review the queue</a>
+                            <a class="btn btn-secondary" href="/contribute.html">Shows missing timings</a>
                         </div>
                     </div>
                 </div>

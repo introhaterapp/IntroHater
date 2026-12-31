@@ -92,6 +92,7 @@ function CoverageBar({ coverage }: { coverage: Coverage | null }) {
 const SORT_OPTIONS: { key: string; label: string }[] = [
     { key: 'title', label: 'Title A to Z' },
     { key: 'segments', label: 'Most segments' },
+    { key: 'weekly', label: 'Most skipped this week' },
     { key: 'newest', label: 'Newest first' },
     { key: 'oldest', label: 'Oldest first' }
 ];
@@ -140,6 +141,10 @@ export default function CatalogApp() {
     const SORT_PARAMS: Record<string, [string, string]> = {
         title: ['0', 'asc'],
         segments: ['2', 'desc'],
+        // Column 3 is the server's weekly-skips ranking (arm127,
+        // design audit 4.3): skip events clients reported in the
+        // last 7 days, counted per show.
+        weekly: ['3', 'desc'],
         newest: ['1', 'desc'],
         oldest: ['1', 'asc']
     };

@@ -363,18 +363,38 @@ p { margin: 0 0 1em; }
 }
 .section-head-left { margin-bottom: 24px; }
 .section-head-left p { color: var(--muted); }
-/* Install ways read as an index, not a stack of cards: hairline
-   dividers, no boxes, the group label carries the structure. */
-.install-ways { display: grid; gap: 0; }
+/* Install ways (arm127, design audit section 2, Install): the
+   index is a grid of platform cards now (mark, one-line pitch,
+   the actions at the card's foot), two to a row on desktop,
+   with the group labels spanning the grid. Paths with real
+   steps (Kodi, Jellyfin) carry them as a numbered mini-stepper
+   in the Stremio page's pattern: amber numerals on a hairline. */
+.install-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .install-way {
-    background: transparent; border: none; border-top: 1px solid var(--border);
-    border-radius: 0; padding: 22px 2px;
+    display: flex; flex-direction: column;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow-card);
 }
-.install-group { font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 34px 0 2px; }
+.install-group { grid-column: 1 / -1; font-size: var(--fs-13); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 18px 0 0; }
 .install-group:first-child { margin-top: 0; }
 .install-way h3 { margin-bottom: 6px; }
 .install-way p { color: var(--muted); }
-.way-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.way-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 14px; align-items: center; }
+.install-steps { list-style: none; margin: 10px 0 4px; padding: 0; counter-reset: install-step; }
+.install-steps li { position: relative; padding: 0 0 10px 34px; color: var(--muted); }
+.install-steps li::before {
+    counter-increment: install-step; content: counter(install-step);
+    position: absolute; left: 0; top: 0; width: 24px; height: 24px;
+    display: grid; place-items: center; border-radius: 50%;
+    background: var(--accent); color: var(--accent-ink);
+    font-family: var(--mono); font-size: var(--fs-13); font-weight: 700;
+}
+.install-steps li::after { content: ''; position: absolute; left: 11.5px; top: 28px; bottom: 0; width: 1px; background: var(--border); }
+.install-steps li:last-child { padding-bottom: 0; }
+.install-steps li:last-child::after { display: none; }
+@media (max-width: 720px) {
+    .install-ways { grid-template-columns: 1fr; }
+}
 
 .callout { padding: 14px 16px; border-radius: var(--radius); border: 1px solid var(--border); background: #ffffff; }
 .callout-warning { border-color: #d9b45c; }
@@ -427,6 +447,25 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
     padding: 8px 14px; border-radius: var(--radius-pill); border: 1px solid var(--border); color: var(--muted);
 }
 .cr-tab.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* Contribute's in-card panes (arm127, design audit section 2,
+   Contribute): one search card, with the missing-timings
+   checker as a secondary tab inside it rather than a second
+   look-alike card competing at equal weight. The tab buttons
+   reuse the cr-tab pill at a quieter weight. */
+.pane-tabs { display: flex; gap: 8px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 14px; }
+.pane-tab {
+    padding: 8px 14px; border-radius: var(--radius-pill); border: 1px solid var(--border);
+    background: transparent; color: var(--muted); font: inherit; font-weight: 650; cursor: pointer;
+}
+.pane-tab.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+.pane-tab .pane-tab-sub { font-weight: 400; }
+/* The annotated example timing (arm127): a real format example
+   with its anatomy labeled, so a first-time contributor can see
+   what a good submission looks like before making one. */
+.example-timing { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: baseline; background: #fbf9f4; border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin: 12px 0; }
+.example-timing .ex-label { font-weight: 700; background: var(--accent); color: var(--accent-ink); border-radius: var(--radius-pill); padding: 2px 10px; font-size: var(--fs-13); }
+.example-timing .ex-range { font-family: var(--mono); font-size: var(--fs-16); font-weight: 600; }
+.example-timing .ex-note { color: var(--muted); font-size: var(--fs-14); flex: 1 1 260px; }
 .login-banner {
     display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
     padding: 16px; margin-bottom: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
@@ -500,7 +539,28 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .toast-close { background: none; border: 0; color: var(--muted); display: inline-flex; padding: 2px; }
 .toast-close .icon { width: 14px; height: 14px; }
 
-.dashboard-grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 20px; }
+.dashboard-grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 20px; align-items: start; }
+/* API console (arm127, design audit section 2, API console).
+   The console's own stylesheet never reached the served bundle,
+   so its keys and usage rendered unstyled; the rules live here
+   now, in the site's tokens. Key metadata stacks as labeled
+   rows instead of one running line, and the usage card draws a
+   30-day sparkline from the per-day series the keys API returns
+   (also arm127), which is what its "last 30 days" copy has
+   always claimed. */
+.api-key-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.key-info { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.key-name { font-weight: 650; font-size: var(--fs-16); }
+.key-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px 18px; }
+.key-meta dt { color: var(--muted); font-size: var(--fs-12); text-transform: uppercase; letter-spacing: 0.06em; }
+.key-meta dd { margin: 0; font-size: var(--fs-14); }
+.key-string { font-family: var(--mono); font-size: var(--fs-13); color: var(--muted); background: #fbf9f4; border: 1px solid var(--border); padding: 2px 8px; border-radius: var(--radius-sm); align-self: flex-start; }
+.usage-spark { display: block; width: 100%; height: 44px; margin-top: 8px; }
+.usage-spark .spark-area { fill: rgba(227, 169, 60, 0.18); }
+.usage-spark .spark-line { fill: none; stroke: var(--accent); stroke-width: 2; }
+@media (max-width: 640px) {
+    .api-key-item { flex-direction: column; }
+}
 .api-code {
     background: #fbf9f4; color: var(--text); border: 1px solid var(--border);
     border-radius: var(--radius); padding: 14px 16px; font-family: var(--mono); font-size: 0.85rem;
@@ -526,6 +586,34 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .hero-demo video { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid var(--border); background: #1d1a16; box-shadow: var(--shadow); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 18px; }
 .hero-actions .btn { min-height: var(--btn-h-lg); padding: 0 22px; font-size: var(--fs-16); }
+/* The beta caption under the primary button (arm127, design
+   audit section 5): the honesty stays, the handle comes off the
+   door. */
+.hero-cta-block { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.hero-cta-note { margin: 0; color: var(--muted); font-size: var(--fs-13); }
+/* Homepage poster rails (arm127, design audit section 2 and
+   4.3): one horizontally scrolling band of poster tiles. The
+   most-covered rail runs large; the recently timed rail runs
+   small, since its news is the caption, not the art. Tiles carry
+   an initials fallback behind the poster, the show pages'
+   pattern, so a missing poster never leaves a hole. */
+.poster-rail { display: flex; gap: 16px; overflow-x: auto; padding: 6px 2px 14px; scrollbar-width: thin; }
+.rail-tile { position: relative; flex: 0 0 auto; width: 148px; display: flex; flex-direction: column; gap: 3px; color: var(--text); text-decoration: none; }
+.rail-tile img { position: relative; width: 148px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); background: #ece5d3; }
+.rail-tile-fallback { position: absolute; top: 0; left: 0; width: 148px; aspect-ratio: 2 / 3; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 1.6rem; font-weight: 600; color: var(--accent-text); background: #ece5d3; border: 1px solid var(--border); border-radius: 10px; }
+.rail-tile-title { font-weight: 650; font-size: var(--fs-14); line-height: 1.3; margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rail-tile-caption { color: var(--muted); font-size: var(--fs-13); }
+.rail-tile:hover .rail-tile-title { color: var(--accent-text); }
+.poster-rail-sm .rail-tile { width: 104px; }
+.poster-rail-sm .rail-tile img, .poster-rail-sm .rail-tile-fallback { width: 104px; }
+.poster-rail-sm .rail-tile-fallback { font-size: 1.2rem; }
+/* The maintainer quote card in the integrations grid (arm127):
+   a real public statement, attributed and linked, set as a
+   quote rather than another feature card. */
+.quote-card blockquote { margin: 0; }
+.quote-card blockquote p { color: var(--text); font-size: var(--fs-16); line-height: 1.5; }
+.quote-card blockquote footer { margin-top: 10px; color: var(--muted); font-size: var(--fs-14); }
+.quote-card blockquote footer a { font-weight: 650; white-space: nowrap; }
 .stats-line { color: var(--muted); font-size: 0.95rem; border-top: 1px solid var(--border); padding-top: 14px; margin-top: 22px; }
 .stats-line strong { color: var(--text); font-variant-numeric: tabular-nums; }
 .player-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
@@ -587,7 +675,7 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 /* Catalog island */
 .catalog-toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
 .catalog-toolbar input[type="search"] { flex: 1; min-width: 200px; }
-.catalog-sort { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+.catalog-sort { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-14); font-weight: 600; }
 /* Sort menu (arm125): the native select retired for a menu in
    the site's component language, same button treatment as the
    rest of the toolbar. */
@@ -627,10 +715,10 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
     min-height: 36px; padding: 0 14px; border-radius: var(--radius-sm);
 }
 .catalog-view-toggle button.active { background: var(--accent); color: var(--accent-ink); }
-.catalog-count { color: var(--muted); font-size: 0.9rem; margin: 0 0 10px; }
+.catalog-count { color: var(--muted); font-size: var(--fs-14); margin: 0 0 10px; }
 .catalog-table { width: 100%; }
 .catalog-table th {
-    font-family: var(--mono); font-size: 0.72rem; font-weight: 600;
+    font-family: var(--mono); font-size: var(--fs-12); font-weight: 600;
     letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
     background: #f3efe6; padding: 10px 12px;
 }
@@ -649,7 +737,7 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .poster-box img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .poster-tile { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; font-family: var(--mono); font-weight: 600; color: var(--accent-text); }
 .poster-row { width: 40px; height: 60px; }
-.poster-row .poster-tile { font-size: 0.85rem; }
+.poster-row .poster-tile { font-size: var(--fs-14); }
 .poster-ql { width: 84px; height: 126px; border-radius: 8px; flex: 0 0 auto; }
 .poster-ql .poster-tile { font-size: 1.5rem; }
 /* Grid card posters (arm125): full card width at the poster's
@@ -718,7 +806,7 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
    entries) were indistinguishable. Each row now also carries its
    IMDb ID in the mono chip style used on the show pages, next to
    the year the table already shows. */
-.catalog-id-chip { font-family: var(--mono); font-size: 0.72rem; margin-left: 8px; vertical-align: 1px; white-space: nowrap; }
+.catalog-id-chip { font-family: var(--mono); font-size: var(--fs-12); margin-left: 8px; vertical-align: 1px; white-space: nowrap; }
 .catalog-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; color: var(--muted); flex-wrap: wrap; gap: 10px; }
 .catalog-jump { display: inline-flex; align-items: center; gap: 6px; }
 .catalog-jump input { width: 84px; min-height: 34px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); padding: 0 8px; font: inherit; }
@@ -736,7 +824,7 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 }
 .search-result-info { flex: 1; min-width: 0; }
 .search-result-title { font-weight: 700; overflow-wrap: anywhere; }
-.search-result-meta { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+.search-result-meta { color: var(--muted); font-size: var(--fs-14); margin-top: 2px; }
 
 /* Admin analytics, Cinema Dark */
 .an-wrap { max-width: 1060px; margin: 0 auto; padding: 32px 20px 60px; }
@@ -773,32 +861,40 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 .not-found { min-height: 50vh; display: grid; place-items: center; text-align: center; padding: 64px 20px; }
 .not-found h1 { font-size: 5rem; color: var(--accent-text); }
 
-.rq-list { max-width: var(--container-reading); margin: 0 auto; text-align: left; }
+/* Review queue (arm127, design audit section 2, Review): the
+   queue column takes the standard 1080 container instead of the
+   reading width, so the page reads as a tool on a wide screen;
+   the explainer that used to sit above the list is gone, and the
+   one-line legend now lives on the first card (.rq-card-legend,
+   emitted by review.js). The page's type floor is 13px: nothing
+   on this page renders smaller. */
+.rq-list { max-width: var(--container); margin: 0 auto; text-align: left; }
 .rq-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; }
 .rq-title { font-weight: 800; }
-.rq-note { color: var(--muted); font-size: 0.85rem; }
-.rq-legend { color: var(--muted); font-size: 0.85rem; max-width: 560px; margin: 10px 0 0; }
+.rq-note { color: var(--muted); font-size: var(--fs-14); }
+.rq-legend { color: var(--muted); font-size: var(--fs-14); max-width: 560px; margin: 10px 0 0; }
+.rq-card-legend { color: var(--muted); font-size: var(--fs-13); margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .rq-skip { background: none; border: none; padding: 0; font: inherit; color: var(--accent-text); cursor: pointer; text-decoration: underline; }
-.rq-say { color: var(--muted); margin: 4px 0 0; font-size: 0.85rem; }
+.rq-say { color: var(--muted); margin: 4px 0 0; font-size: var(--fs-14); }
 .tl-panel { background: #ffffff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px 6px; margin-top: 12px; }
 .tl-row { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
 .tl-row:first-child { margin-top: 0; }
-.tl-gutter { flex: none; width: 24px; text-align: right; font-weight: 700; color: var(--accent-text); font-size: 0.72rem; }
-.tl-gutter.live { color: var(--muted); font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.tl-gutter { flex: none; width: 32px; text-align: right; font-weight: 700; color: var(--accent-text); font-size: var(--fs-13); }
+.tl-gutter.live { color: var(--muted); font-size: var(--fs-13); letter-spacing: 0.04em; text-transform: uppercase; }
 .tl-lane { position: relative; flex: 1; height: 9px; }
 .tl-bar { position: absolute; top: 0; bottom: 0; border-radius: 3px; min-width: 5px; }
 .tl-bar.live { background: var(--muted); }
 .tl-bar.lead { background: var(--accent); }
 .tl-bar.dim { background: var(--accent); opacity: 0.45; }
-.tl-ticks { position: relative; height: 14px; margin: 5px 0 0 32px; color: var(--muted); font-family: var(--mono); font-size: 0.68rem; }
+.tl-ticks { position: relative; height: 14px; margin: 5px 0 0 40px; color: var(--muted); font-family: var(--mono); font-size: var(--fs-13); }
 .tl-ticks span { position: absolute; top: 0; white-space: nowrap; }
 .rq-cand { display: flex; align-items: center; gap: 9px; margin-top: 8px; padding: 8px 10px; flex-wrap: wrap; }
 .rq-cand.lead { background: rgba(227, 169, 60, 0.07); border-radius: 9px; }
-.rq-letter { flex: none; font-weight: 700; color: var(--accent-text); font-size: 0.85rem; }
-.rq-range { font-family: var(--mono); font-size: 0.88rem; }
-.rq-cvotes { color: var(--muted); font-size: 0.8rem; }
+.rq-letter { flex: none; font-weight: 700; color: var(--accent-text); font-size: var(--fs-14); }
+.rq-range { font-family: var(--mono); font-size: var(--fs-14); }
+.rq-cvotes { color: var(--muted); font-size: var(--fs-13); }
 .rq-cbtns { margin-left: auto; display: flex; gap: 8px; }
-.rq-btn { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 7px; padding: 5px 11px; font-weight: 650; font-size: 0.8rem; cursor: pointer; }
+.rq-btn { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 7px; padding: 5px 11px; font-weight: 650; font-size: var(--fs-13); cursor: pointer; }
 .rq-btn.confirm { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .rq-btn.outline { background: transparent; border-color: var(--accent); color: var(--accent-text); font-weight: 700; }
 /* Disabled vote buttons (arm120): the arm114 gate disables them
@@ -810,7 +906,7 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 .rq-btn.confirm:disabled, .rq-btn.outline:disabled {
     background: #e9e3d3; border-color: var(--border); color: var(--muted);
 }
-.rq-own { margin-top: 10px; font-size: 0.78rem; color: var(--muted); }
+.rq-own { margin-top: 10px; font-size: var(--fs-13); color: var(--muted); }
 .rq-own a { color: var(--accent-text); }
 .legacy-page .container { padding-top: 12px; }
 
@@ -870,15 +966,20 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
    small mono chips, one per season, above the episode list. The
    catalog modal does not render it; the breakdown component only
    adds it when the page asks for it. */
-.ep-season-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }
-.ep-season-nav .ep-season-nav-label { color: var(--muted); font-size: 0.85rem; font-weight: 650; margin-right: 2px; }
-.ep-season-nav a { font-family: var(--mono); font-size: 0.78rem; padding: 3px 9px; border: 1px solid var(--border); border-radius: var(--radius-pill); color: var(--text); background: var(--surface); }
+/* Season jump chips (arm127, design audit section 2, Show
+   pages): a horizontally scrolling rail instead of wrapped rows,
+   so a 24-season show keeps one line of chips and the grid below
+   starts at a predictable place. The label stays pinned while
+   the chips scroll under it. */
+.ep-season-nav { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin: 4px 0 10px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+.ep-season-nav .ep-season-nav-label { color: var(--muted); font-size: var(--fs-14); font-weight: 650; margin-right: 2px; position: sticky; left: 0; background: var(--bg); padding-right: 4px; }
+.ep-season-nav a { font-family: var(--mono); font-size: var(--fs-13); padding: 3px 9px; border: 1px solid var(--border); border-radius: var(--radius-pill); color: var(--text); background: var(--surface); flex: none; white-space: nowrap; }
 .ep-season-nav a:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .ep-block { border-top: 1px solid var(--border); padding: 10px 0 12px; }
 .ep-head { margin-bottom: 6px; }
 .ep-seg { display: flex; align-items: center; gap: 10px; padding: 3px 0; font-variant-numeric: tabular-nums; }
 .badge-verified { background: var(--accent); color: var(--accent-ink); }
-.ep-missing { color: var(--muted); margin: 4px 0 0; font-size: 0.92rem; }
+.ep-missing { color: var(--muted); margin: 4px 0 0; font-size: var(--fs-14); }
 
 /* Changelog page (arm108). */
 .changelog { max-width: none; }
@@ -897,7 +998,7 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
     .show-app { animation: none; }
 }
 .show-ids { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.show-ids .badge { font-family: var(--mono); font-size: 0.82rem; }
+.show-ids .badge { font-family: var(--mono); font-size: var(--fs-13); }
 a.badge:hover { background: var(--accent); color: var(--accent-ink); }
 .show-coverage { color: var(--muted); margin: 0 0 6px; }
 .show-cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
@@ -915,7 +1016,7 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
 .show-queue-needs { list-style: none; margin: 2px 0 0; padding: 14px 16px; background: #fbf9f4; border: 1px solid var(--border); border-radius: 10px; }
 .show-queue-needs li { padding: 5px 0; border-bottom: 1px solid var(--border); font-weight: 600; }
 .show-queue-needs li:last-child { border-bottom: none; }
-.show-queue-needs .needs-head { font-family: var(--mono); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-top: 0; }
+.show-queue-needs .needs-head { font-family: var(--mono); font-size: var(--fs-12); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-top: 0; }
 @media (max-width: 720px) { .show-queue-grid { grid-template-columns: 1fr; } }
 .show-absent { margin-top: 22px; }
 .show-absent h3 { font-size: 1rem; margin-bottom: 4px; }
@@ -934,21 +1035,60 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
 .show-poster-skl { width: 148px; height: 222px; border-radius: 10px; flex: 0 0 auto; }
 .show-tile { width: 148px; aspect-ratio: 2 / 3; border-radius: 10px; background: #ece5d3; border: 1px solid var(--border-bright); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px; text-align: center; }
 .show-tile-mono { font-family: var(--mono); font-size: 2rem; font-weight: 600; color: var(--accent-text); line-height: 1; }
-.show-tile-title { font-size: 0.82rem; font-weight: 650; color: var(--text); line-height: 1.3; }
+.show-tile-title { font-size: var(--fs-13); font-weight: 650; color: var(--text); line-height: 1.3; }
 .show-hero-main { flex: 1; min-width: 0; }
 .show-hero-main .page-hero-title { margin-bottom: 6px; }
 .show-hero-state { margin: 14px 0 0; font-weight: 600; color: var(--muted); }
 .show-stats { display: flex; flex-wrap: wrap; gap: 14px 30px; margin-top: 18px; }
 .show-stat { display: flex; flex-direction: column; gap: 1px; }
 .show-stat-num { font-family: var(--mono); font-size: 1.45rem; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.15; }
-.show-stat-label { color: var(--muted); font-size: 0.88rem; }
+.show-stat-label { color: var(--muted); font-size: var(--fs-14); }
+/* Hero actions (arm127, design audit section 2, Show pages): the
+   secondary action is a translucent ghost by default and lands on
+   the busiest part of the backdrop art at the hero's right edge,
+   where the paper wash is thinnest. Inside the hero it takes the
+   solid surface instead, so both actions stay legible over any
+   artwork. */
+.show-hero .btn-secondary { background: var(--surface); }
+.show-hero .btn-secondary:hover { background: #fbf9f4; }
+/* Anime ID chips (arm127): the hero's chip row, repeated under
+   the hero for the MAL and AniList entries. */
+.show-ids.anime-ids { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 14px; }
+.anime-ids-label { font-weight: 650; color: var(--muted); font-size: var(--fs-14); margin-right: 2px; }
+.show-ids.anime-ids .badge a { color: var(--accent-text); }
+/* Sticky phone action (arm127, design audit section 6): the
+   markup renders on every viewport and this bar exists only at
+   phone widths. The show page pads its foot by the bar's height
+   at the same widths, so the bar never covers the coverage
+   grid's controls or the panels at the page's end. */
+.show-mobile-cta { display: none; }
 @media (max-width: 640px) {
-    .show-hero-inner { gap: 14px; padding: 16px; }
+    /* A slightly stronger wash on phone only (arm127, design
+       audit section 2, Show pages): the hero is narrower, the
+       art busier behind the text, and the actions sit over it. */
+    .show-hero-inner { gap: 14px; padding: 16px; background: linear-gradient(100deg, rgba(247, 244, 238, 0.97) 30%, rgba(247, 244, 238, 0.88) 62%, rgba(247, 244, 238, 0.62)); }
     .show-poster, .show-poster img, .show-tile { width: 96px; }
     .show-poster-skl { width: 96px; height: 144px; }
     .show-tile-mono { font-size: 1.4rem; }
-    .show-stats { gap: 10px 20px; }
+    /* The four hero stats take a fixed two-by-two grid on phone
+       (arm127): no more one, one, then two across. */
+    .show-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
     .show-stat-num { font-size: 1.2rem; }
+    .show-app.has-mobile-cta { padding-bottom: 76px; }
+    .show-mobile-cta {
+        display: flex; align-items: stretch; gap: 8px;
+        position: fixed; left: 12px; right: 12px;
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        z-index: 60;
+    }
+    .show-mobile-cta .btn { flex: 1; justify-content: center; box-shadow: var(--shadow); }
+    .show-mobile-cta-close {
+        flex: none; width: 44px; display: inline-grid; place-items: center;
+        background: var(--surface); color: var(--muted);
+        border: 1px solid var(--border); border-radius: var(--radius);
+        box-shadow: var(--shadow); cursor: pointer;
+    }
+    .show-mobile-cta-close .icon { width: 16px; height: 16px; }
 }
 
 /* Coverage grid (arm112): one cell per episode, colored by state.
@@ -956,19 +1096,19 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
    a hollow dashed cell, and confirmed-none (the arm109 absence
    flags) is a quiet filled cell, distinct from missing so a show
    that genuinely has no intro never reads as unfinished work. */
-.cov-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; color: var(--muted); font-size: 0.88rem; margin: 2px 0 6px; }
+.cov-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; color: var(--muted); font-size: var(--fs-14); margin: 2px 0 6px; }
 .cov-legend > span { display: inline-flex; align-items: center; gap: 7px; }
 .cov-swatch { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
 .cov-legend-note { font-style: italic; }
 .cov-season { scroll-margin-top: calc(var(--header-h) + 14px); }
 .cov-season-title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.cov-season-count { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+.cov-season-count { color: var(--muted); font-size: var(--fs-14); font-weight: 400; }
 .cov-season-toggle { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .cov-season-caret { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid currentColor; transition: transform 0.15s ease; }
 .cov-season-caret.is-collapsed { transform: rotate(-90deg); }
 .cov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin: 4px 0 14px; }
 .cov-more { margin: 0 0 14px; }
-.cov-cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 0.85rem; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.cov-cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: var(--fs-14); border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
 .cov-cell:hover { border-color: var(--accent); }
 .cov-cell.is-open { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cov-complete { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 700; }
@@ -981,7 +1121,7 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
 .tl { position: relative; height: 26px; background: #fbf9f4; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .tl-seg { position: absolute; top: 4px; bottom: 4px; border-radius: 4px; background: var(--accent-hover); }
 .tl-seg.is-verified { background: var(--accent); }
-.tl-axis { display: flex; justify-content: space-between; color: var(--muted); font-family: var(--mono); font-size: 0.72rem; margin: 3px 1px 8px; }
+.tl-axis { display: flex; justify-content: space-between; color: var(--muted); font-family: var(--mono); font-size: var(--fs-12); margin: 3px 1px 8px; }
 @media (prefers-reduced-motion: reduce) {
     .cov-cell { transition: none; }
 }
@@ -999,11 +1139,25 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
    plain text. The metric a tab is not ranked by is dimmed
    (.metric-dim, set by the board's script) instead of reading
    as a column of equal-weight zeros. */
-.rank-badge { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: var(--radius-pill); font-family: var(--mono); font-size: 0.85rem; font-weight: 700; }
+.rank-badge { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: var(--radius-pill); font-family: var(--mono); font-size: var(--fs-14); font-weight: 700; }
 .rank-badge-1 { background: var(--accent); color: var(--accent-ink); }
 .rank-badge-2 { background: #ddd8cc; color: var(--text); }
 .rank-badge-3 { background: #ecc9a3; color: #6e4a12; }
 .leaderboard-table .metric-dim { color: var(--muted); font-weight: 400; }
+/* Contributor avatars and the podium (arm127, design audit
+   section 2, Leaderboard): every row carries the initials
+   avatar the header chip and the profile already use (the
+   board's script fills it from window.ihInitials), and the top
+   three rows take a podium treatment: a tinted row, a larger
+   avatar, and a medal ring in the rank badge's own colors. */
+.lb-contributor { display: inline-flex; align-items: center; gap: 10px; }
+.lb-avatar { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #ece5d3; color: var(--accent-text); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--fs-13); }
+.leaderboard-table tr.podium-row td { background: rgba(227, 169, 60, 0.06); }
+.leaderboard-table tr.podium-1 td { background: rgba(227, 169, 60, 0.12); }
+.leaderboard-table tr.podium-row .lb-avatar { width: 40px; height: 40px; font-size: var(--fs-14); }
+.leaderboard-table tr.podium-1 .lb-avatar { background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.leaderboard-table tr.podium-2 .lb-avatar { background: #ddd8cc; color: var(--text); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #c9c2b2; }
+.leaderboard-table tr.podium-3 .lb-avatar { background: #ecc9a3; color: #6e4a12; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #d9ae76; }
 
 /* Contribute cards: the search and worklist panels sit in
    sibling section divs with no gap between them, so they
@@ -1063,6 +1217,7 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
    cap is gone; the page takes the standard 1080 content width
    like every other non-reading surface. */
 .profile-top-section { padding-top: 40px; }
+.profile-next-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .profile-header {
     display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
     background: var(--surface); border: 1px solid var(--border);

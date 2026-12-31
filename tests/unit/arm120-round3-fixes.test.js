@@ -127,8 +127,13 @@ describe('arm120: API console copy and usage row (P1, P6)', () => {
         const start = apiKeysJs.indexOf('async function loadUsage()');
         const end = apiKeysJs.indexOf('async function createKey()');
         const block = apiKeysJs.slice(start, end);
-        const prints = block.match(/calls</g) || [];
+        // arm127 replaced the relative bar with the 30-day
+        // sparkline; the P6 rule still holds in the new shape:
+        // one labeled count per key, no second count anywhere
+        // (the in-bar duplicate label is gone with the bar).
+        const prints = block.match(/calls in the last 30 days/g) || [];
         expect(prints.length).toBe(1);
+        expect(block).not.toContain('usage-bar-fill');
         expect(block).toContain("toLocaleString('en-US')");
     });
 });

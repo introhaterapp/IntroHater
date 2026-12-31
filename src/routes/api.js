@@ -606,9 +606,17 @@ router.get('/catalog', async (req, res) => {
             }
 
             if (colIdx !== undefined) {
-                const colMap = ['title', 'year', 'totalSegments'];
-                const field = colMap[colIdx] || 'title';
-                sort = { [field]: dir };
+                if (colIdx === 3) {
+                    // "Most skipped this week" (arm127, design
+                    // audit 4.3): ranked by reported skip events
+                    // from the last 7 days; the catalog service
+                    // resolves the marker into an in-memory order.
+                    sort = { weeklySkips: dir };
+                } else {
+                    const colMap = ['title', 'year', 'totalSegments'];
+                    const field = colMap[colIdx] || 'title';
+                    sort = { [field]: dir };
+                }
             }
         }
 

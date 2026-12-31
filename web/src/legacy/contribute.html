@@ -28,8 +28,18 @@
                         <div class="login-banner-text">Your skips are credited to your account.</div>
                     </div>
                 </div>
-                <div id="search-section">
-                    <div class="glass-panel dashboard-panel">
+                <!-- arm127 (design audit section 2, Contribute):
+                     one search card. The missing-timings checker
+                     used to be a second look-alike card competing
+                     at equal weight; it is a secondary tab inside
+                     this one now. The section ids survive as the
+                     panes, so the page's script is unchanged. -->
+                <div class="glass-panel dashboard-panel">
+                    <div class="pane-tabs" role="tablist" aria-label="Ways to contribute">
+                        <button type="button" class="pane-tab active" id="paneTabSearch" role="tab" aria-selected="true" aria-controls="search-section">Find a show</button>
+                        <button type="button" class="pane-tab" id="paneTabMissing" role="tab" aria-selected="false" aria-controls="worklist-section">See what is missing</button>
+                    </div>
+                    <div id="search-section" role="tabpanel" aria-labelledby="paneTabSearch">
                         <h2 class="section-title">Search for Shows</h2>
                         <p class="form-hint mb-16">
                             Find a show, pick the episode, and tell us where the intro starts and ends.
@@ -43,9 +53,7 @@
                             <p class="text-center text-muted">Type a show name above to begin.</p>
                         </div>
                     </div>
-                </div>
-                <div id="worklist-section">
-                    <div class="glass-panel dashboard-panel">
+                    <div id="worklist-section" role="tabpanel" aria-labelledby="paneTabMissing" class="d-none">
                         <h2 class="section-title">See What Is Missing</h2>
                         <p class="form-hint mb-16">
                             Paste a show's IMDb ID to see which episodes already have skips and which
@@ -61,6 +69,23 @@
                             Rather check other people's work? <a href="/review.html">Review new submissions</a>.
                         </p>
                     </div>
+                </div>
+                <div class="glass-panel dashboard-panel">
+                    <h2 class="section-title">What a good timing looks like</h2>
+                    <p class="form-hint">
+                        One segment, three parts: what it is, where it starts, and where it ends.
+                    </p>
+                    <div class="example-timing">
+                        <span class="ex-label">Intro</span>
+                        <span class="ex-range">0:42 &ndash; 2:07</span>
+                        <span class="ex-note">Starts the moment the opening titles begin, and ends on the
+                            last title card, right before the episode's first scene resumes. Not the
+                            studio logo before it, not the scene after it.</span>
+                    </div>
+                    <p class="form-hint">
+                        Timings you add earn badges on your <a href="/profile.html">profile</a>, from your
+                        first accepted skip to your hundredth episode timed.
+                    </p>
                 </div>
             </div>
         </section>

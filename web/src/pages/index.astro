@@ -1,7 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import LiveStats from '../islands/LiveStats.tsx';
-import PlayerCta from '../components/PlayerCta.astro';
 ---
 <BaseLayout
     title="IntroHater — Skip the intro. Get to the show."
@@ -13,7 +12,16 @@ import PlayerCta from '../components/PlayerCta.astro';
             <h1>Skip the intro. Get to the show.</h1>
             <p class="lede">IntroHater jumps past intros, recaps, and credits in the player you already use. Free, quiet, and timed by the people who watch.</p>
             <div class="hero-actions">
-                <PlayerCta label="Try the web player" arrow />
+                {/* arm127 (design audit section 5): the beta pill
+                    moves out of the primary button into the caption
+                    under it, so the main door reads as a door. The
+                    beta designation itself stays; it is policy, not
+                    styling. The arrow is the same inline SVG the
+                    shared player CTA uses. */}
+                <div class="hero-cta-block">
+                    <a class="btn btn-primary" href="/play.html">Try the web player <span class="arr" aria-hidden="true"><svg width="15" height="12" viewBox="0 0 15 12" fill="none" aria-hidden="true" focusable="false"><path d="M1 6h12M9 1.5 13.5 6 9 10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
+                    <p class="hero-cta-note">Web player, in beta. Your files never leave your device.</p>
+                </div>
                 <a class="btn btn-secondary" href="/configure.html">Install free</a>
             </div>
             <form class="hero-search" action="/catalog.html" method="get" role="search">
@@ -54,6 +62,32 @@ import PlayerCta from '../components/PlayerCta.astro';
             <p>The intro jumps past itself. If a timing is missing, the episode plays as usual.</p>
         </article>
     </section>
+    {/* arm127 (design audit section 2, Homepage; roadmap item 9):
+        the page stops being an article and becomes a product tour.
+        The most-covered rail is the catalog's poster art doing
+        social-proof work; the recently timed rail is the freshness
+        surface from audit 4.3, fed by /api/activity. Both rails are
+        populated by the inline script at the foot of this page;
+        without JavaScript they simply stay empty and the page
+        reads as it did before. */}
+    <section class="container home-section reveal" style="--d:.08s" aria-label="Most covered shows">
+        <div class="section-head-left">
+            <p class="eyebrow">Most covered</p>
+            <h2>The shows with the most skip times</h2>
+            <p>Timed by the people who watch them. <a href="/catalog.html">Browse the full catalog</a>.</p>
+        </div>
+        <div class="poster-rail" id="rail-covered" role="list" aria-label="Most covered shows"></div>
+    </section>
+
+    <section class="container home-section reveal" style="--d:.08s" aria-label="Recently timed">
+        <div class="section-head-left">
+            <p class="eyebrow">Fresh timings</p>
+            <h2>Recently timed</h2>
+            <p>The newest skip times the community has added, as they land.</p>
+        </div>
+        <div class="poster-rail poster-rail-sm" id="rail-recent" role="list" aria-label="Recently timed episodes"></div>
+    </section>
+
     <section class="container home-section reveal" style="--d:.08s" aria-label="Integrations">
         <div class="section-head-left">
             <p class="eyebrow">Integrations</p>
@@ -77,6 +111,93 @@ import PlayerCta from '../components/PlayerCta.astro';
                 <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-code"></use></svg>Build on IntroHater</h2>
                 <p>The read API is keyless, so any player can look up segments today. A signed-in user can also create a key that submits segments: tick the option when creating the key in the <a href="/api-keys.html">API console</a>, or enable submissions on a key they already have. See the <a href="/api-docs/">API docs</a>.</p>
             </article>
+            <article class="step-card">
+                <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-external"></use></svg>IntroHater on GitHub</h2>
+                <p>The project is open source: the site, the API, and the players live in the open, and issues and pull requests are welcome. <a href="https://github.com/introhaterapp/IntroHater">View the project</a>.</p>
+            </article>
+            <article class="step-card quote-card">
+                <blockquote>
+                    <p>&ldquo;I tested the MAL ids and the mapping works well: all 91 anime episodes I could compare matched the TVDB numbering.&rdquo;</p>
+                    <footer>jonnypuma, maintainer of the Skippy Kodi add-on. <a href="https://github.com/jonnypuma/service.skippy/issues/6#issuecomment-8220650554">Read the thread</a>.</footer>
+                </blockquote>
+            </article>
         </div>
     </section>
+
+    <Fragment slot="scripts">
+        <script is:inline>
+            // Homepage rails (arm127): most-covered shows from the
+            // catalog's own listing order, recently timed episodes
+            // from /api/activity. Posters are the Metahub art every
+            // other surface uses; a failed poster leaves the tile's
+            // initials behind, the same fallback as the show pages.
+            (function () {
+                function posterUrl(imdbId) {
+                    return 'https://images.metahub.space/poster/medium/' + imdbId + '/img';
+                }
+                function initials(title) {
+                    var words = String(title || '').split(/\s+/).filter(Boolean);
+                    if (words.length >= 2) return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase();
+                    return (words[0] || '?').slice(0, 2).toUpperCase();
+                }
+                function tile(href, imdbId, title, caption) {
+                    var a = document.createElement('a');
+                    a.className = 'rail-tile';
+                    a.href = href;
+                    a.setAttribute('role', 'listitem');
+                    var img = document.createElement('img');
+                    img.src = posterUrl(imdbId);
+                    img.alt = '';
+                    img.loading = 'lazy';
+                    img.addEventListener('error', function () { img.remove(); });
+                    var tileFallback = document.createElement('span');
+                    tileFallback.className = 'rail-tile-fallback';
+                    tileFallback.textContent = initials(title);
+                    var name = document.createElement('span');
+                    name.className = 'rail-tile-title';
+                    name.textContent = title;
+                    var cap = document.createElement('span');
+                    cap.className = 'rail-tile-caption';
+                    cap.textContent = caption;
+                    a.appendChild(tileFallback);
+                    a.appendChild(img);
+                    a.appendChild(name);
+                    a.appendChild(cap);
+                    return a;
+                }
+                function ago(ts) {
+                    var secs = Math.max(1, Math.floor((Date.now() - new Date(ts).getTime()) / 1000));
+                    if (secs < 3600) return Math.max(1, Math.floor(secs / 60)) + 'm ago';
+                    if (secs < 86400) return Math.floor(secs / 3600) + 'h ago';
+                    return Math.floor(secs / 86400) + 'd ago';
+                }
+                var covered = document.getElementById('rail-covered');
+                if (covered) {
+                    fetch('/api/catalog?draw=1&start=0&length=12&order[0][column]=2&order[0][dir]=desc')
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            (data.data || []).forEach(function (row) {
+                                covered.appendChild(tile('/show/' + row[4], row[4], row[0],
+                                    Number(row[3] || 0).toLocaleString('en-US') + ' skip times'));
+                            });
+                        })
+                        .catch(function () { /* the rail stays empty; the page stands without it */ });
+                }
+                var recent = document.getElementById('rail-recent');
+                if (recent) {
+                    fetch('/api/activity')
+                        .then(function (r) { return r.json(); })
+                        .then(function (items) {
+                            (items || []).slice(0, 12).forEach(function (item) {
+                                var imdbId = String(item.videoId || '').split(':')[0];
+                                if (!/^tt\d+$/.test(imdbId)) return;
+                                var caption = (item.label || 'Intro') + (item.episode ? ' · ' + item.episode : '') + ' · ' + ago(item.timestamp);
+                                recent.appendChild(tile('/show/' + imdbId, imdbId, item.title || imdbId, caption));
+                            });
+                        })
+                        .catch(function () { /* same: an empty rail, never a broken page */ });
+                }
+            })();
+        </script>
+    </Fragment>
 </BaseLayout>
