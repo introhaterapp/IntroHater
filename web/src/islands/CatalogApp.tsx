@@ -387,6 +387,13 @@ export default function CatalogApp() {
                     {view === 'table' && (
                     <div class="table-container">
                         <table class="catalog-table">
+                            <colgroup>
+                                <col class="catalog-col-poster" />
+                                <col class="catalog-col-title" />
+                                <col class="catalog-col-year" />
+                                <col class="catalog-col-segments" />
+                                <col class="catalog-col-action" />
+                            </colgroup>
                             <thead>
                                 <tr>
                                     <th><span class="sr-only">Poster</span></th>

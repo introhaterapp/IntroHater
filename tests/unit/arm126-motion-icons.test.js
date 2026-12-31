@@ -148,6 +148,12 @@ describe('arm126: carried catalog table fix (from arm125)', () => {
         expect(css).toMatch(/@media \(max-width: 560px\) \{\s*\.catalog-table \{ table-layout: fixed; width: 100%; \}/);
         expect(css).toContain('.catalog-table td:nth-child(5) .btn');
     });
+    test('the phone column widths ride on the colgroup, not the hidden header row', () => {
+        expect(catalogApp).toContain('class="catalog-col-poster"');
+        expect(catalogApp).toContain('class="catalog-col-action"');
+        expect(css).toContain('.catalog-table col.catalog-col-action { width: 58px; }');
+        expect(css).toContain('.catalog-table col.catalog-col-poster { width: 40px; }');
+    });
     test('the table skeleton rows carry the poster shape', () => {
         expect(catalogApp).toContain('skl skeleton-poster');
         expect(css).toContain('.skeleton-poster { width: 40px; height: 60px; }');

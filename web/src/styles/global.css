@@ -1299,10 +1299,14 @@ body.scroll-locked .page-main { z-index: 60; }
 @media (max-width: 560px) {
     .catalog-table { table-layout: fixed; width: 100%; }
     .catalog-table th, .catalog-table td { padding: 8px 4px; }
-    .catalog-table th:nth-child(1), .catalog-table td:nth-child(1) { width: 40px; }
-    .catalog-table th:nth-child(3), .catalog-table td:nth-child(3) { width: 48px; }
-    .catalog-table th:nth-child(4), .catalog-table td:nth-child(4) { width: 52px; }
-    .catalog-table th:nth-child(5), .catalog-table td:nth-child(5) { width: 58px; }
+    /* Column widths ride on the colgroup: the phone thead is
+       visually hidden (arm125), which takes the header row out
+       of fixed-layout sizing, and cell widths alone do not
+       move the columns. Col widths do. */
+    .catalog-table col.catalog-col-poster { width: 40px; }
+    .catalog-table col.catalog-col-year { width: 48px; }
+    .catalog-table col.catalog-col-segments { width: 52px; }
+    .catalog-table col.catalog-col-action { width: 58px; }
     .catalog-poster-cell { width: 40px; }
     .poster-row { width: 32px; height: 48px; }
     .catalog-table .catalog-title-link { overflow-wrap: break-word; }
