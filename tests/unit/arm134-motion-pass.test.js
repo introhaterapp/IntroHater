@@ -92,6 +92,9 @@ describe('arm134 item 3: timeline popovers', () => {
         expect(coverageGrid).toContain('tabIndex={0}');
         expect(coverageGrid).toContain('long, ${segStatusText(r).toLowerCase()}');
         expect(coverageGrid).toContain("if (e.key === 'Escape') closeAll();");
+        // Escape also closes a hover-opened card, where focus
+        // sits on the page rather than on the segment.
+        expect(coverageGrid).toContain("document.addEventListener('keydown', onKey)");
         expect(coverageGrid).toContain('class="tl-pop"');
         expect(coverageGrid).toContain('role="tooltip"');
     });

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { fmtTime } from './EpisodeBreakdown';
 
 // Coverage grid (arm112): the show page's primary episode view.
@@ -175,6 +175,15 @@ function EpisodeDetail({ model }: { model: EpModel }) {
     const openSeg = pinSeg !== null ? pinSeg : hoverSeg;
     const openRow = openSeg !== null ? timed[openSeg] : null;
     const closeAll = () => { setHoverSeg(null); setPinSeg(null); };
+    // Escape also closes the card when it was opened by
+    // hover, where focus sits on the page rather than on the
+    // segment, so the wrap's own keydown never sees the press.
+    useEffect(() => {
+        if (openSeg === null) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeAll(); };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [openSeg]);
     return (
         <div class="cov-detail">
             <div class="cov-detail-head">
