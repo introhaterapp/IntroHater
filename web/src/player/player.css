@@ -1311,3 +1311,329 @@
     transition: none;
   }
 }
+
+/* Live Mark (arm132): in-player segment submission. The capture
+   bar and the phone sheet are dark glass over the video, in the
+   undo toast's shell language; the adjust sheet is a paper card,
+   the site's language, because tuning is desk work. All motion
+   collapses to short opacity fades under reduced motion. */
+.ihp .pcMarkBtn { gap: 6px; font-weight: 700; font-size: 0.85rem; }
+@media (pointer: coarse) {
+  .ihp .pcMarkBtn { min-width: 44px; min-height: 44px; }
+}
+@media (max-width: 560px) {
+  .ihp .pcMarkText { display: none; }
+}
+.ihp .segTlSeg.draft {
+  opacity: 0.55;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.9);
+  animation: ihpDraftPulse 900ms ease-in-out infinite alternate;
+}
+@keyframes ihpDraftPulse {
+  from { opacity: 0.45; }
+  to { opacity: 0.65; }
+}
+.ihp .segTlSeg.mine {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.95), 0 0 0 1px rgba(18, 17, 16, 0.3);
+  animation: ihpMineIn 300ms ease-out, ihpMinePulse 2.4s ease-in-out 2;
+}
+@keyframes ihpMineIn {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+@keyframes ihpMinePulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.25); }
+}
+.ihp .markToast { z-index: 4; max-width: min(92%, 560px); white-space: normal; text-align: left; }
+
+.ihp .markBar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 96px;
+  z-index: 3;
+  background: rgba(18, 17, 16, 0.94);
+  border-top: 1px solid var(--border);
+  border-radius: 12px;
+  color: #f3eee6;
+  padding: 10px 12px;
+  animation: ihpMarkRise 160ms ease-out;
+}
+@keyframes ihpMarkRise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ihp .markBarTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ihp .markBarEp { font-weight: 700; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ihp .markBarClose {
+  background: none;
+  border: none;
+  color: #f3eee6;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+.ihp .markBarHelp { margin: 6px 0 0; font-size: 0.82rem; color: rgba(243, 238, 230, 0.85); }
+.ihp .markBarGuest { margin: 4px 0 0; font-size: 0.82rem; color: var(--accent); }
+.ihp .markBarBtns { display: flex; gap: 10px; margin-top: 10px; }
+.ihp .markSetBtn {
+  flex: 1;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 238, 230, 0.45);
+  background: transparent;
+  color: #f3eee6;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 8px 10px;
+}
+.ihp .markSetBtn.isSet { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.ihp .markSetBtn.shake { animation: ihpShake 400ms ease; }
+@keyframes ihpShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+@media (pointer: coarse) {
+  .ihp .markSetBtn { min-height: 56px; }
+}
+.ihp .markChipRow { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.ihp .markChipText { font-weight: 700; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.ihp .markChipBtn { min-height: 40px; }
+
+.ihp .markSheet {
+  position: absolute;
+  left: 12px;
+  bottom: 96px;
+  z-index: 3;
+  width: 400px;
+  max-width: calc(100% - 24px);
+  max-height: 80%;
+  overflow-y: auto;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
+  animation: ihpMarkRise 240ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.ihp .markMiniBar { display: none; }
+.ihp .markSheetHandle { display: none; }
+.ihp .markSheetHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ihp .markSheetSummary {
+  flex: 1;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.ihp .markTextBtn {
+  background: none;
+  border: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.ihp .markStrip {
+  position: relative;
+  height: 28px;
+  background: var(--panel2);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-top: 10px;
+}
+.ihp .markStripSeg { position: absolute; top: 0; bottom: 0; opacity: 0.45; }
+.ihp .markStripSeg.intro { background: var(--accent); }
+.ihp .markStripSeg.recap { background: #7a93a8; }
+.ihp .markStripSeg.credits { background: #707a3f; }
+.ihp .markStripSeg.outro { background: #c96f2e; }
+.ihp .markStripSeg.preview { background: #b9ae97; }
+.ihp .markStripSeg.mine { opacity: 0.8; background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(255, 255, 255, 0.55) 4px 6px); }
+.ihp .markStripSeg.held { background-image: repeating-linear-gradient(45deg, transparent 0 3px, rgba(18, 17, 16, 0.35) 3px 5px); }
+.ihp .markStripSeg.draftSeg { opacity: 1; background: var(--accent); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.9); }
+.ihp .markSheetNote { margin: 8px 0 0; font-size: 0.82rem; color: var(--muted); }
+.ihp .markLabelQ { margin: 12px 0 6px; font-size: 0.85rem; font-weight: 700; }
+.ihp .markChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ihp .markChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.ihp .markChip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.ihp .markChipDot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.ihp .markChip.intro .markChipDot { background: var(--accent); }
+.ihp .markChip.recap .markChipDot { background: #7a93a8; }
+.ihp .markChip.credits .markChipDot { background: #707a3f; }
+.ihp .markChip.outro .markChipDot { background: #c96f2e; }
+.ihp .markChip.preview .markChipDot { background: #b9ae97; }
+.ihp .markChip.on .markChipDot { background: currentColor; }
+.ihp .markBound { margin-top: 12px; }
+.ihp .markBoundHead { display: flex; align-items: center; gap: 8px; }
+.ihp .markBoundName { font-weight: 700; font-size: 0.88rem; width: 38px; }
+.ihp .markBoundSpacer { flex: 1; }
+.ihp .markTimeBtn {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.95rem;
+  font-weight: 600;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  cursor: pointer;
+  color: var(--text);
+}
+.ihp .markTimeInput {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.95rem;
+  font-weight: 600;
+  width: 110px;
+  padding: 6px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+}
+.ihp .markPlayBtn { min-height: 36px; }
+.ihp .markFieldErr { margin: 6px 0 0; font-size: 0.82rem; color: var(--danger); }
+.ihp .markNudge { display: flex; gap: 6px; margin-top: 8px; }
+.ihp .markNudgeBtn {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+  touch-action: none;
+}
+@media (pointer: coarse) {
+  .ihp .markNudgeBtn { min-width: 44px; height: 44px; }
+  .ihp .markNudge { gap: 8px; }
+}
+.ihp .markFrameRow { display: flex; gap: 6px; margin-top: 10px; }
+.ihp .markFrameRow .markNudgeBtn { flex: 1; }
+.ihp .markPreviewBtn { width: 100%; margin-top: 14px; min-height: var(--btn-h); }
+.ihp .markPreviewBtn.isDone { opacity: 0.75; }
+.ihp .markDup {
+  margin-top: 14px;
+  background: var(--panel2);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+.ihp .markDup p { margin: 0 0 8px; }
+.ihp .markRefLine { margin: 12px 0 0; font-size: 0.85rem; color: var(--muted); }
+.ihp .markSubmitNote { margin: 12px 0 8px; font-size: 0.82rem; color: var(--muted); }
+.ihp .markSubmitErr { margin: 12px 0 0; font-size: 0.85rem; color: var(--danger); line-height: 1.45; }
+.ihp .markSubmitRow { display: flex; gap: 8px; align-items: center; }
+.ihp .markSubmit { flex: 1; min-height: var(--btn-h); display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.ihp .markSpinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(18, 17, 16, 0.3);
+  border-top-color: var(--accent-ink);
+  animation: ihpSpin 700ms linear infinite;
+}
+@keyframes ihpSpin { to { transform: rotate(360deg); } }
+.ihp .markKeys { margin: 12px 0 0; font-size: 0.72rem; color: var(--muted); }
+.ihp .markInvite { margin: 10px 0 0; font-size: 0.9rem; color: var(--muted); }
+.ihp .markInviteX {
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 1rem;
+  padding: 2px 6px;
+}
+.ihp .markRestore { margin: 10px 0 0; align-items: center; font-size: 0.9rem; }
+
+/* Portrait phones: the adjust state is a bottom sheet fixed to
+   the viewport, the video stays visible and playing above it,
+   and the submit row sticks to the sheet's bottom edge. */
+@media (max-width: 560px) {
+  .ihp .markBarEpNum { display: none; }
+  .ihp .markBar { bottom: 118px; }
+  .ihp .markSheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    max-height: 82dvh;
+    border-radius: 16px 16px 0 0;
+    border-bottom: none;
+    padding: 10px 16px calc(14px + env(safe-area-inset-bottom));
+    z-index: 60;
+    animation: ihpSheetUp 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  @keyframes ihpSheetUp {
+    from { transform: translateY(40px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  .ihp .markSheetHandle {
+    display: block;
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border);
+    margin: 0 auto 10px;
+  }
+  .ihp .markSheet .markSubmit { position: sticky; bottom: 0; }
+  .ihp .markFrameRow { display: none; }
+  .ihp .markKeys { display: none; }
+  .ihp .markSheet.mini { max-height: none; }
+  .ihp .markSheet.mini .markSheetBody { display: none; }
+  .ihp .markSheet.mini .markMiniBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 44px;
+    font-weight: 700;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ihp .markBar, .ihp .markSheet, .ihp .segTlSeg.draft, .ihp .segTlSeg.mine,
+  .ihp .markSetBtn.shake, .ihp .markSpinner {
+    animation: none;
+    transition: opacity 100ms ease;
+  }
+}

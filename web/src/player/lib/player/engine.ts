@@ -24,6 +24,18 @@ export interface EngineSegment extends ClassifiedSegment {
   /** Prompt window (padded mode widens the raw window). */
   promptStart: number;
   promptEnd: number;
+  /** True for segments the viewer submitted from this player in
+   * this session (Live Mark): they render in the yours-pending
+   * style and carry the "Yours · In review" tag in the list. */
+  mine?: boolean;
+}
+
+/** A locally submitted segment, before engine bookkeeping. */
+export interface LocalSegmentInput {
+  start: number;
+  end: number;
+  label: string;
+  referenceDuration?: number | null;
 }
 
 interface SegState extends EngineSegment {
@@ -33,7 +45,8 @@ interface SegState extends EngineSegment {
 
 export type EngineAction =
   | { kind: 'skip'; segment: EngineSegment; target: number }
-  | { kind: 'prompt'; segment: EngineSegment; target: number };
+  | { kind: 'prompt'; segment: EngineSegment; target: number }
+  | { kind: 'preview'; segment: EngineSegment; target: number };
 
 function pub(seg: SegState): EngineSegment {
   return {
@@ -48,11 +61,19 @@ function pub(seg: SegState): EngineSegment {
     offset: seg.offset,
     promptStart: seg.promptStart,
     promptEnd: seg.promptEnd,
+    mine: seg.mine,
   };
 }
 
 export class PlayerEngine {
   private segments: SegState[] = [];
+  /** This session's own submissions (Live Mark). Kept apart from
+   * the fetched set so a reclassification pass over the fetched
+   * segments never drops them; they merge back in getSegments
+   * and tick. */
+  private local: SegState[] = [];
+  /** The armed one-shot preview segment (Live Mark), if any. */
+  private preview: SegState | null = null;
   private prevTime = 0;
   autoSkip = true;
   /** Fired when a segment is undone; the caller records the evidence. */
@@ -72,8 +93,66 @@ export class PlayerEngine {
     this.prevTime = 0;
   }
 
+  /**
+   * Replace this session's own submissions. They classify as
+   * exact against the file they were marked on, so they skip (or
+   * prompt, per label) for their author immediately; everyone
+   * else gets them only after review, through the fetched set.
+   */
+  setLocalSegments(segs: LocalSegmentInput[]): void {
+    this.local = segs
+      .filter((s) => isFinite(s.start) && isFinite(s.end) && s.end > s.start)
+      .sort((a, b) => a.start - b.start)
+      .map((s) => ({
+        start: s.start,
+        end: s.end,
+        label: s.label,
+        mode: 'full' as const,
+        delta: 0,
+        referenceDuration: s.referenceDuration ?? null,
+        reason: 'exact' as const,
+        scale: 1,
+        offset: 0,
+        promptStart: s.start,
+        promptEnd: s.end,
+        mine: true,
+        done: false,
+        prompted: false,
+      }));
+  }
+
+  /**
+   * Arm a one-shot preview of a draft segment: nothing happens
+   * when the playhead crosses its start; when it reaches the
+   * end, tick emits one 'preview' action targeting the end,
+   * exactly as a real skip would land, and the registration is
+   * spent. The draft never joins the segment list.
+   */
+  previewOnce(seg: { start: number; end: number; label: string }): void {
+    if (!isFinite(seg.start) || !isFinite(seg.end) || seg.end <= seg.start) return;
+    this.preview = {
+      start: seg.start,
+      end: seg.end,
+      label: seg.label,
+      mode: 'full',
+      delta: 0,
+      referenceDuration: null,
+      reason: 'exact',
+      scale: 1,
+      offset: 0,
+      promptStart: seg.start,
+      promptEnd: seg.end,
+      done: false,
+      prompted: false,
+    };
+  }
+
+  disarmPreview(): void {
+    this.preview = null;
+  }
+
   getSegments(): EngineSegment[] {
-    return this.segments.map(pub);
+    return [...this.segments, ...this.local].sort((a, b) => a.start - b.start).map(pub);
   }
 
   notifySeeked(t: number): void {
@@ -121,14 +200,21 @@ export class PlayerEngine {
   }
 
   private find(seg: EngineSegment): SegState | undefined {
-    return this.segments.find(
+    return [...this.segments, ...this.local].find(
       (s) => s.start === seg.start && s.end === seg.end && s.label === seg.label,
     );
   }
 
   tick(t: number, duration: number | null): EngineAction[] {
     const actions: EngineAction[] = [];
-    for (const seg of this.segments) {
+    if (this.preview) {
+      const p = this.preview;
+      if (this.prevTime < p.end && t >= p.end) {
+        this.preview = null;
+        actions.push({ kind: 'preview', segment: pub(p), target: this.skipTarget(pub(p), duration) });
+      }
+    }
+    for (const seg of [...this.segments, ...this.local]) {
       if (seg.mode === 'suppressed') continue;
       const winStart = seg.promptStart;
       const winEnd = seg.promptEnd;

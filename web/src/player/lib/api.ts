@@ -1,9 +1,12 @@
 /**
  * IntroHater API client — the read path of the extension's
  * lib/api.js, copied for the web player (SPEC v2 section 3:
- * one shared core, thin surface shells). The submission and
- * event-posting paths stay extension-only; the web player only
- * reads.
+ * one shared core, thin surface shells). The event-posting paths
+ * stay extension-only. Since arm132 the web player writes exactly
+ * one thing: segment submissions from the Live Mark flow, posted
+ * to POST /api/submit under the site's own session cookie (the
+ * identity is the session subject, never a debrid key or any
+ * credential the player holds).
  *
  * Read paths are KEYLESS against the production API:
  *   GET https://introhater.com/api/stats
@@ -89,6 +92,131 @@ export function normaliseSegment(raw: RawSegment | null | undefined): Segment | 
         ? raw.referenceDuration
         : null,
   };
+}
+
+export interface SessionInfo {
+  authenticated: boolean;
+  name: string | null;
+}
+
+/**
+ * The session probe (GET /api/auth/session, the same shape the
+ * site header consumes). A failed probe reads as a guest: marking
+ * never hard-blocks on a probe result, and a submit attempt then
+ * surfaces the server's own 401.
+ */
+export async function fetchSession(fetchFn?: FetchFn): Promise<SessionInfo> {
+  const f = fetchFn || (globalThis.fetch as FetchFn);
+  try {
+    const res = await f(`${BASE}/api/auth/session`, { credentials: 'same-origin' });
+    if (!res || !res.ok) return { authenticated: false, name: null };
+    const data = (await res.json()) as {
+      authenticated?: unknown;
+      user?: { name?: unknown } | null;
+    };
+    return {
+      authenticated: !!data?.authenticated,
+      name: typeof data?.user?.name === 'string' ? data.user.name : null,
+    };
+  } catch {
+    return { authenticated: false, name: null };
+  }
+}
+
+export interface SubmitSegmentPayload {
+  imdbID: string;
+  season?: number | null;
+  episode?: number | null;
+  start: number;
+  end: number;
+  label: string;
+  /** The playing file's real duration, when finite. */
+  sourceDuration?: number | null;
+}
+
+export type SubmitSegmentResult =
+  | { kind: 'stored'; segment: Segment | null }
+  | { kind: 'duplicate' }
+  | { kind: 'invalid'; error: string }
+  | { kind: 'auth' }
+  | { kind: 'rate' }
+  | { kind: 'network' };
+
+function round3(n: number): number {
+  return Math.round(n * 1000) / 1000;
+}
+
+/**
+ * Live Mark's one write call: POST /api/submit under the site
+ * session. Times go at millisecond precision. The response shapes
+ * are the route's own: stored, duplicate (the server's IoU rule
+ * fired), 400 with a human-written error that is safe to show,
+ * 401 (no session), 429 (the submit limiter). Anything else, and
+ * any transport failure, maps to 'network' so the caller keeps
+ * the draft and says so.
+ */
+export async function submitSegmentSession(
+  payload: SubmitSegmentPayload,
+  fetchFn?: FetchFn,
+): Promise<SubmitSegmentResult> {
+  const f = fetchFn || (globalThis.fetch as FetchFn);
+  const body: Record<string, unknown> = {
+    imdbID: payload.imdbID,
+    start: round3(payload.start),
+    end: round3(payload.end),
+    label: payload.label,
+  };
+  if (typeof payload.season === 'number' && typeof payload.episode === 'number') {
+    body.season = payload.season;
+    body.episode = payload.episode;
+  }
+  if (
+    typeof payload.sourceDuration === 'number' &&
+    Number.isFinite(payload.sourceDuration) &&
+    payload.sourceDuration > 0
+  ) {
+    body.sourceDuration = round3(payload.sourceDuration);
+  }
+  let res: Awaited<ReturnType<FetchFn>> | null = null;
+  try {
+    res = await f(`${BASE}/api/submit`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return { kind: 'network' };
+  }
+  if (!res) return { kind: 'network' };
+  if (res.status === 401) return { kind: 'auth' };
+  if (res.status === 429) return { kind: 'rate' };
+  interface SubmitResponse {
+    success?: unknown;
+    duplicate?: unknown;
+    segment?: RawSegment | null;
+    error?: unknown;
+  }
+  let data: SubmitResponse | null = null;
+  try {
+    data = (await res.json()) as SubmitResponse;
+  } catch {
+    data = null;
+  }
+  if (res.status === 400) {
+    return {
+      kind: 'invalid',
+      error:
+        typeof data?.error === 'string' && data.error
+          ? data.error
+          : 'The server could not take that timing.',
+    };
+  }
+  if (res.ok && data?.success === true) {
+    if (data.duplicate === true) return { kind: 'duplicate' };
+    return { kind: 'stored', segment: normaliseSegment(data.segment ?? null) };
+  }
+  return { kind: 'network' };
 }
 
 export async function fetchSegments(

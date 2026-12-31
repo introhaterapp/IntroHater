@@ -12,7 +12,7 @@
  * state lives in local storage.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { fetchSegments } from './lib/api';
+import { fetchSegments, fetchSession, submitSegmentSession } from './lib/api';
 import { baseName, fmtSize, fmtTime, isVideo, parseFilename, isIOSPlatform } from './lib/debrid/parse';
 import Hls from 'hls.js';
 import {
@@ -36,7 +36,6 @@ import {
 import { loadAutoskipPref, saveAutoskipPref, loadDebridKey } from './lib/debrid/store';
 import { AddonStore } from './lib/player/addons';
 import {
-  contributePageUrl,
   fetchEpisodesIndividually,
   fetchSeasonSegments,
   fetchShowEpisodes,
@@ -60,7 +59,21 @@ import {
   skipToastText,
 } from './lib/player/copy';
 import { classifySegment, SeekEvidence } from './lib/player/confidence';
-import { PlayerEngine, type EngineSegment } from './lib/player/engine';
+import { PlayerEngine, type EngineSegment, type LocalSegmentInput } from './lib/player/engine';
+import {
+  clearMarkDraft,
+  draftComplete,
+  draftSummary,
+  evaluateDraft,
+  fmtTenths,
+  loadMarkDraft,
+  saveMarkDraft,
+  setMarkResume,
+  takeMarkResume,
+  type MarkDraft,
+  type SegmentSpan,
+} from './lib/player/marking';
+import MarkDock, { type MarkFeedback } from './components/MarkDock';
 import { BingeMachine } from './lib/player/binge';
 import { identifyFile } from './lib/player/identify';
 import {
@@ -173,12 +186,20 @@ const FAILURE_REASON: Partial<Record<FailureKind, string>> = {
 function PlayerControls(props: {
   videoRef: { current: HTMLVideoElement | null };
   wrapRef: { current: HTMLDivElement | null };
-  segments: { label: string; start: number; end: number }[];
+  segments: { label: string; start: number; end: number; cls?: string }[];
   /** True while a streaming conversion is still appending: the
    * element's duration is only the converted-so-far length, so
    * the time readout shows elapsed plus a converting indicator
    * instead of presenting that partial length as the total. */
   converting?: boolean;
+  /** Live Mark (arm132): render the Mark button in the row. */
+  markAvailable?: boolean;
+  onMark?: () => void;
+  /** Marking mode is open: the controls never auto-hide. */
+  pinned?: boolean;
+  /** The in-progress draft region for the seek bar; a null end
+   * means the region is still growing with the playhead. */
+  draftSeg?: { label: string; start: number; end: number | null } | null;
 }) {
   const [t, setT] = useState(0);
   const [dur, setDur] = useState(0);
@@ -215,6 +236,7 @@ function PlayerControls(props: {
   const poke = () => {
     setVisible(true);
     if (hideTimer.current) clearTimeout(hideTimer.current);
+    if (props.pinned) return;
     hideTimer.current = setTimeout(() => setVisible(false), 2600);
   };
   useEffect(() => {
@@ -263,7 +285,7 @@ function PlayerControls(props: {
 
   return (
     <div
-      className={'playerControls' + (visible || !playing ? ' show' : '')}
+      className={'playerControls' + (visible || !playing || props.pinned ? ' show' : '')}
       onMouseMove={poke}
       onTouchStart={poke}
     >
@@ -301,13 +323,26 @@ function PlayerControls(props: {
           props.segments.filter(sg => sg.start < dur).map((sg, i) => (
             <div
               key={i}
-              className={'segTlSeg ' + sg.label.toLowerCase()}
+              className={'segTlSeg ' + sg.label.toLowerCase() + (sg.cls ? ' ' + sg.cls : '')}
               style={{
                 left: (sg.start / dur) * 100 + '%',
                 width: Math.min(dur - sg.start, Math.max(0.007 * dur, sg.end - sg.start)) / dur * 100 + '%',
               }}
             />
           ))}
+        {dur > 0 && props.draftSeg && (
+          <div
+            className={'segTlSeg draft ' + props.draftSeg.label.toLowerCase()}
+            style={{
+              left: (props.draftSeg.start / dur) * 100 + '%',
+              width:
+                (Math.min(dur, Math.max(props.draftSeg.start, props.draftSeg.end ?? t)) - props.draftSeg.start) /
+                  dur *
+                  100 +
+                '%',
+            }}
+          />
+        )}
         <div className="pcHead" style={{ left: (dur ? (t / dur) * 100 : 0) + '%' }} />
         {hover && dur > 0 && (
           <div className="pcTip" style={{ left: hover.ratio * 100 + '%' }}>
@@ -363,6 +398,20 @@ function PlayerControls(props: {
             }
           }}
         />
+        {props.markAvailable && (
+          <button
+            type="button"
+            className="pcBtn pcMarkBtn"
+            title="Mark a skip timing"
+            onClick={() => {
+              props.onMark?.();
+              poke();
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 14.5v-12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /><path d="M4 2.6c2-1.3 4 1 6.2 0v4.2c-2.2 1-4.2-1.3-6.2 0z" fill="currentColor" /></svg>
+            <span className="pcMarkText">Mark</span>
+          </button>
+        )}
         <button type="button" className="pcBtn pcJump" onClick={pip} title="Picture in picture">PiP</button>
         <button type="button" className="pcBtn" onClick={fullscreen} title="Fullscreen">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -407,17 +456,76 @@ export default function App() {
   const [nowPlaying, setNowPlaying] = useState('');
   const [watchStatus, setWatchStatus] = useState<Status>(EMPTY_STATUS);
   const [uiSegments, setUiSegments] = useState<EngineSegment[]>([]);
-  // Open catalog: mark-a-timing state for episodes with no skip data.
-  const [markOpen, setMarkOpen] = useState(false);
-  const [markLabel, setMarkLabel] = useState('Intro');
-  const [markStart, setMarkStart] = useState<number | null>(null);
-  const [markEnd, setMarkEnd] = useState<number | null>(null);
+  // Live Mark (arm132): in-player segment submission. The dock
+  // (components/MarkDock) renders the capture bar and the adjust
+  // sheet; this state is the draft it works on, the session probe
+  // result, and the submit round trip. Drafts persist per episode
+  // in the marking module's store.
+  const [mark, setMark] = useState<{ phase: 'capture' | 'adjust'; draft: MarkDraft } | null>(null);
+  const [markSession, setMarkSession] = useState<{ status: 'unknown' | 'authed' | 'guest' }>({
+    status: 'unknown',
+  });
+  const [markSending, setMarkSending] = useState(false);
+  const [markFeedback, setMarkFeedback] = useState<MarkFeedback | null>(null);
+  const [markToast, setMarkToast] = useState<{
+    text: string;
+    actionLabel?: string;
+    action?: () => void;
+    key: number;
+  } | null>(null);
+  const [previewToast, setPreviewToast] = useState<{
+    seg: EngineSegment;
+    from: number;
+    off: boolean;
+  } | null>(null);
+  const [previewFired, setPreviewFired] = useState(0);
+  const [restoredDraft, setRestoredDraft] = useState<MarkDraft | null>(null);
+  const [segsLoadedVid, setSegsLoadedVid] = useState('');
+  const [inviteGoneVid, setInviteGoneVid] = useState('');
 
+  // Episode change: marking closes, this session's submissions
+  // for the old episode go with it, and the new episode's saved
+  // draft (if any) surfaces as the restore line.
   useEffect(() => {
-    setMarkOpen(false);
-    setMarkStart(null);
-    setMarkEnd(null);
+    setMark(null);
+    setMarkFeedback(null);
+    setMarkSending(false);
+    setPreviewToast(null);
+    mineRef.current = [];
+    engineRef.current?.setLocalSegments([]);
+    if (watchTarget) {
+      setRestoredDraft(loadMarkDraft(localStorage, videoIdOf(watchTarget)));
+    } else {
+      setRestoredDraft(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watchTarget]);
+
+  // The session probe: once per watch-view entry (arm132 spec
+  // 5.1). A failed probe reads as a guest.
+  const sessionProbedRef = useRef(false);
+  useEffect(() => {
+    if (view.kind !== 'watch' || sessionProbedRef.current) return;
+    sessionProbedRef.current = true;
+    void fetchSession().then((s) =>
+      setMarkSession({ status: s.authenticated ? 'authed' : 'guest' }),
+    );
+  }, [view]);
+
+  // Back from the guest sign-in round trip: reopen the sheet in
+  // the adjust state with the draft untouched.
+  useEffect(() => {
+    if (markSession.status !== 'authed' || !watchTarget || mark) return;
+    const vid = videoIdOf(watchTarget);
+    if (takeMarkResume(localStorage, vid)) {
+      const d = loadMarkDraft(localStorage, vid);
+      if (d) {
+        setRestoredDraft(null);
+        setMark({ phase: draftComplete(d) ? 'adjust' : 'capture', draft: d });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markSession, watchTarget]);
   const [undoToast, setUndoToast] = useState<{ seg: EngineSegment } | null>(null);
   const [promptSeg, setPromptSeg] = useState<{ seg: EngineSegment; target: number } | null>(null);
   const [eToast, setEToast] = useState<{ seg: EngineSegment; fileSec: number; refSec: number } | null>(null);
@@ -538,6 +646,13 @@ export default function App() {
   const pendingPlayRef = useRef<{ target: PlayTarget; opts?: { seekTo?: number } } | null>(null);
   const pendingCandidateRef = useRef<{ target: PlayTarget; entry: RankedCandidate; ranked: RankedCandidate[] } | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Live Mark mirrors: the current marking state for the
+  // once-mounted media listeners, this session's submissions for
+  // engine injection, and the feature's toast timers.
+  const markRef = useRef<{ phase: 'capture' | 'adjust'; draft: MarkDraft } | null>(null);
+  const mineRef = useRef<LocalSegmentInput[]>([]);
+  const markToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previewToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const promptSegRef = useRef<EngineSegment | null>(null);
   const cwLastRef = useRef(0);
   const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -557,9 +672,10 @@ export default function App() {
   const streamCompleteRef = useRef(false);
   const pictureRef = useRef(false);
   // Long-lived media and binge listeners need the current account and view.
-  const handlers = { view, switchToNext, failAndAdvance, onPicture, gatherCandidates, rankFor, resolveCandidate, provider: connect.provider };
+  const handlers = { view, switchToNext, failAndAdvance, onPicture, gatherCandidates, rankFor, resolveCandidate, provider: connect.provider, markingOpen: !!mark, markingLabel: mark ? mark.draft.label : null, showMarkToast };
   const latest = useRef(handlers);
   latest.current = handlers;
+  markRef.current = mark;
   // True once any streaming conversion for the current target
   // has produced playable media (its first frame fired). From
   // that moment the target is served: whole-file conversion is
@@ -1930,6 +2046,7 @@ export default function App() {
     );
     engine.setSegments(classified);
     setUiSegments(engine.getSegments());
+    setSegsLoadedVid(vid);
 
     // Copy E: a band-driven holdback is announced once per episode.
     const held = classified.find(
@@ -1986,6 +2103,12 @@ export default function App() {
     setUndoToast(null);
     setPromptSeg(null);
     setEToast(null);
+    setMark(null);
+    setMarkFeedback(null);
+    setPreviewToast(null);
+    mineRef.current = [];
+    engineRef.current!.setLocalSegments([]);
+    engineRef.current!.disarmPreview();
     setUiSegments([]);
     setBingeNote('');
     setNextReady(false);
@@ -2420,9 +2543,30 @@ export default function App() {
           setUndoToast({ seg: a.segment });
           if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
           undoTimerRef.current = setTimeout(() => setUndoToast(null), 6500);
+        } else if (a.kind === 'preview') {
+          // Live Mark preview: the draft's one-shot skip fired.
+          v.currentTime = a.target;
+          if (previewToastTimer.current) clearTimeout(previewToastTimer.current);
+          setPreviewToast({
+            seg: a.segment,
+            from: Math.max(0, a.segment.start - 3),
+            off: !engine.autoSkip,
+          });
+          previewToastTimer.current = setTimeout(() => setPreviewToast(null), 6500);
+          setPreviewFired((c) => c + 1);
         } else {
-          promptSegRef.current = a.segment;
-          setPromptSeg({ seg: a.segment, target: a.target });
+          // While marking, a prompt for the draft's own label
+          // would fight the capture flow; other labels prompt as
+          // usual, and auto-skips are untouched.
+          const suppress =
+            latest.current.markingOpen &&
+            latest.current.markingLabel !== null &&
+            latest.current.markingLabel === a.segment.label &&
+            !a.segment.mine;
+          if (!suppress) {
+            promptSegRef.current = a.segment;
+            setPromptSeg({ seg: a.segment, target: a.target });
+          }
         }
       }
       if (promptSegRef.current && t > promptSegRef.current.promptEnd + 1) {
@@ -2528,6 +2672,13 @@ export default function App() {
     const onEnded = () => {
       if (!v.ended || !pictureRef.current) return;
       setNowPlaying('');
+      const t = currentTargetRef.current;
+      if (
+        t &&
+        (latest.current.markingOpen || loadMarkDraft(localStorage, videoIdOf(t)))
+      ) {
+        latest.current.showMarkToast('Episode ended. Your draft is saved on this device.');
+      }
       if (latest.current.view.kind === 'watch' && nextTargetRef.current) void latest.current.switchToNext();
     };
     const onStreamError = () => {
@@ -2587,6 +2738,193 @@ export default function App() {
     // locally is enough, it will not re-fire for this pass.
     promptSegRef.current = null;
     setPromptSeg(null);
+  }
+
+  /* ---------------- Live Mark (arm132) ---------------- */
+
+  function showMarkToast(text: string, action?: { label: string; fn: () => void }) {
+    if (markToastTimer.current) clearTimeout(markToastTimer.current);
+    setMarkToast({ text, actionLabel: action?.label, action: action?.fn, key: Date.now() });
+    markToastTimer.current = setTimeout(() => setMarkToast(null), 6000);
+  }
+
+  function openMark(preselectLabel?: string) {
+    const v = videoRef.current;
+    const target = currentTargetRef.current;
+    if (!v || !target) return;
+    if (!Number.isFinite(v.duration) || v.duration <= 0) {
+      showMarkToast('This stream does not report a total length, so timings cannot be marked on it.');
+      return;
+    }
+    if (markSession.status === 'unknown') {
+      void fetchSession().then((s) =>
+        setMarkSession({ status: s.authenticated ? 'authed' : 'guest' }),
+      );
+    }
+    const vid = videoIdOf(target);
+    setInviteGoneVid(vid);
+    const saved = loadMarkDraft(localStorage, vid);
+    if (saved) {
+      setRestoredDraft(null);
+      setMark({ phase: draftComplete(saved) ? 'adjust' : 'capture', draft: saved });
+      return;
+    }
+    setMark({
+      phase: 'capture',
+      draft: { label: preselectLabel || 'Intro', start: null, end: null },
+    });
+  }
+
+  function handleMarkDraftChange(d: MarkDraft) {
+    const target = currentTargetRef.current;
+    setMark((m) => (m ? { ...m, draft: d } : m));
+    setMarkFeedback(null);
+    if (target) saveMarkDraft(localStorage, videoIdOf(target), d);
+  }
+
+  function discardMark() {
+    const target = currentTargetRef.current;
+    const current = markRef.current;
+    if (target) clearMarkDraft(localStorage, videoIdOf(target));
+    setRestoredDraft(null);
+    setMark(null);
+    if (current && (current.draft.start !== null || current.draft.end !== null)) {
+      const snapshot = current.draft;
+      showMarkToast('Draft discarded', {
+        label: 'Undo',
+        fn: () => {
+          if (target) saveMarkDraft(localStorage, videoIdOf(target), snapshot);
+          setMark({ phase: draftComplete(snapshot) ? 'adjust' : 'capture', draft: snapshot });
+        },
+      });
+    }
+  }
+
+  function useTheirs(seg: SegmentSpan) {
+    const target = currentTargetRef.current;
+    if (target) clearMarkDraft(localStorage, videoIdOf(target));
+    setRestoredDraft(null);
+    setMark(null);
+    const v = videoRef.current;
+    if (v) v.currentTime = seg.start;
+  }
+
+  function startPreview(seg: { start: number; end: number; label: string }) {
+    const v = videoRef.current;
+    if (!v) return;
+    engineRef.current!.previewOnce(seg);
+    v.currentTime = Math.max(0, seg.start - 3);
+    void v.play()?.catch(() => {});
+  }
+
+  function undoPreview() {
+    const v = videoRef.current;
+    if (v && previewToast) v.currentTime = previewToast.from;
+    if (previewToastTimer.current) clearTimeout(previewToastTimer.current);
+    setPreviewToast(null);
+  }
+
+  function guestSignIn() {
+    const target = currentTargetRef.current;
+    const m = markRef.current;
+    if (!target || !m) return;
+    const d = m.draft;
+    saveMarkDraft(localStorage, videoIdOf(target), d);
+    setMarkResume(localStorage, videoIdOf(target));
+    saveContributeDraft({
+      imdbId: target.imdbId,
+      season: target.season,
+      episode: target.episode,
+      label: d.label,
+      start: d.start ?? undefined,
+      end: d.end ?? undefined,
+    });
+    window.location.href = '/login?returnTo=' + encodeURIComponent('/play.html');
+  }
+
+  async function submitMark() {
+    const target = currentTargetRef.current;
+    const v = videoRef.current;
+    const m = markRef.current;
+    if (!target || !m || markSending) return;
+    const draft = m.draft;
+    if (!draftComplete(draft) || draft.start === null || draft.end === null) return;
+    if (markSession.status === 'guest') return;
+    if (streamState === 'converting') return;
+    // The chip's direct submit obeys the same local duplicate
+    // rule as the sheet: on a duplicate, open the sheet, where
+    // the block explains itself and Submit is not offered.
+    const spans = engineRef
+      .current!.getSegments()
+      .map((s) => ({ label: s.label, start: s.start, end: s.end }));
+    if (evaluateDraft(draft, spans)?.kind === 'duplicate') {
+      setMark({ phase: 'adjust', draft });
+      return;
+    }
+    setMarkSending(true);
+    setMarkFeedback(null);
+    const duration =
+      v && Number.isFinite(v.duration) && v.duration > 0 ? v.duration : null;
+    const res = await submitSegmentSession({
+      imdbID: target.imdbId,
+      season: target.season,
+      episode: target.episode,
+      start: draft.start,
+      end: draft.end,
+      label: draft.label,
+      sourceDuration: duration,
+    });
+    setMarkSending(false);
+    const vid = videoIdOf(target);
+    if (res.kind === 'stored') {
+      mineRef.current = [
+        ...mineRef.current,
+        { start: draft.start, end: draft.end, label: draft.label, referenceDuration: duration },
+      ];
+      engineRef.current!.setLocalSegments(mineRef.current);
+      setUiSegments(engineRef.current!.getSegments());
+      clearMarkDraft(localStorage, vid);
+      setRestoredDraft(null);
+      setMark(null);
+      try {
+        navigator.vibrate?.([15, 40, 15]);
+      } catch {
+        /* no vibration API: a safe no-op */
+      }
+      const label = draft.label;
+      showMarkToast(
+        label +
+          ' submitted, ' +
+          fmtTenths(draft.start) +
+          ' to ' +
+          fmtTenths(draft.end) +
+          '. It skips for you now and goes to review for everyone else.',
+        { label: 'Mark another', fn: () => openMark(label) },
+      );
+    } else if (res.kind === 'duplicate') {
+      // The local check raced a segment that landed moments
+      // earlier. The existing one already serves; refresh and
+      // say so.
+      clearMarkDraft(localStorage, vid);
+      setRestoredDraft(null);
+      setMark(null);
+      showMarkToast('That timing is already on file. Thanks for checking it.');
+      if (v && Number.isFinite(v.duration) && v.duration > 0) {
+        segmentsLoadedForRef.current = '';
+        void setupSegments(v.duration);
+      }
+    } else if (res.kind === 'invalid') {
+      setMark({ phase: 'adjust', draft });
+      setMarkFeedback({ kind: 'invalid', message: res.error, at: Date.now() });
+    } else if (res.kind === 'rate') {
+      setMarkFeedback({ kind: 'rate', at: Date.now() });
+    } else if (res.kind === 'auth') {
+      setMarkSession({ status: 'guest' });
+      setMarkFeedback({ kind: 'auth', at: Date.now() });
+    } else {
+      showMarkToast('Could not send. Your draft is saved here.');
+      setMarkFeedback({ kind: 'network', at: Date.now() });
+    }
   }
 
   /* ---------------- addon management ---------------- */
@@ -2840,9 +3178,79 @@ export default function App() {
           <PlayerControls
             videoRef={videoRef}
             wrapRef={playerWrapRef}
-            segments={uiSegments}
+            segments={uiSegments.map((s) => ({
+              label: s.label,
+              start: s.start,
+              end: s.end,
+              cls: s.mine ? 'mine' : undefined,
+            }))}
             converting={streamState === 'converting'}
+            markAvailable={!!watchTarget}
+            onMark={() => (mark ? setMark(null) : openMark())}
+            pinned={!!mark}
+            draftSeg={
+              mark && mark.draft.start !== null
+                ? { label: mark.draft.label, start: mark.draft.start, end: mark.draft.end }
+                : null
+            }
           />
+          {markToast && (
+            <div className="undoToast markToast" key={markToast.key}>
+              <span>{markToast.text}</span>
+              {markToast.actionLabel && (
+                <button
+                  onClick={() => {
+                    const fn = markToast.action;
+                    setMarkToast(null);
+                    if (markToastTimer.current) clearTimeout(markToastTimer.current);
+                    fn?.();
+                  }}
+                >
+                  {markToast.actionLabel}
+                </button>
+              )}
+            </div>
+          )}
+          {previewToast && (
+            <div className="undoToast">
+              <span>
+                {previewToast.off
+                  ? 'That is the skip you are about to send.'
+                  : skipToastText(previewToast.seg.label)}
+              </span>
+              <button onClick={undoPreview}>Undo</button>
+            </div>
+          )}
+          {mark && watchTarget && (
+            <MarkDock
+              videoRef={videoRef}
+              target={watchTarget}
+              phase={mark.phase}
+              draft={mark.draft}
+              session={markSession}
+              converting={streamState === 'converting'}
+              existing={uiSegments.map((s) => ({
+                label: s.label,
+                start: s.start,
+                end: s.end,
+                mine: s.mine,
+                suppressed: s.mode === 'suppressed',
+              }))}
+              sending={markSending}
+              feedback={markFeedback}
+              previewFired={previewFired}
+              onDraftChange={handleMarkDraftChange}
+              onPhase={(p) => setMark((m) => (m ? { ...m, phase: p } : m))}
+              onClose={() => setMark(null)}
+              onSubmit={() => void submitMark()}
+              onDiscard={discardMark}
+              onGuestSignIn={guestSignIn}
+              onPreview={startPreview}
+              onPreviewCancel={() => engineRef.current!.disarmPreview()}
+              onUseTheirs={useTheirs}
+              notify={(text) => showMarkToast(text)}
+            />
+          )}
           {needsTap && (
             <button
               type="button"
@@ -3132,65 +3540,94 @@ export default function App() {
           )}
         </div>
 
+        {watchTarget && restoredDraft && !mark && (
+          <div className="row markRestore">
+            <span>Unsubmitted draft: {draftSummary(restoredDraft)}.</span>
+            <button
+              className="btn ghost"
+              onClick={() => {
+                setRestoredDraft(null);
+                setMark({
+                  phase: draftComplete(restoredDraft) ? 'adjust' : 'capture',
+                  draft: restoredDraft,
+                });
+              }}
+            >
+              Resume
+            </button>
+            <button
+              className="btn ghost"
+              onClick={() => {
+                clearMarkDraft(localStorage, videoIdOf(watchTarget));
+                setRestoredDraft(null);
+              }}
+            >
+              Discard
+            </button>
+          </div>
+        )}
+
+        {watchTarget &&
+          videoStarted &&
+          uiSegments.length === 0 &&
+          segsLoadedVid === videoIdOf(watchTarget) &&
+          inviteGoneVid !== videoIdOf(watchTarget) && (
+            <p className="markInvite">
+              No timings for this episode yet. Watching it?{' '}
+              <button type="button" className="backLink" onClick={() => openMark()}>
+                Mark them
+              </button>{' '}
+              as you go.
+              <button
+                type="button"
+                className="markInviteX"
+                aria-label="Dismiss"
+                onClick={() => setInviteGoneVid(videoIdOf(watchTarget))}
+              >
+                ×
+              </button>
+            </p>
+          )}
+
         {watchTarget && (
           <div className="markTiming">
-            <button className="backLink" onClick={() => setMarkOpen(!markOpen)}>
-              {markOpen ? 'Hide' : 'Add a skip timing for this episode'}
-            </button>
-            {markOpen && (
+            {videoStarted || nowPlaying ? (
+              <div className="row">
+                <span>Add a skip timing for this episode</span>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    playerWrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    openMark();
+                  }}
+                >
+                  Mark it in the player
+                </button>
+              </div>
+            ) : (
               <div className="panelNote">
                 <p>
-                  Play to the moment, mark the start and the end, then review it on the contribute form.
-                  Sign-in is part of that step; your marked times are saved on this device and restored
-                  after you sign in. Timings go to review before they serve.
+                  Link a source and play the episode, and you can mark timings right on the player,
+                  no typing.
                 </p>
                 <div className="row">
-                  <select
-                    value={markLabel}
-                    onChange={(ev) => setMarkLabel((ev.target as HTMLSelectElement).value)}
-                    style={{ width: 'auto' }}
-                  >
-                    <option value="Intro">Intro</option>
-                    <option value="Recap">Recap</option>
-                    <option value="Credits">Credits</option>
-                    <option value="Preview">Preview</option>
-                    <option value="Outro">Outro</option>
-                  </select>
                   <button
                     className="btn"
                     onClick={() => {
-                      const v = videoRef.current;
-                      if (v) setMarkStart(v.currentTime);
+                      pendingPlayRef.current = { target: watchTarget };
+                      setConnectOpen(true);
                     }}
                   >
-                    Mark start{markStart !== null ? ' · ' + fmtTime(markStart) : ''}
+                    Link a cloud source
                   </button>
                   <button
-                    className="btn"
+                    className="btn ghost"
                     onClick={() => {
-                      const v = videoRef.current;
-                      if (v) setMarkEnd(v.currentTime);
+                      pendingPlayRef.current = { target: watchTarget };
+                      setAddonOpen(true);
                     }}
                   >
-                    Mark end{markEnd !== null ? ' · ' + fmtTime(markEnd) : ''}
-                  </button>
-                  <button
-                    className="btn primary"
-                    disabled={markStart === null || markEnd === null || markEnd <= markStart}
-                    onClick={() => {
-                      if (markStart === null || markEnd === null) return;
-                      saveContributeDraft({
-                        imdbId: watchTarget.imdbId,
-                        season: watchTarget.season,
-                        episode: watchTarget.episode,
-                        label: markLabel,
-                        start: markStart,
-                        end: markEnd,
-                      });
-                      window.open(contributePageUrl(), '_blank');
-                    }}
-                  >
-                    Review timing and sign in
+                    Use a stream addon
                   </button>
                 </div>
               </div>
@@ -3207,7 +3644,9 @@ export default function App() {
                   {s.label} {fmtTime(s.start)} to {fmtTime(s.end)}
                 </span>
                 <span className="tag">
-                  {s.mode === 'suppressed'
+                  {s.mine
+                    ? 'Yours · In review'
+                    : s.mode === 'suppressed'
                     ? 'Held back'
                     : s.mode === 'full'
                       ? s.label === 'Credits' || s.label === 'Outro'
