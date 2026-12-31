@@ -56,6 +56,10 @@ describe('arm133: the hero demo demos, interactively', () => {
         expect(css).not.toContain('.hero-demo video');
     });
 
+    test('at phone widths the scene label clears the skip pill band', () => {
+        expect(css).toMatch(/@media \(max-width: 640px\) \{\s*\/\* The skip pill owns[\s\S]*?\.sd-screen \{ padding-bottom: 34px; \}/);
+    });
+
     test('the original static mock styles are gone, so no stale rule can repaint the demo', () => {
         expect(css.match(/\.skip-demo \{/g)).toHaveLength(1);
         expect(css).not.toContain('.skip-screen');

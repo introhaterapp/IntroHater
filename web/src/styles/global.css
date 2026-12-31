@@ -667,6 +667,13 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 }
 .sd-run[hidden] { display: none; }
 .sd-skip:focus-visible, .sd-run:focus-visible, .sd-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) {
+    /* The skip pill owns the screen's bottom right; at phone
+       widths the centred scene label is wide enough to run
+       under it, so the screen pads its centre up out of the
+       pill's band (arm133, from the after renders). */
+    .sd-screen { padding-bottom: 34px; }
+}
 /* The row tops its children (arm131, owner's phone review):
    the default stretch made the Install button as tall as the
    primary block (button plus caption), a tall empty box. With
