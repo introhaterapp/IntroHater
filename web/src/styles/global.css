@@ -1313,5 +1313,6 @@ body.scroll-locked .page-main { z-index: 60; }
     .catalog-table .catalog-id-chip { margin-left: 0; }
     .catalog-table .cov-bar { max-width: 100%; }
     .catalog-table td:nth-child(5) .btn { padding: 0 8px; min-height: 34px; }
-    .catalog-table td:nth-child(3), .catalog-table td:nth-child(4) { font-size: var(--fs-13); white-space: nowrap; }
+    .catalog-table td:nth-child(3) { font-size: var(--fs-13); overflow-wrap: break-word; }
+    .catalog-table td:nth-child(4) { font-size: var(--fs-13); white-space: nowrap; }
 }
