@@ -1298,14 +1298,14 @@ body.scroll-locked .page-main { z-index: 60; }
    layout is untouched. */
 @media (max-width: 560px) {
     .catalog-table { table-layout: fixed; width: 100%; }
-    .catalog-table th, .catalog-table td { padding: 8px 5px; }
-    .catalog-table th:nth-child(1), .catalog-table td:nth-child(1) { width: 46px; }
-    .catalog-table th:nth-child(3), .catalog-table td:nth-child(3) { width: 40px; }
-    .catalog-table th:nth-child(4), .catalog-table td:nth-child(4) { width: 56px; }
-    .catalog-table th:nth-child(5), .catalog-table td:nth-child(5) { width: 62px; }
-    .catalog-poster-cell { width: 46px; }
+    .catalog-table th, .catalog-table td { padding: 8px 4px; }
+    .catalog-table th:nth-child(1), .catalog-table td:nth-child(1) { width: 40px; }
+    .catalog-table th:nth-child(3), .catalog-table td:nth-child(3) { width: 48px; }
+    .catalog-table th:nth-child(4), .catalog-table td:nth-child(4) { width: 52px; }
+    .catalog-table th:nth-child(5), .catalog-table td:nth-child(5) { width: 58px; }
+    .catalog-poster-cell { width: 40px; }
     .poster-row { width: 32px; height: 48px; }
-    .catalog-table .catalog-title-link { overflow-wrap: anywhere; }
+    .catalog-table .catalog-title-link { overflow-wrap: break-word; }
     .catalog-table .catalog-id-chip { margin-left: 0; }
     .catalog-table .cov-bar { max-width: 100%; }
     .catalog-table td:nth-child(5) .btn { padding: 0 8px; min-height: 34px; }
