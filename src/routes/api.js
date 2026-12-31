@@ -340,6 +340,28 @@ function catalogEntryToSearchItem(entry) {
     };
 }
 
+function universeShowToSearchItem(identity) {
+    if (!identity) return null;
+    // A show the universe knows but the catalog does not carry yet
+    // (arm122, audit round 4 M1): zero coverage, not in the
+    // catalog, and carrying its canonical ID and show page so
+    // every consumer can link to it. imdbID is the show's IMDb ID
+    // when the universe knows one; a TMDB-only show has none, and
+    // consumers that key on IMDb IDs already handle that (the
+    // contribute flow says so on the row instead of offering a
+    // form it cannot key).
+    return {
+        Title: identity.title,
+        Year: identity.year ? String(identity.year) : '????',
+        Type: 'series',
+        Poster: 'N/A',
+        imdbID: identity.imdbId || null,
+        id: identity.canonicalId,
+        url: `/show/${identity.canonicalId}`,
+        inCatalog: false
+    };
+}
+
 /**
  * @swagger
  * /api/search:
@@ -347,7 +369,9 @@ function catalogEntryToSearchItem(entry) {
  *     summary: Search titles (IntroHater catalog + external provider)
  *     description: |
  *       Searches IntroHater's own catalog first, then the configured metadata provider (OMDB or TMDB), and merges the results.
- *       A raw IMDb ID (`tt` followed by digits) is resolved directly.
+ *       A raw IMDb ID (`tt` followed by digits) is resolved directly. A TMDB or TVDB ID (prefixed, or a bare number)
+ *       also resolves a show the universe knows but the catalog does not carry yet; that result carries
+ *       `inCatalog: false`, zero coverage, and the show's canonical `id` and show-page `url`.
  *       If the external provider is unconfigured or unreachable, catalog matches are still returned and the response carries a
  *       `providerError` field (`SEARCH_NOT_CONFIGURED` or `SEARCH_PROVIDER_ERROR`) — an empty `Search` array with no
  *       `providerError` means the title genuinely has no matches.
@@ -469,6 +493,30 @@ router.get('/search', searchLimiter, async (req, res) => {
     } catch (error) {
         providerError = error.code || 'SEARCH_PROVIDER_ERROR';
         log.error({ err: error, q: query }, "Provider search failed");
+    }
+
+    // Universe fallback (arm122, audit round 4 M1): a provider ID
+    // query the catalog does not carry can still name a real show
+    // the universe knows. Answer with the show at zero coverage,
+    // linked to its canonical show page, instead of nothing.
+    if (!merged.length && providerIds !== null) {
+        try {
+            const identity = await catalogService.resolveUniverseShowByProviderQuery(query);
+            addItems([universeShowToSearchItem(identity)]);
+        } catch (error) {
+            log.error({ err: error, q: query }, "Universe search fallback failed");
+        }
+    }
+
+    // One ranking on every search surface (arm122, audit round 4
+    // P2): the same title ranking the catalog search applies, so a
+    // franchise query puts the main series ahead of its specials
+    // here too. ID queries are lookups, not rankings, and a query
+    // the ID map resolved keeps its resolved hit in front.
+    if (!isImdbId && !isProviderForm && !(providerIds && providerIds.length)) {
+        const ranked = catalogService.rankByTitleQuery(merged, query, (item) => item.Title);
+        merged.length = 0;
+        merged.push(...ranked);
     }
 
     eventsService.recordFromRequest({

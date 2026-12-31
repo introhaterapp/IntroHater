@@ -22,6 +22,15 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
             <div class="changelog">
                 <article class="changelog-entry">
+                    <h2>December 30, 2026: Search finds every show</h2>
+                    <ul>
+                        <li>Searching a TMDB or TVDB ID now finds shows that have no skip times yet, not just shows already in the catalog. The result links to the show's page, where it waits in the work queue for its first timing, instead of a search coming back empty for a show that exists.</li>
+                        <li>Search results rank the same way everywhere: for a franchise name, the main series comes ahead of its specials and spin-offs, in the catalog, the API search, and the contributor search alike.</li>
+                        <li>When a catalog search finds nothing, the message now links to the Contribute page instead of just naming it, and a search by IMDb ID carries that ID into the form.</li>
+                        <li>The API console drops its own Logout button; signing out lives in the account menu in the header, like everywhere else. The API reference pages carry the same account slot in their header, signed in or out.</li>
+                    </ul>
+                </article>
+                <article class="changelog-entry">
                     <h2>December 30, 2026: Long shows open shorter, and sources are sources</h2>
                     <ul>
                         <li>Very long show pages open with their seasons folded away: on a show with more than 8 seasons or more than 1,000 episodes, only the first season starts open. Pick a season title to open or fold it, and the season jump chips open the season they name, so a page like One Piece starts as a tidy season list instead of a very long scroll.</li>

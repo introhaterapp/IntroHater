@@ -6,6 +6,8 @@ const { fetchMetadataFromProvider } = require('../utils/data-provider');
 const { parseFullId } = require('../utils/validate');
 const { isPlausibleEpisode, parseEpisodeKey, catalogSegmentTotal } = require('../utils/coverage');
 const externalIdMap = require('./external-id-map');
+const showUniverse = require('./show-universe');
+const { rankByTitleQuery } = require('../utils/title-rank');
 
 async function ensureInit() {
     await catalogRepository.ensureInit();
@@ -108,6 +110,89 @@ async function resolveProviderQueryToImdbIds(q) {
         return [...ids];
     }
     return null;
+}
+
+// The shared title ranking lives in utils/title-rank (arm122,
+// audit round 4 P2) so every search surface applies the one
+// rule; it is re-exported here for the route's convenience.
+
+// Universe fallback for provider ID queries (arm122, audit
+// round 4 M1): the arm116 resolution above only reaches shows
+// the catalog carries. A TMDB or TVDB ID whose show exists only
+// in the show universe (no timings yet) resolved to nothing on
+// every search surface, even though the show has a live page and
+// the universe endpoint resolves it. This answers from the
+// universe with the same identity rules as resolveShowIdentity:
+// the external ID map first, then the universe record behind any
+// of the show's IDs. Returns null when the query is not a
+// provider ID form, when the show turns out to be carried after
+// all (the catalog path owns it), or when the universe does not
+// know the ID either.
+async function resolveUniverseShowByProviderQuery(q) {
+    const query = String(q || '').trim().toLowerCase();
+    let forms = null;
+    const prefixed = /^(tmdb|tvdb):(\d{1,10})$/.exec(query);
+    if (prefixed) {
+        forms = [{ provider: prefixed[1], n: parseInt(prefixed[2], 10) }];
+    } else if (/^\d{1,10}$/.test(query)) {
+        const n = parseInt(query, 10);
+        forms = [{ provider: 'tmdb', n }, { provider: 'tvdb', n }];
+    }
+    if (!forms) return null;
+
+    await ensureInit();
+    for (const { provider, n } of forms) {
+        let mappedImdb = null;
+        try {
+            const resolved = await externalIdMap.resolveReadId(`${provider}:${n}`);
+            if (/^tt\d+$/.test(resolved)) mappedImdb = resolved;
+        } catch { /* a map miss is a normal outcome */ }
+        if (mappedImdb && await catalogRepository.findByImdbId(mappedImdb)) {
+            continue; // carried: the catalog path owns this show
+        }
+        let record = null;
+        if (mappedImdb) record = showUniverse.getByImdb(mappedImdb);
+        if (!record) record = provider === 'tmdb' ? showUniverse.getByTmdb(n) : showUniverse.getByTvdb(n);
+        if (!record || !record.title) continue;
+        const imdbId = record.imdbId || mappedImdb || null;
+        if (imdbId && await catalogRepository.findByImdbId(imdbId)) {
+            continue; // carried under the universe record's own IMDb ID
+        }
+        const tmdbId = record.tmdbId || (provider === 'tmdb' ? n : null);
+        const tvdbId = record.tvdbId || (provider === 'tvdb' ? n : null);
+        return {
+            imdbId,
+            tmdbId,
+            tvdbId,
+            title: record.title,
+            year: Number.isInteger(record.year) ? record.year : null,
+            canonicalId: imdbId || (tmdbId ? `tmdb:${tmdbId}` : `tvdb:${tvdbId}`)
+        };
+    }
+    // A miss may only mean the universe has not been built yet in
+    // this process; kick the background build so the next look can
+    // answer, the same courtesy the show page route extends.
+    showUniverse.ensureFresh().catch(() => { });
+    return null;
+}
+
+// A universe identity shaped like a catalog doc, so the search
+// serializers render the show with zero coverage under the
+// canonical ID its show page answers to. episodes is empty and
+// there is no poster: the universe carries neither.
+function universeShowToCatalogDoc(identity) {
+    if (!identity) return null;
+    return {
+        imdbId: identity.imdbId,
+        title: identity.title,
+        year: identity.year,
+        type: 'series',
+        poster: null,
+        episodes: {},
+        totalSegments: 0,
+        canonicalId: identity.canonicalId,
+        universeOnly: true
+    };
 }
 
 async function registerShow(videoId, segmentCount = null, segments = null) {
@@ -304,20 +389,19 @@ async function searchCatalogTitles(query, limit = 20) {
             const doc = await catalogRepository.findByImdbId(id);
             if (doc) docs.push(doc);
         }
+        // Universe fallback (arm122, M1): a prefixed ID the
+        // catalog does not carry can still name a universe show.
+        if (!docs.length) {
+            const doc = universeShowToCatalogDoc(await resolveUniverseShowByProviderQuery(q));
+            if (doc) docs.push(doc);
+        }
         return docs.slice(0, cap);
     }
-    // Over-fetch candidates so the prefix-first ranking has something
+    // Over-fetch candidates so the shared ranking has something
     // to rank; the repository returns them title-sorted.
     const candidates = await catalogRepository.searchTitles(q, 100);
-    const needle = q.toLowerCase();
-    const prefix = [];
-    const rest = [];
-    for (const doc of candidates) {
-        const title = String(doc.title || '').toLowerCase();
-        if (title.startsWith(needle)) prefix.push(doc);
-        else rest.push(doc);
-    }
-    const ranked = [...prefix, ...rest];
+    const ranked = rankByTitleQuery(candidates, q, (doc) => doc.title);
+    let out;
     if (providerIds && providerIds.length) {
         const resolvedDocs = [];
         for (const id of providerIds) {
@@ -325,9 +409,18 @@ async function searchCatalogTitles(query, limit = 20) {
             if (doc) resolvedDocs.push(doc);
         }
         const seen = new Set(resolvedDocs.map(d => d.imdbId));
-        return [...resolvedDocs, ...ranked.filter(d => !seen.has(d.imdbId))].slice(0, cap);
+        out = [...resolvedDocs, ...ranked.filter(d => !seen.has(d.imdbId))].slice(0, cap);
+    } else {
+        out = ranked.slice(0, cap);
     }
-    return ranked.slice(0, cap);
+    // Universe fallback (arm122, M1): a bare number that is a
+    // provider ID for an untimed show, with no catalog match at
+    // all, still names that show.
+    if (!out.length && providerIds !== null) {
+        const doc = universeShowToCatalogDoc(await resolveUniverseShowByProviderQuery(q));
+        if (doc) out = [doc];
+    }
+    return out;
 }
 
 
@@ -352,15 +445,47 @@ async function getCatalogData(page = 1, limit = 1000, search = '', sort = { titl
     // instead of regex-matching titles for a number no title
     // contains.
     let effectiveSearch = search;
+    let searchProviderIds = null;
     if (search) {
-        const providerIds = await resolveProviderQueryToImdbIds(search);
-        if (providerIds !== null && providerIds.length) {
-            query.imdbId = { $in: providerIds };
+        searchProviderIds = await resolveProviderQueryToImdbIds(search);
+        if (searchProviderIds !== null && searchProviderIds.length) {
+            query.imdbId = { $in: searchProviderIds };
             effectiveSearch = '';
         }
     }
 
     const { items, total, filteredTotal } = await catalogRepository.getCatalogData(query, skip, limit, effectiveSearch, sort);
+
+    // Universe fallback (arm122, audit round 4 M1): a provider ID
+    // search that matched nothing in the catalog can still name a
+    // real show the universe knows and the show pages serve.
+    // Surface it as a single zero-coverage row under its canonical
+    // ID, so the catalog search lands on the show instead of the
+    // empty state that tells the visitor to add a show that
+    // already has a page.
+    if (search && filteredTotal === 0 && page === 1 && searchProviderIds !== null) {
+        const identity = await resolveUniverseShowByProviderQuery(search);
+        if (identity) {
+            return {
+                lastUpdated: new Date().toISOString(),
+                media: {
+                    [identity.canonicalId]: {
+                        imdbId: identity.imdbId,
+                        title: identity.title,
+                        year: identity.year,
+                        poster: null,
+                        type: 'series',
+                        episodes: {},
+                        totalSegments: 0,
+                        lastUpdated: new Date().toISOString()
+                    }
+                },
+                total,
+                filteredTotal: 1,
+                pagination: { page, limit, total: 1, pages: 1 }
+            };
+        }
+    }
 
     const media = {};
     items.forEach(item => {
@@ -476,5 +601,8 @@ module.exports = {
     getShowByTitle,
     searchCatalogTitles,
     fetchMetadata,
-    resolveProviderQueryToImdbIds
+    resolveProviderQueryToImdbIds,
+    resolveUniverseShowByProviderQuery,
+    universeShowToCatalogDoc,
+    rankByTitleQuery
 };

@@ -317,7 +317,30 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
         + ' text-decoration: none; font-size: 14px; white-space: nowrap; }'
         + ' .swagger-ui .ih-back:hover { text-decoration: underline; }'
         + ' .swagger-ui .info .title, .swagger-ui .info p, .swagger-ui .info li, .swagger-ui .opblock-tag { color: #f3eee6; }'
-        + ' .swagger-ui .scheme-container, .swagger-ui .opblock { background: #1c1a17; }',
+        + ' .swagger-ui .scheme-container, .swagger-ui .opblock { background: #1c1a17; }'
+        // Account presence on the docs pages (arm122, audit round
+        // 4 P4): the same header account element the rest of the
+        // site carries since arm120, restyled for the docs' dark
+        // topbar. The slot keeps the site's placeholder discipline:
+        // a fixed-height slot with a neutral pill until the session
+        // probe resolves, so nothing shifts when the real control
+        // lands. header.js fills it; the rules below style the
+        // markup header.js emits.
+        + ' .swagger-ui .topbar-wrapper .header-account { display: inline-flex; align-items: center; margin-left: 16px; min-height: 40px; }'
+        + ' .swagger-ui .header-account-ph { display: block; width: 84px; height: 28px; border-radius: 999px; background: #33302a; }'
+        + ' .swagger-ui .header-account > a { color: #f3eee6; font-weight: 600; text-decoration: none; font-size: 14px; white-space: nowrap; }'
+        + ' .swagger-ui .header-account > a:hover { text-decoration: underline; }'
+        + ' .swagger-ui .account-menu-wrap { position: relative; display: inline-block; }'
+        + ' .swagger-ui .account-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 230px; background: #26231f; border: 1px solid #45403a; border-radius: 999px; padding: 4px 12px 4px 5px; font-weight: 650; color: #f3eee6; cursor: pointer; font-size: 14px; }'
+        + ' .swagger-ui .account-avatar { width: 28px; height: 28px; border-radius: 50%; flex: none; background: #e3a93c; color: #121110; display: grid; place-items: center; font-size: 11px; font-weight: 800; }'
+        + ' .swagger-ui .account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }'
+        + ' .swagger-ui .account-menu { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; min-width: 200px; padding: 8px; background: #26231f; border: 1px solid #45403a; border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); text-align: left; }'
+        + ' .swagger-ui .account-menu.open { display: grid; }'
+        + ' .swagger-ui .account-menu a { display: block; padding: 8px 10px; border-radius: 8px; color: #f3eee6; font-weight: 600; text-decoration: none; font-size: 14px; }'
+        + ' .swagger-ui .account-menu a:hover { background: #332f2a; }'
+        + ' .swagger-ui .account-menu-head { display: block; padding: 6px 10px 9px; border-bottom: 1px solid #45403a; margin-bottom: 6px; color: #f3eee6; font-size: 14px; }'
+        + ' .swagger-ui .account-menu-head .nm { font-weight: 700; overflow-wrap: anywhere; }'
+        + ' .swagger-ui .account-menu-head .em { color: #b8b0a2; font-size: 12px; overflow-wrap: anywhere; }',
     customJsStr: '(function () {'
         + ' function addChrome() {'
         + '   var wrapper = document.querySelector(".swagger-ui .topbar-wrapper");'
@@ -334,6 +357,22 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
         + '     m.name = "description";'
         + '     m.content = "The IntroHater API reference: look up intro, recap, and credit skip segments for TV episodes, and submit new timings.";'
         + '     document.head.appendChild(m);'
+        + '   }'
+        // The account slot (arm122, P4): the same #headerAccount
+        // element SiteHeader renders on the main site, placeholder
+        // pill included, then the site's own header.js to fill it.
+        + '   if (!document.getElementById("headerAccount")) {'
+        + '     var slot = document.createElement("span");'
+        + '     slot.className = "header-account";'
+        + '     slot.id = "headerAccount";'
+        + '     var ph = document.createElement("span");'
+        + '     ph.className = "header-account-ph";'
+        + '     ph.setAttribute("aria-hidden", "true");'
+        + '     slot.appendChild(ph);'
+        + '     wrapper.appendChild(slot);'
+        + '     var hs = document.createElement("script");'
+        + '     hs.src = "/js/header.js";'
+        + '     document.body.appendChild(hs);'
         + '   }'
         + ' }'
         + ' if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", addChrome); } else { addChrome(); }'

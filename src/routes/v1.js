@@ -1123,7 +1123,11 @@ router.get('/universe/:id', publicReadAuth, readRateLimiter, dailyAnonReadCap, r
  *       merged in, so every hit is our own catalog data. A bare IMDb
  *       ID matches exactly; anything else matches titles prefix-first,
  *       then by substring. Each result carries a coverage object
- *       computed from our segment data.
+ *       computed from our segment data. A TMDB or TVDB ID (prefixed,
+ *       or a bare number) also resolves a show the universe knows
+ *       but the catalog does not carry yet: zero coverage, `imdbId`
+ *       null when the show has no IMDb ID, and an `id` field with
+ *       the canonical provider ID its show page answers to.
  *     tags: [Catalog]
  *     security: []
  *     parameters:
@@ -1155,7 +1159,7 @@ router.get('/search', publicReadAuth, readRateLimiter, dailyAnonReadCap, require
         const results = await Promise.all(docs.map(async doc => {
             let coverage = { episodesWithSkips: 0, episodesTracked: 0, seasonsCovered: 0 };
             try {
-                coverage = await skipService.getShowCoverage(doc.imdbId);
+                if (doc.imdbId) coverage = await skipService.getShowCoverage(doc.imdbId);
             } catch { /* coverage is decoration; never fail a search on it */ }
             // Stored type is unreliable history (first-touch
             // stamping called series 'movie'); episodes tracked is
@@ -1164,6 +1168,12 @@ router.get('/search', publicReadAuth, readRateLimiter, dailyAnonReadCap, require
             const hasEpisodes = Object.keys(doc.episodes || {}).length > 0 || coverage.episodesTracked > 0;
             const type = hasEpisodes ? 'series' : doc.type === 'show' ? 'series' : doc.type || null;
             return {
+                // A universe-only hit (arm122, M1) can be TMDB- or
+                // TVDB-only: imdbId is null then, and `id` carries
+                // the canonical ID its show page answers to. When
+                // the show has an IMDb ID, that ID is the identity
+                // and no second field is added.
+                ...(doc.canonicalId && doc.canonicalId !== doc.imdbId ? { id: doc.canonicalId } : {}),
                 imdbId: doc.imdbId,
                 title: doc.title || null,
                 year: doc.year || null,

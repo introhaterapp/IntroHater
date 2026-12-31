@@ -123,6 +123,16 @@ export default function CatalogApp() {
 
     const pages = Math.max(1, Math.ceil(total / pageSize));
 
+    // The empty state's path to Contribute (arm122, audit round 4
+    // P1): the sentence used to name the page without linking it.
+    // The contribute flow accepts an IMDb ID prefill, so an ID
+    // search carries its ID into the form; anything else lands on
+    // the plain page.
+    const trimmedQuery = debounced.trim();
+    const contributeHref = /^tt\d+$/i.test(trimmedQuery)
+        ? `/contribute.html?imdb=${trimmedQuery.toLowerCase()}`
+        : '/contribute.html';
+
     // Quick-look open: everything the first paint needs is already
     // on the row, so the pop-up renders in the same frame as the
     // click. Two small fetches follow: the coverage figures (one
@@ -224,7 +234,7 @@ export default function CatalogApp() {
                             </thead>
                             <tbody>
                                 {rows.length === 0 && (
-                                    <tr><td colSpan={5}>Nothing in the catalog matches yet. Try a different spelling, or add this show on the Contribute page.</td></tr>
+                                    <tr><td colSpan={5}>Nothing in the catalog matches yet. Try a different spelling, or add this show on the <a href={contributeHref}>Contribute page</a>.</td></tr>
                                 )}
                                 {rows.map((row) => (
                                     <tr key={row[4]}>

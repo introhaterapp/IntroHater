@@ -69,8 +69,10 @@ const UI = {
             // The card above carries its own sign-in button; the
             // header row's separate Sign in used to float alone at
             // the top right, disconnected from it (arm118). The
-            // header row stays for the signed-in state (name and
-            // Logout) only.
+            // header row stays for the signed-in state (the account
+            // name) only; sign-out lives in the header account menu
+            // since arm120, and this page's own Logout button went
+            // away in arm122 so the account has one sign-out.
             UI.loginActions.classList.add('hidden');
         }
 

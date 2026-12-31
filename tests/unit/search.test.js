@@ -20,7 +20,15 @@ jest.mock('../../src/routes/submissions', () => require('express').Router());
 
 const mockCatalog = {
     getShowByTitle: jest.fn(),
-    getShowByImdbId: jest.fn()
+    getShowByImdbId: jest.fn(),
+    // arm122: the route also consults the provider ID resolution,
+    // the universe fallback, and the shared title ranking. The
+    // ranking is the real pure helper; the lookups default to a
+    // miss, as they did implicitly before (the route's try/catch
+    // read a missing function as a failed resolution).
+    resolveProviderQueryToImdbIds: jest.fn().mockResolvedValue(null),
+    resolveUniverseShowByProviderQuery: jest.fn().mockResolvedValue(null),
+    rankByTitleQuery: require('../../src/utils/title-rank').rankByTitleQuery
 };
 jest.mock('../../src/services/catalog', () => mockCatalog);
 
