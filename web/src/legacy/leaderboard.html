@@ -17,6 +17,12 @@
                     <button class="tab-btn-premium" data-tab="votes">Most Votes</button>
                 </div>
 
+                <!-- Pinned your-rank row (arm128, roadmap item 10):
+                     empty and hidden until leaderboard.js proves a
+                     signed-in account and fills it. Signed out, the
+                     board renders exactly as before. -->
+                <div id="yourRankPin" class="lb-pin" hidden></div>
+
                 <div class="glass-panel text-center reveal-on-scroll" style="overflow: hidden;">
                     <div class="table-container" style="margin-top: 0;">
                         <table class="leaderboard-table" data-metric="segments">

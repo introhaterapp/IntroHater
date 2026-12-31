@@ -232,8 +232,54 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
         collapseOverrides[season] !== undefined ? collapseOverrides[season] : !!defaultCollapsed[season];
     const setCollapsed = (season: number, collapsed: boolean) =>
         setCollapseOverrides((prev) => ({ ...prev, [season]: collapsed }));
+    // Arrow-key navigation through a season's episode cells
+    // (arm128, design audit 4.7): the cells are buttons in a
+    // wrapping grid, so Left and Right walk the row in DOM order
+    // and Up and Down move to the cell nearest above or below in
+    // the same season's grid, measured from the rendered layout
+    // rather than a fixed column count (the column count changes
+    // with the viewport). Home and End jump to the grid's ends.
+    // Clicks, expansion, and the season toggles are untouched.
+    const onGridKeyDown = (e: { key: string; target: EventTarget | null; preventDefault: () => void }) => {
+        const cell = (e.target as HTMLElement | null)?.closest?.('.cov-cell') as HTMLElement | null;
+        if (!cell) return;
+        const grid = cell.closest('.cov-grid');
+        if (!grid) return;
+        const cells = Array.from(grid.querySelectorAll('.cov-cell')) as HTMLElement[];
+        const idx = cells.indexOf(cell);
+        if (idx < 0) return;
+        let next = -1;
+        if (e.key === 'ArrowRight') next = Math.min(idx + 1, cells.length - 1);
+        else if (e.key === 'ArrowLeft') next = Math.max(idx - 1, 0);
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = cells.length - 1;
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            const dir = e.key === 'ArrowDown' ? 1 : -1;
+            const myTop = cell.offsetTop;
+            const rows = new Map<number, HTMLElement[]>();
+            for (const c of cells) {
+                const row = rows.get(c.offsetTop) || [];
+                row.push(c);
+                rows.set(c.offsetTop, row);
+            }
+            const tops = [...rows.keys()].sort((a, b) => a - b);
+            const targetTop = tops[tops.indexOf(myTop) + dir];
+            if (targetTop !== undefined) {
+                const rowCells = rows.get(targetTop) || [];
+                let best = rowCells[0];
+                for (const c of rowCells) {
+                    if (Math.abs(c.offsetLeft - cell.offsetLeft) < Math.abs(best.offsetLeft - cell.offsetLeft)) best = c;
+                }
+                if (best) next = cells.indexOf(best);
+            }
+        }
+        if (next >= 0 && next !== idx) {
+            e.preventDefault();
+            cells[next].focus();
+        }
+    };
     return (
-        <div>
+        <div onKeyDown={onGridKeyDown}>
             {seasons.length > 1 && (
                 <nav class="ep-season-nav" aria-label="Jump to a season">
                     <span class="ep-season-nav-label">Seasons</span>

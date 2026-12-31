@@ -20,4 +20,15 @@ import PlayerApp from '../islands/PlayerApp.tsx';
             </PageIsland>
         </div>
     </section>
+    {/* Bottom tab bar experiment (arm128, design audit 4.9):
+        phone only, this page only. Pure navigation in the
+        shell layer: the player app above it is untouched, and
+        the bar is display:none outside the phone media query
+        in global.css. The audit's four tabs, in its order. */}
+    <nav class="play-tabbar" aria-label="Player sections">
+        <a href="/play.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg><span>Watch</span></a>
+        <a href="/catalog.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-book"></use></svg><span>Catalog</span></a>
+        <a href="/contribute.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-plus"></use></svg><span>Contribute</span></a>
+        <a href="/profile.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-user"></use></svg><span>Profile</span></a>
+    </nav>
 </BaseLayout>

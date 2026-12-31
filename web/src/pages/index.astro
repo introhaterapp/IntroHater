@@ -25,7 +25,7 @@ import LiveStats from '../islands/LiveStats.tsx';
                 <a class="btn btn-secondary" href="/configure.html">Install free</a>
             </div>
             <form class="hero-search" action="/catalog.html" method="get" role="search">
-                <input class="form-input" type="search" name="q" placeholder="Check a show: name, IMDb, TMDB, or TVDB ID" aria-label="Search the catalog for a show" />
+                <input class="form-input" type="search" name="q" data-ih-search placeholder="Check a show: name, IMDb, TMDB, or TVDB ID" aria-label="Search the catalog for a show" />
                 <button class="btn btn-secondary" type="submit">Search</button>
             </form>
             <div class="player-row" aria-label="Where IntroHater works">
@@ -40,6 +40,13 @@ import LiveStats from '../islands/LiveStats.tsx';
         </div>
         <div class="hero-demo"><video src="/media/intro-skip-demo.mp4" poster="/media/intro-skip-demo-poster.jpg" autoplay muted loop playsinline preload="auto" aria-label="IntroHater skipping an intro"></video></div>
     </section>
+
+    {/* Signed-in strip (arm128, design audit 4.4, roadmap item
+        10): an empty, hidden region for signed-out visitors, so
+        the signed-out homepage renders exactly this nothing.
+        The script at the foot of the page fills and unhides it
+        only when the session probe answers signed in. */}
+    <section class="container member-strip" id="memberStrip" hidden aria-label="Your IntroHater"></section>
 
     <section class="container stats-strip-section reveal" style="--d:.04s" aria-label="IntroHater in numbers">
         <LiveStats client:load />
@@ -197,6 +204,71 @@ import LiveStats from '../islands/LiveStats.tsx';
                         })
                         .catch(function () { /* same: an empty rail, never a broken page */ });
                 }
+            })();
+        </script>
+        <script is:inline>
+            // Signed-in strip (arm128): probe the session, and
+            // only for a signed-in visitor fetch their own numbers
+            // and fill the strip. Every failure path leaves the
+            // strip hidden and empty, which is the signed-out
+            // homepage exactly.
+            (function () {
+                var strip = document.getElementById('memberStrip');
+                if (!strip) return;
+                function esc(v) {
+                    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+                        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                    });
+                }
+                function initials(name, email) {
+                    var source = String(name || '').trim();
+                    if (!source && email) source = String(email).split('@')[0].replace(/[._-]+/g, ' ').trim();
+                    if (!source) return '?';
+                    var words = source.split(/\s+/).filter(Boolean);
+                    if (words.length >= 2) return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase();
+                    return words[0].slice(0, 2).toUpperCase();
+                }
+                function savedText(seconds) {
+                    var s = Number(seconds) || 0;
+                    if (s >= 86400) return (s / 86400).toFixed(1) + 'd saved';
+                    if (s >= 3600) return (s / 3600).toFixed(1) + 'h saved';
+                    if (s >= 60) return Math.round(s / 60) + 'm saved';
+                    return Math.round(s) + 's saved';
+                }
+                fetch('/api/auth/session')
+                    .then(function (r) { return r.json(); })
+                    .then(function (session) {
+                        if (!session || !session.authenticated) return null;
+                        return fetch('/api/stats/personal', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({})
+                        }).then(function (r) { return r.json(); }).then(function (data) {
+                            return { user: session.user || {}, data: data || {} };
+                        });
+                    })
+                    .then(function (res) {
+                        if (!res) return;
+                        var user = res.user;
+                        var data = res.data;
+                        var name = user.name || user.email || 'there';
+                        var first = String(name).split(/\s+/)[0];
+                        var facts = [];
+                        if (data.rank) facts.push('rank #' + Number(data.rank).toLocaleString('en-US') + ' on the leaderboard');
+                        facts.push(Number(data.segments || 0).toLocaleString('en-US') + ' timings added');
+                        if (Number(data.savedTime) > 0) facts.push(savedText(data.savedTime));
+                        var action = Number(data.segments || 0) > 0
+                            ? { href: '/review.html', label: 'Review the queue' }
+                            : { href: '/contribute.html', label: 'Add your first timing' };
+                        strip.innerHTML =
+                            '<span class="member-avatar" aria-hidden="true">' + esc(initials(user.name, user.email)) + '</span>' +
+                            '<span class="member-text"><strong>Welcome back, ' + esc(first) + '.</strong> ' +
+                            '<span class="member-facts">Your ' + esc(facts.join(' · ')) + '.</span></span>' +
+                            '<span class="member-actions"><a class="btn btn-primary" href="' + action.href + '">' + action.label + '</a>' +
+                            '<a class="member-profile-link" href="/profile.html">Your profile</a></span>';
+                        strip.hidden = false;
+                    })
+                    .catch(function () { /* the strip stays hidden; the page stands without it */ });
             })();
         </script>
     </Fragment>

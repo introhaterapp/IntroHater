@@ -255,6 +255,7 @@ export default function CatalogApp() {
             <div class="catalog-toolbar">
                 <input
                     type="search"
+                    data-ih-search
                     value={query}
                     onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
                     placeholder="e.g. The Office"

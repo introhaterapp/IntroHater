@@ -2643,6 +2643,7 @@ export default function App() {
         <div className="searchBox">
           <input
             type="text"
+            data-ih-search
             placeholder="Search any show"
             value={query}
             // Preact has no React-style change synthesis: onChange is

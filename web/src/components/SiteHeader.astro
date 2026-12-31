@@ -33,6 +33,14 @@ const current = (href) => {
                     <a href="/changelog.html">Changelog</a>
                 </div>
             </div>
+            {/* Command palette entry (arm128, design audit 4.1):
+                palette.js owns the surface itself; this button and
+                the drawer's row below only open it. */}
+            <button type="button" class="header-search-btn" data-ih-palette-open aria-label="Search shows (shortcut: Control K)">
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-search"></use></svg>
+                <span class="header-search-label">Search</span>
+                <kbd class="header-search-kbd" aria-hidden="true">Ctrl K</kbd>
+            </button>
             <a class="header-cta" href="/configure.html">Install free</a>
             {/* Session-aware account slot (arm120): header.js probes
                 /api/auth/session and fills this in. Until the probe
@@ -64,6 +72,7 @@ const current = (href) => {
             session probe as the desktop slot. The placeholder holds
             the height until the probe resolves. */}
         <div id="drawerAccount"><div class="drawer-account-ph" aria-hidden="true"></div></div>
+        <button type="button" class="drawer-search-btn" data-ih-palette-open><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-search"></use></svg>Search shows</button>
         <h2>Watch</h2>
         <a href="/configure.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-download"></use></svg>Install</a>
         <a href="/catalog.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-book"></use></svg>Catalog</a>

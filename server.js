@@ -454,6 +454,55 @@ app.use(createPageRedirects(distDir));
 // branded 404. Mounted before static serving; the two-segment
 // path can never collide with the single-segment page redirects.
 const showPageService = require('./src/services/show-page');
+const ogCardService = require('./src/services/og-card');
+
+// Per-show share cards (arm128, design audit 4.8, roadmap item
+// 9): /og/show/<id>.png draws the show's own card (poster,
+// coverage, skip count, the unified mark) through the og-card
+// service. An ID no source knows, or any failure in the draw,
+// answers with a redirect to the site-wide card, so a shared
+// link's image never 404s.
+app.get('/og/show/:id.png', async (req, res) => {
+    try {
+        const identity = await showPageService.resolveShowIdentity(req.params.id);
+        if (identity.status !== 'ok') {
+            return res.redirect(302, '/og.png');
+        }
+        const png = await ogCardService.getShowCard(identity);
+        if (!png) return res.redirect(302, '/og.png');
+        res.setHeader('Content-Type', 'image/png');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        return res.send(png);
+    } catch (e) {
+        log.warn({ err: e.message, id: req.params.id }, 'OG card route failed');
+        return res.redirect(302, '/og.png');
+    }
+});
+
+// The show shell ships the site-wide og tags; a known show's
+// page answers with its own card, title, and description
+// substituted into the shell instead (arm128), so a shared show
+// link previews the show itself. The shell is read once and
+// cached; the substitutions are exact-string replacements on
+// the built file's known lines, and any failure falls back to
+// serving the shell untouched.
+let showShellCache = null;
+function showShellFor(identity, description) {
+    try {
+        if (!showShellCache) {
+            showShellCache = fs.readFileSync(path.join(distDir, 'show.html'), 'utf8');
+        }
+        const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        let html = showShellCache;
+        html = html.split('https://introhater.com/og.png').join(`https://introhater.com/og/show/${identity.canonicalId}.png`);
+        html = html.split('Show · IntroHater').join(`${esc(identity.title || 'Show')} · IntroHater`);
+        html = html.split('Every show IntroHater knows about has a page: the skip times we carry, what is still missing, and the work queue for the rest.').join(esc(description));
+        return html;
+    } catch (e) {
+        return null;
+    }
+}
+
 app.get('/show/:id', async (req, res) => {
     try {
         const identity = await showPageService.resolveShowIdentity(req.params.id);
@@ -462,6 +511,18 @@ app.get('/show/:id', async (req, res) => {
         }
         if (identity.canonicalId !== String(req.params.id).trim().toLowerCase()) {
             return res.redirect(301, `/show/${identity.canonicalId}`);
+        }
+        let html = null;
+        try {
+            const skipService = require('./src/services/skip-service');
+            const coverage = identity.imdbId ? await skipService.getShowCoverageFull(identity.imdbId) : null;
+            html = showShellFor(identity, ogCardService.describeShow(identity, coverage));
+        } catch (e) {
+            html = null;
+        }
+        if (html) {
+            res.setHeader('Cache-Control', 'public, max-age=0');
+            return res.send(html);
         }
         return res.sendFile(path.join(distDir, 'show.html'));
     } catch (e) {

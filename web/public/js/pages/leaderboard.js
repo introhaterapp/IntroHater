@@ -20,6 +20,77 @@ let currentTab = 'segments';
         // case highlighting is skipped silently.
         let myUserId = null;
 
+        // The signed-in account's own board position (arm128,
+        // design audit roadmap item 10): probed from the site
+        // session plus the same personal stats the profile page
+        // reads, and pinned above the board by renderYourPin.
+        // Null signed out or on any failure; the board stands
+        // exactly as it did without it.
+        let mySession = null;
+
+        // The server's contributor ID shortening, mirrored so a
+        // session account can be matched to its board row: the
+        // rows carry formatContributorId(fullId), never the raw
+        // account ID.
+        function formatContributorId(userId) {
+            const id = String(userId || '');
+            if (!id) return 'anonymous';
+            const bar = id.lastIndexOf('|');
+            if (bar > -1) return id.slice(bar + 1, bar + 9) + '...';
+            const colon = id.indexOf(':');
+            if (colon > -1 && colon < 10) return id.slice(0, colon + 1) + id.slice(colon + 1, colon + 9) + '...';
+            return id.slice(0, 8) + '...';
+        }
+
+        async function probeSessionRank() {
+            try {
+                const sres = await fetch('/api/auth/session');
+                const session = await sres.json();
+                if (!session || !session.authenticated) return;
+                const pres = await fetch('/api/stats/personal', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                if (!pres.ok) return;
+                const data = await pres.json();
+                mySession = {
+                    userId: data.userId || (session.user && session.user.sub) || null,
+                    name: (session.user && session.user.name) || null,
+                    email: (session.user && session.user.email) || null,
+                    rank: data.rank || 0,
+                    segments: data.segments || 0,
+                    votes: data.votes || 0
+                };
+                renderYourPin();
+                if (leaderboardData) displayLeaderboard(currentTab);
+            } catch (e) {
+                // The pin is a nicety only; never break the page for it.
+                mySession = null;
+            }
+        }
+
+        function renderYourPin() {
+            const pin = document.getElementById('yourRankPin');
+            if (!pin) return;
+            if (!mySession) {
+                pin.hidden = true;
+                pin.innerHTML = '';
+                return;
+            }
+            const initials = typeof window.ihInitials === 'function'
+                ? window.ihInitials(mySession.name, mySession.email)
+                : '?';
+            const rank = Number(mySession.rank) || 0;
+            const segs = Number(mySession.segments) || 0;
+            const votes = Number(mySession.votes) || 0;
+            const name = mySession.name || 'You';
+            pin.innerHTML = rank > 0
+                ? `<span class="lb-contributor"><span class="lb-avatar" aria-hidden="true">${esc(initials)}</span><span><strong>${esc(name)}</strong> · your rank <strong>#${rank.toLocaleString()}</strong><br><span class="lb-pin-meta">${segs.toLocaleString()} segments · ${votes.toLocaleString()} votes</span></span></span><a class="lb-pin-link" href="/profile.html">Your profile</a>`
+                : `<span class="lb-contributor"><span class="lb-avatar" aria-hidden="true">${esc(initials)}</span><span><strong>${esc(name)}</strong> · not ranked yet<br><span class="lb-pin-meta">Add a timing and your name joins the board.</span></span></span><a class="lb-pin-link" href="/contribute.html">Add a timing</a>`;
+            pin.hidden = false;
+        }
+
         async function computeMyUserId() {
             try {
                 if (!window.isSecureContext || !window.crypto || !crypto.subtle) return;
@@ -104,7 +175,8 @@ let currentTab = 'segments';
                 // computed debrid identity. The old code compared the
                 // short ID to the full 32-char identity, which could
                 // never match.
-                const isYou = !!myUserId && !!user.userId && user.userId.substring(0, 8) === myUserId.substring(0, 8);
+                const isYou = (!!myUserId && !!user.userId && user.userId.substring(0, 8) === myUserId.substring(0, 8))
+                    || (!!mySession && !!mySession.userId && !!user.userId && user.userId === formatContributorId(mySession.userId));
                 const displayName = user.name ? esc(user.name) : esc(user.userId || 'Unknown');
 
                 // Initials avatar (arm127, design audit section 2,
@@ -207,6 +279,7 @@ let currentTab = 'segments';
         // Initialize
         document.addEventListener('DOMContentLoaded', fetchLeaderboardData);
         document.addEventListener('DOMContentLoaded', computeMyUserId);
+        document.addEventListener('DOMContentLoaded', probeSessionRank);
 
 /* extracted from docs/leaderboard.html script 2 */
 // Dot burst when a leaderboard tab is picked (the navy blob
