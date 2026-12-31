@@ -58,7 +58,7 @@
     --primary-hover: var(--accent-hover);
     --cream: var(--surface);
     --border-bright: #d5cfc0;
-    --font-display: var(--font);
+    --font-display: "Fraunces", Georgia, "Times New Roman", serif;
     --font-body: var(--font);
     --font-mono: var(--mono);
     --font-sans: var(--font);
@@ -89,6 +89,14 @@ a:hover { color: var(--accent-text-hover); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 h1, h2, h3, h4 { line-height: 1.2; font-weight: 650; margin: 0 0 0.5em; }
+/* Display type (arm130, design audit 1.5): Fraunces at 900 is
+   the headline voice, the face the owner picked from the
+   arm128 candidate renders. It applies to headlines only:
+   body text, UI text, and mono stay as they are, and the stat
+   figures keep the sans with their tabular alignment (arm124,
+   audit 1.4). The letter-spacing is the candidate renders'
+   -0.01em; the tighter sans tracking does not suit the serif. */
+h1 { font-family: var(--font-display); font-weight: 900; letter-spacing: -0.01em; }
 p { margin: 0 0 1em; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
@@ -336,7 +344,7 @@ p { margin: 0 0 1em; }
     background: var(--accent); border-radius: 2px;
 }
 .page-hero { margin-bottom: 28px; }
-.page-hero-title, .hero-title { font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -0.03em; font-weight: 800; }
+.page-hero-title, .hero-title { font-family: var(--font-display); font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -0.01em; font-weight: 900; }
 .page-hero-subtitle, .hero-subtitle { color: var(--muted); font-size: 1.1rem; }
 /* Play page app header (arm125, design audit roadmap item 4):
    the player is a tool, not a landing page, so its hero
@@ -362,6 +370,7 @@ p { margin: 0 0 1em; }
     .page-hero-app .page-hero-subtitle { flex-basis: 100%; }
 }
 .section-head-left { margin-bottom: 24px; }
+.section-head-left h2 { font-family: var(--font-display); font-weight: 900; letter-spacing: -0.01em; }
 .section-head-left p { color: var(--muted); }
 /* Install ways (arm127, design audit section 2, Install): the
    index is a grid of platform cards now (mark, one-line pitch,
@@ -581,7 +590,7 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
     display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 56px;
     align-items: center; padding: 72px 0 44px;
 }
-.home-hero h1 { font-size: clamp(2.75rem, 5.6vw, 4.4rem); font-weight: 800; letter-spacing: -0.045em; line-height: 1.03; margin-bottom: 18px; }
+.home-hero h1 { font-family: var(--font-display); font-size: clamp(2.75rem, 5.6vw, 4.4rem); font-weight: 900; letter-spacing: -0.01em; line-height: 1.03; margin-bottom: 18px; }
 .home-hero .lede { color: var(--muted); font-size: 1.18rem; line-height: 1.55; max-width: 40ch; }
 .hero-demo video { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid var(--border); background: #1d1a16; box-shadow: var(--shadow); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 18px; }
