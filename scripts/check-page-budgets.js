@@ -3,14 +3,25 @@
 // watched the scale. This check measures each budgeted page
 // the way a browser first receives it: the HTML document plus
 // every same-origin asset the document references (stylesheets,
-// scripts, icons, images), each counted at its gzip size, plus
-// the font files the fonts stylesheet names. External assets
-// (Metahub posters above all) are not counted: they are lazy,
-// shared across pages, and not this site's bytes to budget.
-// Assets a page loads later at runtime (the player's codec
-// libraries, artwork fetched by islands) are likewise outside
-// the document budget; the budget guards the document and its
-// declared set, which is what every page view pays up front.
+// scripts, icons, images, video), each counted at its gzip
+// size, plus the font files the fonts stylesheet names.
+// External assets (Metahub posters above all) are not counted:
+// they are lazy, shared across pages, and not this site's
+// bytes to budget. Assets a page loads later at runtime (the
+// player's codec libraries, artwork fetched by islands) are
+// likewise outside the document budget; the budget guards the
+// document and its declared set, which is what every page view
+// pays up front.
+//
+// arm139: the homepage hero is a film again (the owner's call,
+// superseding the arm133 interactive demo), so video is a
+// measured type: a page's video sources count at gzip size,
+// and the video element's poster counts with them, as part of
+// the film's weight. Only the homepage carries video; its
+// budget rose by exactly that measured allowance (see the note
+// in page-budgets.json). A browser streams one of the two
+// encodes, not both; counting both is the conservative
+// ceiling, the same treatment the font subsets get.
 //
 // Budgets live in scripts/page-budgets.json, set from the
 // measured arm136 build plus a stated headroom (see that
@@ -32,6 +43,7 @@ function typeOf(ref) {
     if (p.endsWith('.css')) return 'css';
     if (p.endsWith('.js') || p.endsWith('.mjs')) return 'js';
     if (p.endsWith('.woff2') || p.endsWith('.woff') || p.endsWith('.ttf') || p.endsWith('.otf')) return 'font';
+    if (/\.(mp4|webm|mov|m4v)$/.test(p)) return 'video';
     if (/\.(png|jpe?g|svg|ico|webp|avif|gif)$/.test(p)) return 'img';
     return 'other';
 }
@@ -57,19 +69,25 @@ function readDistFile(distRoot, ref) {
 function measurePage(distRoot, pageFile) {
     const htmlBuf = readDistFile(distRoot, '/' + pageFile);
     if (!htmlBuf) return null;
-    const totals = { html: gzipSize(htmlBuf), css: 0, js: 0, img: 0, font: 0, other: 0 };
+    const totals = { html: gzipSize(htmlBuf), css: 0, js: 0, img: 0, font: 0, video: 0, other: 0 };
     const assets = [];
     const seen = new Set();
     const html = htmlBuf.toString('utf8');
+    // Queue entries carry a forced type for the one reference
+    // whose extension does not tell its story: a video element's
+    // poster is a still image by extension, but it is part of
+    // the film's weight, so the poster attribute's file counts
+    // as video (arm139).
     const queue = [];
-    for (const m of html.matchAll(/(?:href|src)="([^"#]+)"/g)) {
-        if (m[1].startsWith('/')) queue.push(m[1]);
+    for (const m of html.matchAll(/(href|src|poster)="([^"#]+)"/g)) {
+        if (m[2].startsWith('/')) queue.push({ ref: m[2], force: m[1] === 'poster' ? 'video' : null });
     }
     while (queue.length) {
-        const ref = queue.shift();
+        const item = queue.shift();
+        const ref = item.ref;
         if (seen.has(ref)) continue;
         seen.add(ref);
-        const type = typeOf(ref);
+        const type = item.force || typeOf(ref);
         if (type === 'other') continue;
         const buf = readDistFile(distRoot, ref);
         if (!buf) continue;
@@ -79,9 +97,9 @@ function measurePage(distRoot, pageFile) {
         if (type === 'css' && ref.split('?')[0].endsWith('fonts.css')) {
             for (const m of buf.toString('utf8').matchAll(/url\(([^)]+)\)/g)) {
                 let fu = m[1].replace(/["']/g, '');
-                if (fu.startsWith('/')) queue.push(fu);
+                if (fu.startsWith('/')) queue.push({ ref: fu, force: null });
                 else if (!fu.startsWith('http') && !fu.startsWith('data:')) {
-                    queue.push(ref.split('?')[0].slice(0, ref.lastIndexOf('/') + 1) + fu);
+                    queue.push({ ref: ref.split('?')[0].slice(0, ref.lastIndexOf('/') + 1) + fu, force: null });
                 }
             }
         }
@@ -110,7 +128,7 @@ function checkBudgets(distRoot, budgets) {
             continue;
         }
         measured[name] = m;
-        for (const type of ['html', 'css', 'js', 'img', 'font', 'total']) {
+        for (const type of ['html', 'css', 'js', 'img', 'font', 'video', 'total']) {
             const budget = cfg.budget[type];
             if (typeof budget === 'number' && m[type] > budget) {
                 violations.push({ page: name, type, measured: m[type], budget });
@@ -139,6 +157,7 @@ function main() {
             + `  js ${formatKb(m.js)}/${formatKb(b.js)}`
             + `  img ${formatKb(m.img)}/${formatKb(b.img)}`
             + `  font ${formatKb(m.font)}/${formatKb(b.font)}`
+            + (typeof b.video === 'number' ? `  video ${formatKb(m.video)}/${formatKb(b.video)}` : '')
             + `  total ${formatKb(m.total)}/${formatKb(b.total)}`,
         );
     }

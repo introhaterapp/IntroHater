@@ -103,9 +103,10 @@ p { margin: 0 0 1em; }
    the paper background is 1.91:1, too faint for a focus
    indicator to read at a glance; --accent-text (#b97f14) is
    3.13:1 on paper and 3.44:1 on white. The brand values are
-   untouched; only the usage changed. The demo screen's own
-   focus rules (.sd-*) keep the brand amber: that surface is
-   near-black, where it measures 8.99:1. */
+   untouched; only the usage changed. The hero film's own
+   focus rules (.hv-bar, .hv-btn) use the white outline the
+   shipped player's seek bar uses: that surface is near-black,
+   where white reads at a glance. */
 :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
 
 .skip-link {
@@ -600,87 +601,120 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 }
 .home-hero h1 { font-family: var(--font-display); font-size: clamp(2.75rem, 5.6vw, 4.4rem); font-weight: 900; letter-spacing: -0.01em; line-height: 1.03; margin-bottom: 18px; }
 .home-hero .lede { color: var(--muted); font-size: 1.18rem; line-height: 1.55; max-width: 40ch; }
-/* The hero demo (arm133, design audit roadmap item 2 in the
-   interactive form the Grok second pass argued for and the
-   owner approved): a working model of a skip, not footage. A
-   playhead runs down a timeline, meets the amber intro region,
-   and jumps it, by the visitor's press or on its own. A few
-   kilobytes of markup and script replace the arm119 video
-   loop's 1.4 MB autoplay file; the clip and its poster are
-   retired. The frame keeps the video's footprint and furniture:
-   the same 16:9 box, radius, border, and shadow. The script
-   lives in index.astro; the still state it ships in is the
-   landed skip, so the frame reads correctly with no JavaScript
-   and under reduced motion. */
-.skip-demo {
-    position: relative; display: flex; flex-direction: column;
-    aspect-ratio: 16 / 9; overflow: hidden;
+/* The hero film (arm139, the owner's direct call, superseding
+   the arm133 interactive demo): a short stock film in a frame
+   dressed as the shipped player. The frame keeps the footprint
+   the hero has carried since the first video loop: the same
+   16:9 box, radius, border, and shadow. Everything inside it
+   speaks the player's own control language, lifted from
+   web/src/player/player.css values: the gradient control bar
+   (.playerControls), the seek bar with its played tint and
+   white head (.pcBar, .pcPlayed, .pcHead), the amber segment
+   region (.segTlSeg.intro), the row of buttons with its jump
+   labels and tabular time readout (.pcBtn, .pcJump, .pcTime),
+   the amber skip prompt (.promptBtn), and the dark skipped
+   toast with its amber Undo (.undoToast). The controls fade
+   the way the player's do: in on hover or focus, and held
+   visible while the film is paused. The script lives in
+   index.astro. */
+.hero-video {
+    position: relative; aspect-ratio: 16 / 9; overflow: hidden;
     border-radius: 16px; border: 1px solid var(--border);
-    background: #1d1a16; color: #f7f4ee; box-shadow: var(--shadow);
+    background: #1d1a16; color: #f5efe3; box-shadow: var(--shadow);
     user-select: none; -webkit-user-select: none;
 }
-.sd-screen {
-    position: relative; flex: 1; display: flex; align-items: center; justify-content: center;
-    background: linear-gradient(120deg, #2b2620 0%, #3a2f22 55%, #241f19 100%);
+.hero-video video {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: block; background: #1d1a16;
 }
-.skip-demo[data-phase="intro"] .sd-screen {
-    background: linear-gradient(120deg, #4a3418 0%, #6b4a1c 55%, #33270f 100%);
+.hv-controls {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+    padding: 26px 12px 8px;
+    background: linear-gradient(transparent, rgba(16, 13, 8, 0.78));
+    opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+    color: #f5efe3;
 }
-.sd-showline {
-    position: absolute; top: 12px; left: 14px;
-    font-family: var(--mono); font-size: var(--fs-12); letter-spacing: 0.04em;
-    color: rgba(247, 244, 238, 0.75);
+.hero-video:hover .hv-controls,
+.hero-video.is-paused .hv-controls,
+.hv-controls:focus-within { opacity: 1; pointer-events: auto; }
+.hv-bar {
+    position: relative; height: 14px; border-radius: var(--radius-pill);
+    background: rgba(245, 239, 227, 0.22); cursor: pointer;
 }
-.sd-scene-label {
-    font-family: var(--font-display); font-weight: 900; letter-spacing: -0.01em;
-    font-size: clamp(1.3rem, 2.6vw, 1.9rem); color: #f7f4ee;
-    text-align: center; padding: 0 16px;
+.hv-bar::before { content: ""; position: absolute; inset: -6px 0; }
+.hv-bar:focus-visible { outline: 2px solid #ffffff; outline-offset: 3px; }
+.hv-played {
+    position: absolute; top: 0; bottom: 0; left: 0;
+    background: rgba(227, 169, 60, 0.45); border-radius: var(--radius-pill);
+    pointer-events: none;
 }
-.sd-skip {
-    position: absolute; right: 14px; bottom: 14px;
-    display: inline-flex; align-items: center; gap: 8px;
-    min-height: 40px; padding: 0 16px;
-    font: inherit; font-weight: 650; font-size: var(--fs-14);
-    color: #121110; background: #f7f4ee;
-    border: 1px solid rgba(18, 17, 16, 0.35); border-radius: var(--radius-pill);
-    cursor: pointer; box-shadow: var(--shadow);
-}
-.sd-skip:hover { background: #ffffff; }
-.sd-skip[hidden] { display: none; }
-@keyframes sd-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
-.skip-demo[data-phase="intro"] .sd-skip { animation: sd-pulse 1.1s ease-in-out infinite; }
-.sd-bottom { padding: 12px 14px 13px; background: rgba(0, 0, 0, 0.28); }
-.sd-track { position: relative; height: 22px; cursor: pointer; border-radius: var(--radius-pill); }
-.sd-track::before {
-    content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 6px;
-    transform: translateY(-50%); border-radius: var(--radius-pill);
-    background: rgba(247, 244, 238, 0.28);
-}
-.sd-intro-region {
-    position: absolute; top: 50%; height: 6px; transform: translateY(-50%);
+.hv-seg {
+    position: absolute; top: 0; bottom: 0;
     background: var(--accent); border-radius: var(--radius-pill);
+    pointer-events: none;
 }
-.sd-playhead {
-    position: absolute; top: 50%; width: 13px; height: 13px;
-    transform: translate(-50%, -50%);
-    background: #f7f4ee; border: 2px solid #121110; border-radius: 50%;
+.hv-head {
+    position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1px;
+    background: #f5efe3; border-radius: 2px; pointer-events: none;
 }
-.sd-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 6px; }
-.sd-caption { font-size: var(--fs-13); color: rgba(247, 244, 238, 0.88); }
-.sd-clock { font-family: var(--mono); font-size: var(--fs-12); color: rgba(247, 244, 238, 0.75); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sd-run {
-    font: inherit; font-size: var(--fs-13); font-weight: 650;
-    color: var(--accent); background: none; border: none; padding: 0; cursor: pointer;
-    white-space: nowrap;
+.hv-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.hv-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 36px; height: 36px; padding: 0 8px;
+    border: 0; border-radius: 8px; background: transparent;
+    color: #f5efe3; cursor: pointer; font: inherit;
 }
-.sd-run[hidden] { display: none; }
-.sd-skip:focus-visible, .sd-run:focus-visible, .sd-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (max-width: 640px) {
-    /* The skip pill owns the screen's bottom right; at phone
-       widths the centred scene label is wide enough to run
-       under it, so the screen pads its centre up out of the
-       pill's band (arm133, from the after renders). */
-    .sd-screen { padding-bottom: 34px; }
+.hv-btn:hover { background: rgba(245, 239, 227, 0.16); }
+.hv-btn:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+.hv-jump { font-size: 0.8rem; font-weight: 700; }
+.hv-time { font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 4px; }
+.hv-spacer { flex: 1; }
+.hv-prompt {
+    position: absolute; right: 16px; bottom: 96px; z-index: 3;
+    background: var(--accent); color: var(--accent-ink);
+    border: none; border-radius: var(--radius-pill);
+    padding: 9px 16px; font: inherit; font-weight: 700;
+    cursor: pointer; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+}
+.hv-prompt[hidden] { display: none; }
+.hv-prompt:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+.hv-toast {
+    position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 3;
+    color: #f3eee6; background: rgba(18, 17, 16, 0.94);
+    border: 1px solid var(--border); border-radius: var(--radius-pill);
+    padding: 8px 10px 8px 16px;
+    display: flex; gap: 10px; align-items: center; white-space: nowrap;
+    font-size: var(--fs-14);
+}
+.hv-toast[hidden] { display: none; }
+.hv-toast button {
+    background: var(--accent); color: var(--accent-ink); border: none;
+    border-radius: var(--radius-pill); padding: 5px 12px;
+    font: inherit; font-weight: 700; cursor: pointer;
+}
+.hv-big-play {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3;
+    width: 68px; height: 68px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(18, 17, 16, 0.72); color: #f5efe3;
+    border: 1px solid rgba(245, 239, 227, 0.35); cursor: pointer;
+}
+.hv-big-play[hidden] { display: none; }
+.hv-big-play:hover { background: rgba(18, 17, 16, 0.88); }
+.hv-big-play:focus-visible { outline: 2px solid #ffffff; outline-offset: 3px; }
+@media (pointer: coarse) {
+    .hv-btn { min-width: 40px; height: 40px; }
+}
+@media (max-width: 560px) {
+    /* The player's own phone row: the time readout takes its
+       own line, the spacer goes, and the prompt and toast ride
+       higher over the taller control bar. */
+    .hv-row { gap: 2px; justify-content: space-between; flex-wrap: wrap; }
+    .hv-btn { padding: 0 4px; }
+    .hv-time { order: -1; flex-basis: 100%; white-space: nowrap; }
+    .hv-spacer { display: none; }
+    .hv-prompt { bottom: 100px; }
+    .hv-toast { bottom: 100px; }
 }
 /* The row tops its children (arm131, owner's phone review):
    the default stretch made the Install button as tall as the
@@ -759,12 +793,13 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 
 /* The original static hero mock's styles (skip-screen,
    skip-badge, timeline, demo-controls, demo-time, and an early
-   .skip-demo card) stood here until arm133. Nothing had used
-   them since the video loop replaced the mock, and the old
-   .skip-demo rule collided with the interactive demo above
+   demo card) stood here until arm133. Nothing had used them
+   since the video loop replaced the mock, and the old demo
+   card rule collided with the interactive demo arm133 brought
    (same specificity, later in the sheet: it repainted the
-   demo's frame in the surface colour and padded it). Removed
-   with the demo's arrival; the demo's own styles are the ones
+   demo's frame in the surface colour and padded it). They were
+   removed with that demo's arrival, and the demo's own styles
+   went with it in arm139; the hero's styles are the film's,
    at the hero. */
 
 /* Catalog island */

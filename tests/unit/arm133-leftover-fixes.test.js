@@ -45,21 +45,19 @@ const changelog = (() => {
         + '\n' + read('web/src/pages/changelog.astro');
 })();
 
-describe('arm133: the hero demo demos, interactively', () => {
-    test('the demo is a designed model with a pressable skip, not footage', () => {
-        expect(indexAstro).toContain('class="skip-demo"');
-        expect(indexAstro).toContain('data-phase="still"');
-        expect(indexAstro).toContain('data-skip');
-        expect(indexAstro).toContain('Skip intro');
-        expect(indexAstro).toContain('data-intro-region');
-        expect(indexAstro).toContain('data-playhead');
-        expect(indexAstro).toContain('The intro, skipped: the playhead jumps from 0:42 to 2:07.');
-    });
-
-    test('the still state is the shipped default, and reduced motion gets a run button instead of a loop', () => {
-        expect(indexAstro).toContain('prefers-reduced-motion: reduce');
-        expect(indexAstro).toContain('data-run');
-        expect(indexAstro).toContain('Run it');
+describe('arm133: the hero demo (superseded by arm139)', () => {
+    // arm139 supersession: the owner called the interactive
+    // model ugly and asked for a film again, so the demo this
+    // block pinned is removed whole, markup, script, and
+    // styles. The pins below hold the removal and the hero's
+    // untouched remainder; the film's own pins live in
+    // demo-video.test.js. The rest of arm133 (further down)
+    // stands as shipped.
+    test('the interactive demo is gone from the page and the sheet', () => {
+        expect(indexAstro).not.toContain('skip-demo');
+        expect(indexAstro).not.toContain('skipDemo');
+        expect(css).not.toContain('.skip-demo');
+        expect(css).not.toContain('.sd-');
     });
 
     test('the rest of the hero is untouched: headline, buttons, beta tag, caption, search', () => {
@@ -67,24 +65,6 @@ describe('arm133: the hero demo demos, interactively', () => {
         expect(indexAstro).toContain('beta-corner-tag');
         expect(indexAstro).toContain('<p class="hero-cta-note">Your files never leave your device.</p>');
         expect(indexAstro).toContain('data-ih-search');
-    });
-
-    test('the frame keeps the video footprint and the demo styles live in the shared sheet', () => {
-        expect(css).toContain('.skip-demo');
-        expect(css).toMatch(/\.skip-demo \{[^}]*aspect-ratio: 16 \/ 9/);
-        expect(css).not.toContain('.hero-demo video');
-    });
-
-    test('at phone widths the scene label clears the skip pill band', () => {
-        expect(css).toMatch(/@media \(max-width: 640px\) \{\s*\/\* The skip pill owns[\s\S]*?\.sd-screen \{ padding-bottom: 34px; \}/);
-    });
-
-    test('the original static mock styles are gone, so no stale rule can repaint the demo', () => {
-        expect(css.match(/\.skip-demo \{/g)).toHaveLength(1);
-        expect(css).not.toContain('.skip-screen');
-        expect(css).not.toContain('.skip-badge');
-        expect(css).not.toContain('.demo-controls');
-        expect(css).not.toContain('.demo-time');
     });
 });
 

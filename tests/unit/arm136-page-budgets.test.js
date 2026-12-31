@@ -13,6 +13,12 @@
 // catches a breach on a fixture tree, and, when a built dist
 // is present (CI builds before the unit suite runs), enforce
 // the real budgets against it.
+//
+// arm139: video is a measured type too (the homepage hero is
+// a film again), and a video element's poster counts with the
+// film. The fixture below carries a film and its poster, and
+// the budgets file carries a video budget for the homepage
+// only.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -34,6 +40,14 @@ describe('arm136 page budgets file', () => {
             expect(name).toBeTruthy();
         }
     });
+
+    test('the homepage carries a video budget (arm139); it is the only page that needs one', () => {
+        expect(typeof budgets.pages.home.budget.video).toBe('number');
+        expect(budgets.pages.home.budget.video).toBeGreaterThan(0);
+        for (const name of ['catalog', 'changelog', 'play', 'show']) {
+            expect(budgets.pages[name].budget.video).toBeUndefined();
+        }
+    });
 });
 
 describe('arm136 budget checker on a fixture tree', () => {
@@ -45,6 +59,7 @@ describe('arm136 budget checker on a fixture tree', () => {
             + '<link rel="stylesheet" href="/app.css">'
             + '<script src="/app.js"></script>'
             + '<img src="/poster.png">'
+            + '<video poster="/film-poster.jpg"><source src="/film.webm"></video>'
             + '<img src="https://images.metahub.space/poster/medium/tt0903747/img">');
         fs.writeFileSync(path.join(dir, 'fonts', 'fonts.css'),
             '@font-face { src: url(/fonts/a.woff2); } @font-face { src: url(b.woff2); }');
@@ -53,22 +68,31 @@ describe('arm136 budget checker on a fixture tree', () => {
         fs.writeFileSync(path.join(dir, 'app.css'), 'body { color: #1d1a16; }'.repeat(20));
         fs.writeFileSync(path.join(dir, 'app.js'), 'console.log("x");'.repeat(50));
         fs.writeFileSync(path.join(dir, 'poster.png'), Buffer.alloc(2000, 3));
+        fs.writeFileSync(path.join(dir, 'film.webm'), Buffer.alloc(5000, 5));
+        fs.writeFileSync(path.join(dir, 'film-poster.jpg'), Buffer.alloc(1500, 6));
         return dir;
     }
 
-    test('measures html, css, js, img, and font; external posters are not counted', () => {
+    test('measures html, css, js, img, font, and video; external posters are not counted', () => {
         const m = checker.measurePage(fixtureDist(), 'index.html');
         expect(m.html).toBeGreaterThan(0);
         expect(m.css).toBeGreaterThan(0);
         expect(m.js).toBeGreaterThan(0);
         expect(m.img).toBeGreaterThan(0);
         expect(m.font).toBeGreaterThan(0);
+        expect(m.video).toBeGreaterThan(0);
         // Only the one same-origin poster counts; the Metahub
         // image in the markup is not in the asset list.
         const refs = m.assets.map((a) => a.ref);
         expect(refs.some((r) => r.includes('metahub'))).toBe(false);
         expect(refs).toContain('/poster.png');
-        expect(m.total).toBe(m.html + m.css + m.js + m.img + m.font + m.other);
+        // The film counts as video by its source, and its
+        // poster counts as video too: the poster attribute's
+        // file is part of the film's weight (arm139).
+        const byRef = Object.fromEntries(m.assets.map((a) => [a.ref, a.type]));
+        expect(byRef['/film.webm']).toBe('video');
+        expect(byRef['/film-poster.jpg']).toBe('video');
+        expect(m.total).toBe(m.html + m.css + m.js + m.img + m.font + m.video + m.other);
     });
 
     test('a page over budget is named, with its type', () => {

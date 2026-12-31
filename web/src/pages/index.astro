@@ -41,35 +41,60 @@ import LiveStats from '../islands/LiveStats.tsx';
                 <a class="player-chip" href="/downloads/mpv/1.0.1/introhater.lua" data-astro-prefetch="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mpv"></use></svg>mpv</a>
             </div>
         </div>
-        {/* arm133 (design audit roadmap item 2, in the interactive
-            form the Grok second pass argued for and the owner
-            approved): the hero demo is a working model of a skip.
-            A playhead runs into a marked intro region and jumps
-            it, by the visitor's press or on its own, captioned as
-            it lands. It is honest about what it is (a demonstration
-            of the mechanic, not footage of a real show), and it
-            weighs a few kilobytes where the retired loop was a
-            1.4 MB autoplay video; the clip and its poster are
-            deleted. The static markup is the landed state, so the
-            frame reads correctly with no JavaScript and under
-            reduced motion; the script at the foot of the page
-            runs it live. Everything else in the hero is as it was. */}
+        {/* arm139 (the owner's direct call, Dec 31, 2026,
+            superseding arm133): the hero is a real film again,
+            this time dressed as the player itself. The arm133
+            interactive model read as a diagram to the owner, so
+            it is removed whole, markup, script, and styles. What
+            stands here is a short stock film in the shipped
+            player's own control language (the gradient control
+            bar, the amber segment region on the seek bar, the
+            skip prompt, the skipped toast with Undo), with one
+            intro marked on its seek bar, 0:08 to 0:14, that
+            plays out the way a real skip does. The film is stock:
+            "Couple Laughing While Watching" by
+            Tima Miroshnichenko, https://www.pexels.com/video/couple-laughing-while-watching-6336590/,
+            Pexels License (free to use, no attribution
+            required); the full clip is the loop, encoded muted
+            with no audio track in web/public/media. The script
+            at the foot of the page owns the play call: it
+            autoplays while the hero is on screen and the tab is
+            in front, and under prefers-reduced-motion it never
+            starts on its own, so the poster stands with a play
+            button instead. Everything else in the hero is as it
+            was. */}
         <div class="hero-demo">
-            <div class="skip-demo" id="skipDemo" data-phase="still" role="group" aria-label="Interactive demo: a playhead reaches an episode intro and skips past it">
-                <div class="sd-screen">
-                    <span class="sd-showline">HARBOUR LIGHTS &middot; S1 E4</span>
-                    <span class="sd-scene-label" data-scene-label>The episode</span>
-                    <button type="button" class="sd-skip" data-skip hidden>Skip intro <svg width="13" height="11" viewBox="0 0 15 12" fill="none" aria-hidden="true" focusable="false"><path d="M1 6h12M9 1.5 13.5 6 9 10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <div class="hero-video" id="heroVideo" role="group" aria-label="A short film of a couple watching TV, playing in a frame dressed as the IntroHater player, with an intro marked on its seek bar">
+                <video data-hv-video poster="/media/hero-player-poster.jpg" preload="metadata" muted loop playsinline>
+                    <source src="/media/hero-player.webm" type="video/webm" />
+                    <source src="/media/hero-player.mp4" type="video/mp4" />
+                </video>
+                <button type="button" class="hv-prompt" data-hv-prompt hidden>Skip intro? ~0:06</button>
+                <div class="hv-toast" data-hv-toast hidden role="status">
+                    <span>Intro skipped</span>
+                    <button type="button" data-hv-undo>Undo</button>
                 </div>
-                <div class="sd-bottom">
-                    <div class="sd-track" data-track tabindex="0" role="slider" aria-label="Demo timeline" aria-valuemin="0" aria-valuemax="1450" aria-valuenow="127" aria-valuetext="2:07">
-                        <span class="sd-intro-region" data-intro-region style="left:2.9%;width:5.9%"></span>
-                        <span class="sd-playhead" data-playhead style="left:8.8%"></span>
+                <button type="button" class="hv-big-play" data-hv-bigplay hidden aria-label="Play the film">
+                    <svg width="26" height="26" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.2v11.6c0 .8.9 1.3 1.6.9l8.4-5.8c.6-.4.6-1.3 0-1.7L5.6 1.3C4.9.9 4 1.4 4 2.2z" fill="currentColor" /></svg>
+                </button>
+                <div class="hv-controls">
+                    <div class="hv-bar" data-hv-bar tabindex="0" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="29" aria-valuenow="0" aria-valuetext="0:00 of 0:29">
+                        <div class="hv-played" data-hv-played></div>
+                        <div class="hv-seg" data-hv-seg style="left:27.9%;width:20.9%"></div>
+                        <div class="hv-head" data-hv-head></div>
                     </div>
-                    <div class="sd-meta">
-                        <span class="sd-caption" data-caption>The intro, skipped: the playhead jumps from 0:42 to 2:07.</span>
-                        <button type="button" class="sd-run" data-run hidden>Run it</button>
-                        <span class="sd-clock"><span data-clock>2:07</span> / 24:10</span>
+                    <div class="hv-row">
+                        <button type="button" class="hv-btn" data-hv-toggle title="Play" aria-label="Play">
+                            <svg data-hv-icon-play width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.2v11.6c0 .8.9 1.3 1.6.9l8.4-5.8c.6-.4.6-1.3 0-1.7L5.6 1.3C4.9.9 4 1.4 4 2.2z" fill="currentColor" /></svg>
+                            <svg data-hv-icon-pause width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false" hidden><rect x="2.5" y="2" width="4" height="12" rx="1" fill="currentColor" /><rect x="9.5" y="2" width="4" height="12" rx="1" fill="currentColor" /></svg>
+                        </button>
+                        <button type="button" class="hv-btn hv-jump" data-hv-back title="Back 10 seconds">-10s</button>
+                        <button type="button" class="hv-btn hv-jump" data-hv-fwd title="Forward 10 seconds">+10s</button>
+                        <span class="hv-time"><span data-hv-clock>0:00</span> / <span data-hv-dur>0:29</span></span>
+                        <span class="hv-spacer"></span>
+                        <button type="button" class="hv-btn" data-hv-fs title="Full screen" aria-label="Full screen">
+                            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -379,148 +404,188 @@ import LiveStats from '../islands/LiveStats.tsx';
                     .catch(function () { /* the strip stays hidden; the page stands without it */ });
             })();
         </script>
-        <script is:inline>
-            // Hero skip demo (arm133): runs the model in the hero.
-            // A playhead crosses a short cold open, meets the amber
-            // intro region, and jumps it, by the visitor's press or
-            // on its own after a beat, then loops after a pause. It
-            // advances only while the hero is on screen and the tab
-            // is in front. Under prefers-reduced-motion it never
-            // starts on its own: the still frame stands, and the
-            // Run it button plays one pass for anyone who asks.
-            // The timeline itself seeks, by click and by arrow key.
+                <script is:inline>
+            // Hero film (arm139): a short stock film plays in a
+            // frame dressed as the IntroHater player, with the
+            // player's own control language and one intro marked
+            // on its seek bar, 0:08 to 0:14. Entering the intro
+            // raises the player's skip prompt; pressing it, or
+            // letting the auto-skip beat pass at 0:11, jumps the
+            // film to the intro's end and lands the player's
+            // skipped toast, Undo included. Undo returns to the
+            // intro's start and holds the skip off for the rest
+            // of that pass. The film plays muted on a loop while
+            // the hero is on screen and the tab is in front, and
+            // pauses when either stops being true; a visitor's
+            // own pause is never overridden. Under
+            // prefers-reduced-motion it never starts on its own:
+            // the poster stands with a play button. The script
+            // owns the play call (no autoplay attribute), so no
+            // visitor gets motion before this can run.
             (function () {
-                var root = document.getElementById('skipDemo');
+                var root = document.getElementById('heroVideo');
                 if (!root) return;
-                var TOTAL = 1450, INTRO_START = 42, INTRO_END = 127, START_AT = 30;
-                var label = root.querySelector('[data-scene-label]');
-                var caption = root.querySelector('[data-caption]');
-                var clock = root.querySelector('[data-clock]');
-                var playhead = root.querySelector('[data-playhead]');
-                var region = root.querySelector('[data-intro-region]');
-                var track = root.querySelector('[data-track]');
-                var skipBtn = root.querySelector('[data-skip]');
-                var runBtn = root.querySelector('[data-run]');
-                region.style.left = (INTRO_START / TOTAL * 100) + '%';
-                region.style.width = ((INTRO_END - INTRO_START) / TOTAL * 100) + '%';
+                var video = root.querySelector('[data-hv-video]');
+                if (!video) return;
+                var bar = root.querySelector('[data-hv-bar]');
+                var played = root.querySelector('[data-hv-played]');
+                var head = root.querySelector('[data-hv-head]');
+                var seg = root.querySelector('[data-hv-seg]');
+                var clock = root.querySelector('[data-hv-clock]');
+                var durLabel = root.querySelector('[data-hv-dur]');
+                var toggleBtn = root.querySelector('[data-hv-toggle]');
+                var iconPlay = root.querySelector('[data-hv-icon-play]');
+                var iconPause = root.querySelector('[data-hv-icon-pause]');
+                var prompt = root.querySelector('[data-hv-prompt]');
+                var toast = root.querySelector('[data-hv-toast]');
+                var bigPlay = root.querySelector('[data-hv-bigplay]');
+                var INTRO_START = 8, INTRO_END = 14, AUTO_AT = 11;
+                var DUR = 28.72;
+                var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                var userPaused = false, inView = false;
+                var skipped = false, undone = false, toastTimer = null;
                 function fmt(v) {
                     var s = Math.max(0, Math.floor(v));
                     return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
                 }
-                var t = INTRO_END, phase = 'still', phaseTime = 0, raf = null, lastTs = 0, visible = false, once = false;
-                var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                function render() {
-                    playhead.style.left = (t / TOTAL * 100) + '%';
+                function sync() {
+                    var t = video.currentTime || 0;
+                    var pct = DUR ? (t / DUR) * 100 : 0;
+                    played.style.width = pct + '%';
+                    head.style.left = pct + '%';
                     clock.textContent = fmt(t);
-                    track.setAttribute('aria-valuenow', String(Math.round(t)));
-                    track.setAttribute('aria-valuetext', fmt(t));
+                    bar.setAttribute('aria-valuenow', String(Math.round(t)));
+                    bar.setAttribute('aria-valuetext', fmt(t) + ' of ' + fmt(DUR));
                 }
-                function setPhase(next, sceneText, capText) {
-                    phase = next;
-                    phaseTime = 0;
-                    root.setAttribute('data-phase', next);
-                    label.textContent = sceneText;
-                    if (capText) caption.textContent = capText;
-                    skipBtn.hidden = next !== 'intro';
+                function syncToggle() {
+                    var playing = !video.paused && !video.ended;
+                    iconPlay.hidden = playing;
+                    iconPause.hidden = !playing;
+                    toggleBtn.title = playing ? 'Pause' : 'Play';
+                    toggleBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+                    root.classList.toggle('is-paused', !playing);
                 }
-                function jump(cause) {
-                    var at = t;
-                    t = INTRO_END;
-                    setPhase('episode', 'The episode',
-                        cause === 'pressed'
-                            ? 'Skipped. In your player, IntroHater presses that button for you.'
-                            : 'Intro skipped at ' + fmt(at) + ', automatically. Nobody touched anything.');
-                    render();
+                function showToast() {
+                    toast.hidden = false;
+                    if (toastTimer) clearTimeout(toastTimer);
+                    toastTimer = setTimeout(function () { toast.hidden = true; }, 4500);
                 }
-                function reset() {
-                    t = START_AT;
-                    setPhase('coldopen', 'Cold open', 'The episode is playing. Its intro starts at 0:42.');
-                    render();
+                function doSkip() {
+                    skipped = true;
+                    prompt.hidden = true;
+                    video.currentTime = INTRO_END;
+                    showToast();
+                    sync();
                 }
-                function step(ts) {
-                    raf = requestAnimationFrame(step);
-                    var dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0);
-                    lastTs = ts;
-                    if (!visible || document.hidden || dt <= 0) return;
-                    phaseTime += dt;
-                    if (phase === 'coldopen') {
-                        t += dt * 14;
-                        if (t >= INTRO_START) {
-                            t = INTRO_START;
-                            setPhase('intro', 'Opening titles', 'The intro is playing, and this timing is on file. Press Skip intro, or let it happen.');
-                        }
-                    } else if (phase === 'intro') {
-                        t += dt * 3;
-                        if (phaseTime > 3.4 || t >= INTRO_START + 12) jump('auto');
-                    } else if (phase === 'episode') {
-                        t += dt * 14;
-                        if (t >= INTRO_END + 56) setPhase('pause', 'The episode', null);
-                    } else if (phase === 'pause') {
-                        if (phaseTime > 2.6) {
-                            if (once) { stop(); toStill(); return; }
-                            reset();
-                        }
-                    }
-                    render();
-                }
-                function start() {
-                    if (raf) return;
-                    lastTs = 0;
-                    raf = requestAnimationFrame(step);
-                }
-                function stop() {
-                    if (raf) cancelAnimationFrame(raf);
-                    raf = null;
-                }
-                function toStill() {
-                    t = INTRO_END;
-                    setPhase('still', 'The episode', 'The intro, skipped: the playhead jumps from 0:42 to 2:07.');
-                    runBtn.hidden = false;
-                    render();
-                }
-                function seekTo(next) {
-                    t = Math.max(0, Math.min(TOTAL, next));
+                function onTime() {
+                    var t = video.currentTime || 0;
                     if (t < INTRO_START) {
-                        setPhase('coldopen', 'Cold open', 'The episode is playing. Its intro starts at 0:42.');
+                        skipped = false;
+                        undone = false;
+                        prompt.hidden = true;
                     } else if (t < INTRO_END) {
-                        setPhase('intro', 'Opening titles', 'The intro is playing, and this timing is on file. Press Skip intro, or let it happen.');
+                        if (!skipped && toast.hidden) prompt.hidden = false;
+                        if (t >= AUTO_AT && !skipped && !undone) doSkip();
                     } else {
-                        setPhase('episode', 'The episode', null);
+                        prompt.hidden = true;
                     }
-                    render();
-                    start();
+                    sync();
                 }
-                skipBtn.addEventListener('click', function () { if (phase === 'intro') jump('pressed'); });
-                runBtn.addEventListener('click', function () {
-                    once = true;
-                    runBtn.hidden = true;
-                    visible = true;
-                    reset();
-                    start();
+                function tryPlay() {
+                    var p = video.play();
+                    if (p && p.catch) p.catch(function () { bigPlay.hidden = false; });
+                }
+                function maybePlay() {
+                    if (reduced || userPaused || !inView || document.hidden) return;
+                    tryPlay();
+                }
+                function toggle() {
+                    if (video.paused) {
+                        userPaused = false;
+                        bigPlay.hidden = true;
+                        tryPlay();
+                    } else {
+                        userPaused = true;
+                        video.pause();
+                    }
+                }
+                video.addEventListener('loadedmetadata', function () {
+                    if (isFinite(video.duration) && video.duration > 0) {
+                        DUR = video.duration;
+                        durLabel.textContent = fmt(DUR);
+                        bar.setAttribute('aria-valuemax', String(Math.round(DUR)));
+                        seg.style.left = (INTRO_START / DUR * 100) + '%';
+                        seg.style.width = ((INTRO_END - INTRO_START) / DUR * 100) + '%';
+                    }
+                    sync();
                 });
-                track.addEventListener('click', function (e) {
-                    var r = track.getBoundingClientRect();
-                    seekTo(((e.clientX - r.left) / r.width) * TOTAL);
+                video.addEventListener('timeupdate', onTime);
+                video.addEventListener('play', syncToggle);
+                video.addEventListener('pause', syncToggle);
+                video.addEventListener('click', toggle);
+                toggleBtn.addEventListener('click', toggle);
+                root.querySelector('[data-hv-back]').addEventListener('click', function () {
+                    video.currentTime = Math.max(0, (video.currentTime || 0) - 10);
+                    sync();
                 });
-                track.addEventListener('keydown', function (e) {
-                    if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(t + 5); }
-                    if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(t - 5); }
+                root.querySelector('[data-hv-fwd]').addEventListener('click', function () {
+                    video.currentTime = Math.min(DUR, (video.currentTime || 0) + 10);
+                    sync();
                 });
-                render();
+                prompt.addEventListener('click', doSkip);
+                root.querySelector('[data-hv-undo]').addEventListener('click', function () {
+                    undone = true;
+                    skipped = true;
+                    toast.hidden = true;
+                    if (toastTimer) clearTimeout(toastTimer);
+                    video.currentTime = INTRO_START;
+                    sync();
+                });
+                bigPlay.addEventListener('click', function () {
+                    bigPlay.hidden = true;
+                    userPaused = false;
+                    tryPlay();
+                });
+                root.querySelector('[data-hv-fs]').addEventListener('click', function () {
+                    if (root.requestFullscreen) root.requestFullscreen();
+                    else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+                });
+                bar.addEventListener('click', function (e) {
+                    var r = bar.getBoundingClientRect();
+                    video.currentTime = Math.min(DUR, Math.max(0, ((e.clientX - r.left) / r.width) * DUR));
+                    sync();
+                });
+                bar.addEventListener('keydown', function (e) {
+                    var t = video.currentTime || 0;
+                    var next = null;
+                    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = t + 10;
+                    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = t - 10;
+                    else if (e.key === 'Home') next = 0;
+                    else if (e.key === 'End') next = DUR;
+                    if (next === null) return;
+                    e.preventDefault();
+                    video.currentTime = Math.min(DUR, Math.max(0, next));
+                    sync();
+                });
+                document.addEventListener('visibilitychange', function () {
+                    if (document.hidden) video.pause();
+                    else maybePlay();
+                });
+                sync();
+                syncToggle();
                 if (reduced) {
-                    runBtn.hidden = false;
+                    bigPlay.hidden = false;
                     return;
                 }
                 if ('IntersectionObserver' in window) {
                     new IntersectionObserver(function (entries) {
-                        visible = entries[0].isIntersecting;
-                        if (visible && phase === 'still') reset();
-                        if (visible) start();
+                        inView = entries[0].isIntersecting;
+                        if (inView) maybePlay();
+                        else video.pause();
                     }, { threshold: 0.25 }).observe(root);
                 } else {
-                    visible = true;
-                    reset();
-                    start();
+                    inView = true;
+                    maybePlay();
                 }
             })();
         </script>

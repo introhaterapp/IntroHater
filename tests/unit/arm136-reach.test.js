@@ -268,7 +268,7 @@ describe('arm136 accessibility pass (pins and measurements)', () => {
         expect(ratio('#b97f14', '#ffffff')).toBeGreaterThanOrEqual(3);
         // Ink on the brand amber (the button pairing) is sound.
         expect(ratio('#1d1a16', '#e3a93c')).toBeGreaterThanOrEqual(4.5);
-        // The brand amber on the demo screen's near-black is sound.
+        // The brand amber on a near-black ground is sound.
         expect(ratio('#e3a93c', '#121110')).toBeGreaterThanOrEqual(4.5);
     });
 
@@ -278,13 +278,18 @@ describe('arm136 accessibility pass (pins and measurements)', () => {
         expect(css).toContain('.palette-input-row:focus-within { border-bottom-color: var(--accent-text); }');
         expect(css).toContain('--accent: #e3a93c;');
         expect(css).toContain('--accent-text: #b97f14;');
-        // The one remaining brand-amber text color on a site
-        // surface is the demo's Run button, on the dark screen.
-        // (Declaration-boundary match, so border-color and
-        // border-top-color declarations do not count.)
+        // arm136 as shipped: the one remaining brand-amber
+        // text color on a site surface was the demo's Run
+        // button, on the dark screen. arm139 supersession: the
+        // demo is gone, Run button with it, so the count is
+        // now zero: no brand amber as text anywhere in the
+        // sheet, which is the arm136 rule holding at full
+        // strength. (Declaration-boundary match, so
+        // border-color and border-top-color declarations do
+        // not count.)
         const occurrences = css.match(/(^|[;{\n]\s*)color: var\(--accent\)/gm) || [];
-        expect(occurrences.length).toBe(1);
-        expect(css).toContain('.sd-run {');
+        expect(occurrences.length).toBe(0);
+        expect(css).not.toContain('.sd-run {');
     });
 
     test('the skip link is first in the body and its target takes focus', () => {
