@@ -16,9 +16,11 @@
 //
 // arm139: video is a measured type too (the homepage hero is
 // a film again), and a video element's poster counts with the
-// film. The fixture below carries a film and its poster, and
-// the budgets file carries a video budget for the homepage
-// only.
+// film. The fixture below carries a film and its poster.
+// arm140: the film is removed whole and the hero is a drawn
+// animation, so the budgets file carries no video budget on
+// any page; the checker's video measurement stays, pinned by
+// the fixture, in case a page ever ships a film again.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -41,10 +43,11 @@ describe('arm136 page budgets file', () => {
         }
     });
 
-    test('the homepage carries a video budget (arm139); it is the only page that needs one', () => {
-        expect(typeof budgets.pages.home.budget.video).toBe('number');
-        expect(budgets.pages.home.budget.video).toBeGreaterThan(0);
-        for (const name of ['catalog', 'changelog', 'play', 'show']) {
+    test('no page carries a video budget (arm140); the arm139 film allowance is gone', () => {
+        // arm139 pinned a video budget on the homepage for its
+        // hero film. arm140 removed the film whole, so the
+        // allowance goes with it: no page budgets video now.
+        for (const name of ['catalog', 'changelog', 'home', 'play', 'show']) {
             expect(budgets.pages[name].budget.video).toBeUndefined();
         }
     });

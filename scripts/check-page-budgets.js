@@ -23,6 +23,11 @@
 // encodes, not both; counting both is the conservative
 // ceiling, the same treatment the font subsets get.
 //
+// arm140: the film is removed whole and the hero is a drawn
+// animation in the page markup and styles, so no page carries
+// video and the home video allowance is gone; the type stays
+// measurable here in case a page ever ships a film again.
+//
 // Budgets live in scripts/page-budgets.json, set from the
 // measured arm136 build plus a stated headroom (see that
 // file's note). The check runs offline against the built site
