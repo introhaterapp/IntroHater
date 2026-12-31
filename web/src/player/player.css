@@ -714,6 +714,10 @@
 .ihp .modalBack {
   position: fixed;
   inset: 0;
+  /* arm123: track the visible viewport on mobile browsers, like the
+     site dialogs; the backdrop scrolls, so this only keeps its
+     bottom padding reachable above the browser chrome. */
+  height: 100dvh;
   background: rgba(0, 0, 0, 0.62);
   display: flex;
   align-items: flex-start;

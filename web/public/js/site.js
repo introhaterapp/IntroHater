@@ -115,3 +115,75 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
 })();
+
+/* Dialog scroll lock (arm123): while any dialog is open, the page
+   behind it must not scroll. iOS Safari does not honor
+   overflow: hidden on the body for touch scrolling, so the lock
+   fixes the body in place at the current scroll offset (the CSS in
+   global.css carries the .scroll-locked rule) and restores the
+   offset when the last dialog closes. Dialogs are detected by their
+   open states: a visible .modal (contribute submit, profile refine,
+   the catalog quick-look), the API keys dialogs without .hidden,
+   the profile login overlay shown, and the player backdrop mounted. */
+(function () {
+    'use strict';
+    var locked = false;
+    var savedY = 0;
+    var queued = false;
+
+    function anyDialogOpen() {
+        var modals = document.querySelectorAll('.modal');
+        for (var i = 0; i < modals.length; i++) {
+            if (window.getComputedStyle(modals[i]).display !== 'none') return true;
+        }
+        var mc = document.getElementById('modal-container');
+        if (mc && !mc.classList.contains('hidden')) return true;
+        var sm = document.getElementById('success-modal');
+        if (sm && !sm.classList.contains('hidden')) return true;
+        var lo = document.getElementById('login-overlay');
+        if (lo && lo.style.display !== 'none') return true;
+        if (document.querySelector('.ihp .modalBack')) return true;
+        return false;
+    }
+
+    function lock() {
+        savedY = window.scrollY || document.documentElement.scrollTop || 0;
+        document.body.style.top = (-savedY) + 'px';
+        document.body.classList.add('scroll-locked');
+        locked = true;
+    }
+
+    function unlock() {
+        document.body.classList.remove('scroll-locked');
+        document.body.style.top = '';
+        window.scrollTo(0, savedY);
+        locked = false;
+    }
+
+    function sync() {
+        queued = false;
+        if (!document.body) return;
+        var open = anyDialogOpen();
+        if (open && !locked) lock();
+        else if (!open && locked) unlock();
+    }
+
+    function schedule() {
+        if (queued) return;
+        queued = true;
+        window.requestAnimationFrame(sync);
+    }
+
+    function init() {
+        if (!('MutationObserver' in window) || !document.body) return;
+        var mo = new MutationObserver(schedule);
+        mo.observe(document.body, {
+            attributes: true, attributeFilter: ['class', 'style'],
+            childList: true, subtree: true
+        });
+        sync();
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+})();

@@ -307,13 +307,32 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .modal {
     display: none; position: fixed; inset: 0; background: rgba(0,0,0,.62);
     align-items: center; justify-content: center; padding: 20px; z-index: 80;
+    /* arm123: size the overlay to the dynamic viewport where supported.
+       On mobile browsers the layout viewport (what inset: 0 and vh
+       measure) is taller than the visible screen while the browser
+       chrome is up, so a centered panel ran past both visible edges:
+       its top (title, close button) sat above the screen and its
+       bottom under the chrome, and no scroll could reach either.
+       dvh tracks the visible viewport. Engines without dvh ignore
+       these lines and keep the previous behavior. */
+    height: 100dvh;
+    padding-top: max(20px, env(safe-area-inset-top));
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
 }
 /* The open state (arm120): both dialog scripts (contribute's
    submit form, the profile refine form) add .active to the
    overlay, and until this rule existed nothing ever undid the
    display:none above, so the dialogs could never appear. */
 .modal.active { display: flex; }
-.modal-content, .premium-modal { width: min(640px, 100%); max-height: 90vh; overflow: auto; }
+.modal-content, .premium-modal { width: min(640px, 100%); max-height: 90vh; max-height: calc(100dvh - 40px); }
+.modal-content { overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+/* arm123: the premium dialogs (contribute submit, profile refine)
+   scroll an inner .modal-scroll wrapper instead of the panel itself,
+   so the panel frame, and the close button pinned to its corner,
+   stay put while the form moves. */
+.premium-modal { display: flex; flex-direction: column; overflow: hidden; }
+.modal-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .modal-close, .modal-close-btn { cursor: pointer; font-size: 1.4rem; color: var(--muted); }
 .spinner {
     width: 28px; height: 28px; border: 3px solid var(--border); border-top-color: var(--accent);
@@ -957,3 +976,22 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
     font-size: 1.25rem; line-height: 1; color: var(--muted); cursor: pointer;
 }
 .modal-close-btn:hover { color: var(--text); border-color: var(--border); background: #fbf9f4; }
+/* The profile login overlay panel is not inside a .modal, so its
+   close button (position: absolute) had no positioned ancestor and
+   anchored to the page instead of the panel corner (arm123). */
+.login-overlay-panel { position: relative; }
+/* The API keys dialogs are inline-styled fixed overlays whose panels
+   shipped with no height cap at all: on a short screen the panel ran
+   past both edges with nothing to scroll (arm123). Cap and scroll
+   them like the other dialogs. */
+#modal-container, #success-modal { height: 100dvh; }
+#modal-container > .glass-panel, #success-modal > .glass-panel {
+    max-height: 90vh; max-height: calc(100dvh - 40px);
+    overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+/* Scroll lock (arm123): site.js adds .scroll-locked to the body while
+   any dialog is open, so the page behind a dialog cannot scroll. The
+   body is fixed in place (JS supplies the current offset as an
+   inline top) because iOS Safari does not honor overflow: hidden on
+   the body for touch scrolling. */
+body.scroll-locked { position: fixed; left: 0; right: 0; width: 100%; overflow: hidden; }
