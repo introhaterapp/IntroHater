@@ -39,12 +39,18 @@
         });
     }
 
+    function noteSession(signedIn) {
+        try { window.localStorage.setItem('ih-signed-in', signedIn ? '1' : '0'); } catch { /* ignore */ }
+    }
+
     function renderSignedOut() {
+        noteSession(false);
         if (slot) slot.innerHTML = '<a href="/login" data-astro-prefetch="false">Sign in</a>';
         if (drawerSlot) drawerSlot.innerHTML = '<a href="/login" data-astro-prefetch="false">Sign in</a>';
     }
 
     function renderSignedIn(user) {
+        noteSession(true);
         var name = (user && (user.name || user.email)) || 'Account';
         var initials = ihInitials(user && user.name, user && user.email);
         if (slot) {

@@ -56,10 +56,10 @@ describe('arm135: the changelog is a typed content collection (item 2)', () => {
     });
 
     test('every entry is its own file with frontmatter, and orders are unique', () => {
-        // arm140 supersession: the drawn hero entry added
-        // entry 36, so the collection now holds 36 files,
-        // orders 1 to 36.
-        expect(entryFiles.length).toBe(36);
+        // arm141 supersession: the consensus-fixes entry added
+        // entry 37, so the collection now holds 37 files,
+        // orders 1 to 37.
+        expect(entryFiles.length).toBe(37);
         const orders = entryFiles.map((f) => {
             const text = fs.readFileSync(path.join(changelogDir, f), 'utf8');
             expect(text).toMatch(/^title: ".+"$/m);
@@ -68,8 +68,8 @@ describe('arm135: the changelog is a typed content collection (item 2)', () => {
             expect(Number.isInteger(order)).toBe(true);
             return order;
         });
-        expect(new Set(orders).size).toBe(36);
-        expect(Math.max(...orders)).toBe(36);
+        expect(new Set(orders).size).toBe(37);
+        expect(Math.max(...orders)).toBe(37);
         expect(Math.min(...orders)).toBe(1);
     });
 
@@ -81,10 +81,10 @@ describe('arm135: the changelog is a typed content collection (item 2)', () => {
                     .match(/^order: (\d+)$/m) || [])[1]),
             }))
             .sort((a, b) => b.order - a.order)[0];
-        // arm135's entry led when it shipped; arm140's entry
-        // (order 36) leads now, and the arm135 entry is still
+        // arm135's entry led when it shipped; arm141's entry
+        // (order 37) leads now, and the arm135 entry is still
         // in the collection behind it.
-        expect(top.f).toBe('december-31-2026-the-hero-is-a-drawing.md');
+        expect(top.f).toBe('december-31-2026-fixes-from-a-four-way-look.md');
         expect(entryFiles).toContain('december-31-2026-a-changelog-that-cannot-lose-its-past.md');
     });
 

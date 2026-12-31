@@ -223,8 +223,10 @@ describe('arm136 client wiring (pins)', () => {
         expect(liveStats).toContain("document.visibilityState === 'visible'");
         expect(liveStats).toContain('setInterval');
         expect(liveStats).toContain('is-updated');
-        // The roll still happens once: the arm134 guard stands.
-        expect(liveStats).toContain('rolledRef');
+        // arm141 supersession: the arm134 count-up roll was
+        // removed, so its once-only guard went with it; the
+        // polling itself is unchanged.
+        expect(liveStats).not.toContain('rolledRef');
         expect(home).toContain('recentSig');
         expect(home).toContain('rail-refresh');
         expect(home).toContain("document.visibilityState === 'visible'");

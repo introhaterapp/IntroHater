@@ -10,7 +10,7 @@ import LiveStats from '../islands/LiveStats.tsx';
     <section class="container home-hero reveal">
         <div>
             <h1>Skip the intro. Get to the show.</h1>
-            <p class="lede">IntroHater jumps past intros, recaps, and credits in the player you already use. Free, quiet, and timed by the people who watch.</p>
+            <p class="lede">IntroHater automatically skips intros, recaps, and credits in the player you already use. Powered by a free, community-built database of skip times for over 9,700 shows.</p>
             <div class="hero-actions">
                 {/* arm129 (owner pick, Dec 30, 2026): the beta
                     designation rides the primary button's corner as
@@ -21,14 +21,14 @@ import LiveStats from '../islands/LiveStats.tsx';
                     policy, not styling. The shared PlayerCta on
                     other pages is untouched. The arrow is the same
                     inline SVG the shared player CTA uses. */}
+                <a class="btn btn-primary" href="/configure.html">Install free</a>
                 <div class="hero-cta-block">
-                    <a class="btn btn-primary" href="/play.html">Try the web player <span class="arr" aria-hidden="true"><svg width="15" height="12" viewBox="0 0 15 12" fill="none" aria-hidden="true" focusable="false"><path d="M1 6h12M9 1.5 13.5 6 9 10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="beta-corner-tag">Beta</span></a>
+                    <a class="btn btn-secondary" href="/play.html">Try the web player <span class="arr" aria-hidden="true"><svg width="15" height="12" viewBox="0 0 15 12" fill="none" aria-hidden="true" focusable="false"><path d="M1 6h12M9 1.5 13.5 6 9 10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="beta-corner-tag">Beta</span></a>
                     <p class="hero-cta-note">Your files never leave your device.</p>
                 </div>
-                <a class="btn btn-secondary" href="/configure.html">Install free</a>
             </div>
             <form class="hero-search" action="/catalog.html" method="get" role="search">
-                <input class="form-input" type="search" name="q" data-ih-search placeholder="Check a show: name, IMDb, TMDB, or TVDB ID" aria-label="Search the catalog for a show" />
+                <input class="form-input" type="search" name="q" data-ih-search placeholder="Search for a TV show" aria-label="Search the catalog for a show" />
                 <button class="btn btn-secondary" type="submit">Search</button>
             </form>
             <div class="player-row" aria-label="Where IntroHater works">
@@ -425,8 +425,22 @@ import LiveStats from '../islands/LiveStats.tsx';
                     fetch('/api/catalog?draw=1&start=0&length=12&order[0][column]=2&order[0][dir]=desc')
                         .then(function (r) { return r.json(); })
                         .then(function (data) {
+                            // arm141: when two entries share a
+                            // title (two adaptations of one work),
+                            // qualify each with its release year
+                            // (row[1]) so the pair reads as two
+                            // shows. Display only; the catalog
+                            // data itself is untouched.
+                            var titleCounts = {};
                             (data.data || []).forEach(function (row) {
-                                covered.appendChild(tile('/show/' + row[4], row[4], row[0],
+                                titleCounts[row[0]] = (titleCounts[row[0]] || 0) + 1;
+                            });
+                            (data.data || []).forEach(function (row) {
+                                var displayTitle = row[0];
+                                if (titleCounts[row[0]] > 1 && row[1]) {
+                                    displayTitle = row[0] + ' (' + row[1] + ')';
+                                }
+                                covered.appendChild(tile('/show/' + row[4], row[4], displayTitle,
                                     Number(row[3] || 0).toLocaleString('en-US') + ' skip times'));
                             });
                         })
@@ -507,6 +521,17 @@ import LiveStats from '../islands/LiveStats.tsx';
             (function () {
                 var strip = document.getElementById('memberStrip');
                 if (!strip) return;
+                // arm141: reserve the strip's space up front for
+                // a returning signed-in visitor, so the filled
+                // strip lands in space already held and pushes
+                // nothing down. The flag is written by header.js
+                // (and refreshed below) after each session probe.
+                var reserved = false;
+                try { reserved = window.localStorage.getItem('ih-signed-in') === '1'; } catch (e) { /* private mode: no reserve */ }
+                if (reserved) {
+                    strip.classList.add('is-reserved');
+                    strip.hidden = false;
+                }
                 function esc(v) {
                     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
                         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -569,9 +594,18 @@ import LiveStats from '../islands/LiveStats.tsx';
                             '<span class="member-facts">' + esc(factsLine) + '</span></span>' +
                             '<span class="member-actions"><a class="btn btn-primary" href="' + action.href + '">' + action.label + '</a>' +
                             '<a class="member-profile-link" href="/profile.html">Your profile</a></span>';
+                        strip.classList.remove('is-reserved');
                         strip.hidden = false;
+                        try { window.localStorage.setItem('ih-signed-in', '1'); } catch (e) { /* ignore */ }
                     })
-                    .catch(function () { /* the strip stays hidden; the page stands without it */ });
+                    .catch(function () {
+                        // No signed-in strip: drop any reserve so
+                        // the signed-out page renders exactly as
+                        // it did before arm141.
+                        strip.classList.remove('is-reserved');
+                        strip.hidden = true;
+                        try { window.localStorage.setItem('ih-signed-in', '0'); } catch (e) { /* ignore */ }
+                    });
             })();
         </script>
     </Fragment>

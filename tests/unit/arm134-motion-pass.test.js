@@ -113,20 +113,24 @@ describe('arm134 item 3: timeline popovers', () => {
     });
 });
 
-describe('arm134 item 4: rolling counter', () => {
-    test('the resting values are the true values and the roll only writes textContent', () => {
+describe('arm134 item 4: rolling counter (superseded by arm141)', () => {
+    // arm141 removed the count-up roll on the owner's consensus
+    // fixes: the figures render at their true values immediately,
+    // and the aria-hidden plus sr-only duplication the roll
+    // needed is gone with it. The arm136 live polling survives
+    // as direct value swaps. The full arm141 pins live in
+    // arm141-consensus-fixes.test.js.
+    test('the resting values are the true values', () => {
         expect(liveStats).toContain("{ value: fmt(stats.segments), label: 'Skip times' }");
         expect(liveStats).toContain("{ value: `${API_TOTAL}M`, label: 'API requests served' }");
-        expect(liveStats).toContain('el.textContent = t >= 1 ? fmt(v) : fmt(Math.round(v * eased))');
-        expect(liveStats).toContain("apiEl.textContent = t >= 1 ? `${API_TOTAL}M` : `${(API_TOTAL * eased).toFixed(1)}M`");
     });
 
-    test('the roll is once-only, short, and screen readers get the plain value', () => {
-        expect(liveStats).toContain('const ROLL_MS = 280;');
-        expect(liveStats).toContain('rolledRef.current = true;');
-        expect(liveStats).toContain('aria-hidden="true"');
-        expect(liveStats).toContain('<span class="sr-only">{cell.value}</span>');
-        expect(liveStats).toContain("window.matchMedia('(prefers-reduced-motion: reduce)').matches");
+    test('the roll and its screen-reader duplication are gone', () => {
+        expect(liveStats).not.toContain('ROLL_MS');
+        expect(liveStats).not.toContain('rolledRef');
+        expect(liveStats).not.toContain('aria-hidden="true"');
+        expect(liveStats).not.toContain('sr-only');
+        expect(liveStats).toContain('<span class="stat-num">{cell.value}</span>');
     });
 });
 
