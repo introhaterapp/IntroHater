@@ -15,4 +15,31 @@ import PageIsland from '../islands/PageIsland.tsx';
             </PageIsland>
         </div>
     </section>
+    <Fragment slot="scripts">
+        <script is:inline>
+            // Poster morph, destination half (arm134): a
+            // poster click on the catalog, a homepage rail, or
+            // the command palette leaves the show's ID in
+            // sessionStorage (site.js, ihArmPosterMorph). When
+            // it matches the show this page is rendering, the
+            // page arms its own poster slot with the matching
+            // transition name (global.css, .ih-vt-armed), so
+            // the clicked poster grows into this page's poster
+            // frame, which is on screen from the first paint in
+            // the loading skeleton. The note is single-use.
+            // Anything else (no note, a different show, no
+            // storage, a browser without cross-page
+            // transitions) leaves the page exactly as before.
+            (function () {
+                try {
+                    var note = sessionStorage.getItem('ih-vt-poster');
+                    if (!note) return;
+                    sessionStorage.removeItem('ih-vt-poster');
+                    var parts = window.location.pathname.split('/').filter(Boolean);
+                    var id = parts.length >= 2 ? decodeURIComponent(parts[1]) : '';
+                    if (id && id === note) document.documentElement.classList.add('ih-vt-armed');
+                } catch (e) { /* the morph is a nicety */ }
+            })();
+        </script>
+    </Fragment>
 </BaseLayout>

@@ -168,9 +168,16 @@ app.use((req, res, next) => {
     res.on('finish', () => {
         // req.apiKey is read at 'finish', after route auth middleware
         // has had its chance to validate a key for this request.
-        dailyStatsService.recordRequest(method, path, dailyStatsService.isKeyedRequest(req));
-        visitorCountsService.record(method, path, req);
-        liveActivityService.record(method, path, req);
+        // A browser prefetch (arm134: Astro warms page links on
+        // hover) is not a visit: none of the three visit
+        // recorders counts it, so the page-view and visitor
+        // numbers stay honest.
+        const prefetch = dailyStatsService.isPrefetchRequest(req, path);
+        if (!prefetch) {
+            dailyStatsService.recordRequest(method, path, dailyStatsService.isKeyedRequest(req));
+            visitorCountsService.record(method, path, req);
+            liveActivityService.record(method, path, req);
+        }
         // Error visibility for the event analytics: every 4xx/5xx on
         // an API route becomes an error event (endpoint normalized so
         // ids/config blobs aggregate per route). Fire-and-forget.

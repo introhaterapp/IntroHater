@@ -36,9 +36,9 @@ import LiveStats from '../islands/LiveStats.tsx';
                 <a class="player-chip" href="https://addons.mozilla.org/en-US/firefox/addon/intro-hater/"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-firefox"></use></svg>Firefox</a>
                 <a class="player-chip" href="/stremio.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-stremio"></use></svg>Stremio</a>
                 <a class="player-chip" href="/configure.html#jellyfin"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-jellyfin"></use></svg>Jellyfin</a>
-                <a class="player-chip" href="/downloads/introhater_emby_1.0.5.0.zip"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-emby"></use></svg>Emby</a>
+                <a class="player-chip" href="/downloads/introhater_emby_1.0.5.0.zip" data-astro-prefetch="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-emby"></use></svg>Emby</a>
                 <a class="player-chip" href="/configure.html#kodi"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-kodi"></use></svg>Kodi</a>
-                <a class="player-chip" href="/downloads/mpv/1.0.1/introhater.lua"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mpv"></use></svg>mpv</a>
+                <a class="player-chip" href="/downloads/mpv/1.0.1/introhater.lua" data-astro-prefetch="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mpv"></use></svg>mpv</a>
             </div>
         </div>
         {/* arm133 (design audit roadmap item 2, in the interactive
@@ -191,7 +191,19 @@ import LiveStats from '../islands/LiveStats.tsx';
                     img.src = posterUrl(imdbId);
                     img.alt = '';
                     img.loading = 'lazy';
+                    // Blur-up (arm134): the poster fades in
+                    // over the tile's paper placeholder, or
+                    // shows at once if it is already cached
+                    // (site.js owns the helper).
+                    img.classList.add('ih-fade-img');
+                    if (typeof window.ihFadeImg === 'function') window.ihFadeImg(img);
                     img.addEventListener('error', function () { img.remove(); });
+                    // Poster morph (arm134): a click names
+                    // this one poster for the cross-page
+                    // transition into the show page.
+                    a.addEventListener('click', function () {
+                        if (typeof window.ihArmPosterMorph === 'function') window.ihArmPosterMorph(img, imdbId);
+                    });
                     var tileFallback = document.createElement('span');
                     tileFallback.className = 'rail-tile-fallback';
                     tileFallback.textContent = initials(title);

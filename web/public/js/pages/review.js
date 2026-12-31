@@ -147,46 +147,80 @@
                     btn.addEventListener('click', function () {
                         var c = g.candidates[parseInt(btn.getAttribute('data-i'), 10)];
                         var value = parseInt(btn.getAttribute('data-vote'), 10);
+                        var row = btn.closest('.rq-cand');
+                        var cv = row ? row.querySelector('.rq-cvotes') : null;
+                        var oldCount = c.votes || 0;
                         card.querySelectorAll('button').forEach(function (b) { b.disabled = true; b.classList.remove('is-confirmed'); });
-                        // The vote visibly lands (arm126, design
-                        // audit section 3): the clicked button
-                        // carries a pending state while the ballot
-                        // is in flight, a confirmed fill when it
-                        // counts, and the count ticks as it changes.
-                        // The request itself is unchanged.
+                        // Instant feedback (arm134): the vote
+                        // lands on screen before the server
+                        // answers. The clicked button takes the
+                        // arm126 confirmed fill right away and
+                        // the count moves by the ballot, ticking
+                        // as it changes. If the server refuses
+                        // the ballot, both roll back to exactly
+                        // what they showed before the click and
+                        // an error toast says so. The request
+                        // itself, and the arm114 sign-in gate,
+                        // are unchanged.
                         btn.disabled = false;
-                        btn.classList.add('is-pending');
+                        btn.classList.add('is-pending', 'is-confirmed');
                         btn.setAttribute('aria-busy', 'true');
+                        function paintCount(n) {
+                            if (!cv) return;
+                            cv.innerHTML = '&middot; ' + n + (n === 1 ? ' vote' : ' votes');
+                            cv.classList.remove('tick');
+                            void cv.offsetWidth;
+                            cv.classList.add('tick');
+                        }
+                        paintCount(Math.max(0, oldCount + value));
+                        function rollback() {
+                            btn.classList.remove('is-confirmed');
+                            paintCount(oldCount);
+                        }
+                        var authFailed = false;
                         fetch('/api/v1/segments/' + encodeURIComponent(g.videoId) + '/vote', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ start: c.start, end: c.end, label: g.label, vote: value })
                         }).then(function (r) {
-                            if (r.status === 401) { authed = false; applyAuthState(); return null; }
-                            return r.ok ? r.json() : null;
+                            if (r.status === 401) { authFailed = true; authed = false; return null; }
+                            if (!r.ok) throw new Error('vote ' + r.status);
+                            return r.json();
                         }).then(function (res) {
                             btn.classList.remove('is-pending');
                             btn.removeAttribute('aria-busy');
+                            if (authFailed) {
+                                // The gate answered, not the
+                                // ballot box: undo the optimistic
+                                // paint and let the signed-out
+                                // state (note, disabled buttons)
+                                // take over, exactly as arm114
+                                // left it.
+                                rollback();
+                                card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+                                applyAuthState();
+                                return;
+                            }
                             card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
                             applyAuthState();
                             if (res && typeof res.votes === 'number') {
+                                c.votes = res.votes;
                                 btn.classList.add('is-confirmed');
-                                var row = btn.closest('.rq-cand');
-                                if (row) {
-                                    var cv = row.querySelector('.rq-cvotes');
-                                    cv.innerHTML = '&middot; ' + res.votes + (res.votes === 1 ? ' vote' : ' votes');
-                                    cv.classList.remove('tick');
-                                    void cv.offsetWidth;
-                                    cv.classList.add('tick');
-                                }
+                                paintCount(res.votes);
                                 voted[keyOf(g.videoId, g.label, c)] = value;
                                 try { localStorage.setItem('ih-review-votes', JSON.stringify(voted)); } catch (e) {}
+                                if (typeof Toast !== 'undefined') Toast.success('Vote counted.');
+                            } else {
+                                rollback();
+                                if (typeof Toast !== 'undefined') Toast.error('That vote did not go through. Please try again.');
                             }
                         }).catch(function () {
                             btn.classList.remove('is-pending');
                             btn.removeAttribute('aria-busy');
+                            rollback();
                             card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
                             applyAuthState();
+                            if (typeof Toast !== 'undefined') Toast.error('That vote did not go through. Please try again.');
                         });
                     });
                 });

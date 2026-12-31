@@ -128,6 +128,42 @@
     else init();
 })();
 
+/* Motion pass helpers (arm134), shared by the plain-script
+   surfaces (the homepage rails, the palette). The Preact
+   islands carry the same logic in web/src/islands/fadeImg.ts;
+   the two implementations must keep the same contract:
+   .ih-fade-img starts transparent over the poster's paper
+   placeholder, .is-in fades it in on load, and a poster that
+   is already cached gets .is-in.is-cached and shows at once. */
+(function () {
+    'use strict';
+
+    window.ihFadeImg = function (img) {
+        if (!img) return;
+        if (img.complete && img.naturalWidth > 0) {
+            img.classList.add('is-in', 'is-cached');
+            return;
+        }
+        img.addEventListener('load', function () { img.classList.add('is-in'); });
+        img.addEventListener('error', function () { img.classList.add('is-in'); });
+    };
+
+    /* Poster morph arming: name ONLY the poster that was
+       clicked (duplicate posters of the same show elsewhere on
+       the page stay unnamed, so transition names never clash),
+       and leave the show's ID in sessionStorage for the show
+       page, which names its own poster only when the note
+       matches the show it renders. Where cross-page view
+       transitions do not exist, both halves are inert and the
+       click is an ordinary navigation. */
+    window.ihArmPosterMorph = function (img, showId) {
+        try {
+            if (img) img.style.viewTransitionName = 'ih-poster';
+            if (showId) sessionStorage.setItem('ih-vt-poster', String(showId));
+        } catch (e) { /* private mode: the morph is a nicety */ }
+    };
+})();
+
 /* Dialog scroll lock (arm123): while any dialog is open, the page
    behind it must not scroll. iOS Safari does not honor
    overflow: hidden on the body for touch scrolling, so the lock

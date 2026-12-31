@@ -54,6 +54,31 @@ function classifyRequest(method, path) {
     return counters;
 }
 
+// True when the request is a browser prefetch rather than a
+// visit (arm134). Astro's link prefetch warms ordinary page
+// links on hover; counting those as page views would inflate
+// the very numbers the dashboard reports. Browsers mark the
+// request three ways depending on the mechanism: a Purpose or
+// Sec-Purpose of prefetch for <link rel="prefetch">, X-Moz:
+// prefetch from Firefox, and, for the fetch fallback Astro
+// uses where link prefetch is unsupported, a fetch whose
+// Sec-Fetch dest is empty and mode is cors with no user
+// activation marker (a navigation always carries dest
+// document). The path check comes first and is load-bearing:
+// the fetch-fallback header shape is also the shape of the
+// site's own API calls, and those are real requests that must
+// keep counting. A prefetch only ever targets a page, never
+// an API or docs route. Anything else is a real request.
+function isPrefetchRequest(req, path) {
+    if (path && (path.startsWith('/api/') || path.startsWith('/api-docs'))) return false;
+    const h = (req && req.headers) || {};
+    const purpose = String(h['sec-purpose'] || h.purpose || '').toLowerCase();
+    if (purpose.includes('prefetch')) return true;
+    if (String(h['x-moz'] || '').toLowerCase() === 'prefetch') return true;
+    if (h['sec-fetch-dest'] === 'empty' && h['sec-fetch-mode'] === 'cors' && !h['sec-fetch-user']) return true;
+    return false;
+}
+
 // True only when the request was authenticated with a real per-user
 // API key (src/middleware/apiAuth.js sets req.apiKey). The built-in
 // public client key gets an _id of 'public_key_<name>' and the
@@ -101,4 +126,4 @@ async function getDailyStats(days = 30) {
     return col.find({}).sort({ date: -1 }).limit(days).toArray();
 }
 
-module.exports = { hstDateKey, classifyRequest, recordRequest, getDailyStats, isKeyedRequest, buildIncrements };
+module.exports = { hstDateKey, classifyRequest, recordRequest, getDailyStats, isKeyedRequest, buildIncrements, isPrefetchRequest };

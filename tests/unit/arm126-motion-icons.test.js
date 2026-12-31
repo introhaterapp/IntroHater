@@ -98,7 +98,12 @@ describe('arm126: the motion kit (audit section 3)', () => {
 
 describe('arm126: stateful money actions (audit section 3)', () => {
     test('a vote carries pending and confirmed states, and the count ticks', () => {
-        expect(reviewJs).toContain("btn.classList.add('is-pending')");
+        // arm134 supersession: the vote now paints both states
+        // at click time (the instant-feedback optimistic paint);
+        // the confirmed state is no longer reserved for the
+        // server's answer. The choreography's pieces are the
+        // same, asserted in their new exact form.
+        expect(reviewJs).toContain("btn.classList.add('is-pending', 'is-confirmed')");
         expect(reviewJs).toContain("btn.classList.add('is-confirmed')");
         expect(reviewJs).toContain("cv.classList.add('tick')");
         expect(css).toContain('.rq-btn.is-confirmed');

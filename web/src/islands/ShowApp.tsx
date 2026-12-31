@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { fmtTime, groupSegmentsByVideo } from './EpisodeBreakdown';
 import CoverageGrid from './CoverageGrid';
+import { fadeImgRef } from './fadeImg';
 
 // Universal show page (arm110), redesigned in arm112. One built
 // page serves every /show/<id> URL; this island reads the ID from
@@ -218,7 +219,7 @@ export default function ShowApp() {
                 <div class="show-hero-inner">
                     <div class="show-poster">
                         {posterUrl && posterOk ? (
-                            <img src={posterUrl} alt={`${title} poster`} onError={() => setPosterOk(false)} />
+                            <img class="ih-fade-img" ref={fadeImgRef} src={posterUrl} alt={`${title} poster`} onError={() => setPosterOk(false)} />
                         ) : (
                             <div class="show-tile" role="img" aria-label={`${title} poster placeholder`}>
                                 <span class="show-tile-mono">{tileInitials(title)}</span>
@@ -311,7 +312,7 @@ export default function ShowApp() {
                             <a class="btn btn-primary" href={identity.imdbId ? `/contribute.html?imdb=${identity.imdbId}` : '/contribute.html'}>
                                 {identity.carried ? 'Add a timing for this show' : 'Add the first timing'}
                             </a>
-                            <a class="btn btn-secondary" href={`/api/v1/universe/${identity.canonicalId}`} target="_blank" rel="noreferrer">View in the API</a>
+                            <a class="btn btn-secondary" href={`/api/v1/universe/${identity.canonicalId}`} target="_blank" rel="noreferrer" data-astro-prefetch="false">View in the API</a>
                         </div>
                     </div>
                 </div>

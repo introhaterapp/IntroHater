@@ -148,8 +148,33 @@ export function episodeModel(showId: string, ep: any, segByVideo: Map<string, an
     return { fullId, season: ep.season, episode: ep.episode, rows, missing, absentLabels, state, scale };
 }
 
+function segStatusText(r: SegRow): string {
+    if (r.status === 'Verified') return 'Verified';
+    if (r.status === 'In review') return 'In review, not verified yet';
+    if (r.status === 'Unverified') return 'Unverified';
+    return 'Not verified yet';
+}
+
 function EpisodeDetail({ model }: { model: EpModel }) {
     const timed = model.rows.filter((r) => typeof r.start === 'number' && typeof r.end === 'number');
+    // Timeline popovers (arm134): hovering, focusing, or
+    // tapping a segment opens a small card with the facts the
+    // bar alone cannot say (label, start and end, length,
+    // verified state). The segments are keyboard-focusable,
+    // Escape closes the card, and the card is clamped inside
+    // the detail panel so a phone never clips it. The full
+    // facts also ride on each segment's aria-label, so the
+    // popover is never the only way to read them.
+    // Hover (and focus) opens transiently; a click or tap
+    // pins the card open, and a second click closes it. The
+    // two are kept apart because a tap fires mouseenter
+    // before click, which would otherwise open and instantly
+    // close the card it meant to pin.
+    const [hoverSeg, setHoverSeg] = useState<number | null>(null);
+    const [pinSeg, setPinSeg] = useState<number | null>(null);
+    const openSeg = pinSeg !== null ? pinSeg : hoverSeg;
+    const openRow = openSeg !== null ? timed[openSeg] : null;
+    const closeAll = () => { setHoverSeg(null); setPinSeg(null); };
     return (
         <div class="cov-detail">
             <div class="cov-detail-head">
@@ -158,18 +183,46 @@ function EpisodeDetail({ model }: { model: EpModel }) {
             </div>
             {timed.length > 0 && (
                 <div>
-                    <div class="tl" role="img" aria-label={`Skip timeline for season ${model.season} episode ${model.episode}`}>
-                        {timed.map((r, i) => (
-                            <span
-                                key={i}
-                                class={`tl-seg${r.status === 'Verified' ? ' is-verified' : ''}`}
+                    <div
+                        class="tl-wrap"
+                        onMouseLeave={() => setHoverSeg(null)}
+                        onKeyDown={(e: KeyboardEvent) => {
+                            if (e.key === 'Escape') closeAll();
+                        }}
+                    >
+                        <div class="tl" role="img" aria-label={`Skip timeline for season ${model.season} episode ${model.episode}`}>
+                            {timed.map((r, i) => (
+                                <span
+                                    key={i}
+                                    class={`tl-seg${r.status === 'Verified' ? ' is-verified' : ''}`}
+                                    style={{
+                                        left: `${((r.start || 0) / model.scale) * 100}%`,
+                                        width: `${Math.max(1.2, (((r.end || 0) - (r.start || 0)) / model.scale) * 100)}%`,
+                                    }}
+                                    tabIndex={0}
+                                    aria-label={`${r.label}, ${fmtTime(r.start || 0)} to ${fmtTime(r.end || 0)}, ${fmtTime((r.end || 0) - (r.start || 0))} long, ${segStatusText(r).toLowerCase()}`}
+                                    onMouseEnter={() => setHoverSeg(i)}
+                                    onFocus={() => setHoverSeg(i)}
+                                    onBlur={() => setHoverSeg(null)}
+                                    onClick={() => setPinSeg(pinSeg === i ? null : i)}
+                                />
+                            ))}
+                        </div>
+                        {openRow && (
+                            <div
+                                class="tl-pop"
+                                role="tooltip"
                                 style={{
-                                    left: `${((r.start || 0) / model.scale) * 100}%`,
-                                    width: `${Math.max(1.2, (((r.end || 0) - (r.start || 0)) / model.scale) * 100)}%`,
+                                    left: `clamp(84px, ${((((openRow.start || 0) + (openRow.end || 0)) / 2) / model.scale) * 100}%, calc(100% - 84px))`,
                                 }}
-                                title={`${r.label} ${fmtTime(r.start || 0)} – ${fmtTime(r.end || 0)}`}
-                            />
-                        ))}
+                            >
+                                <strong>{openRow.label}</strong>{' '}
+                                {fmtTime(openRow.start || 0)} – {fmtTime(openRow.end || 0)}
+                                <span class="tl-pop-meta">
+                                    {fmtTime((openRow.end || 0) - (openRow.start || 0))} long · {segStatusText(openRow)}
+                                </span>
+                            </div>
+                        )}
                     </div>
                     <div class="tl-axis"><span>0:00</span><span>{fmtTime(model.scale)}</span></div>
                 </div>

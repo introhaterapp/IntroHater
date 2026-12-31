@@ -258,6 +258,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 btn.disabled = true;
                 btn.classList.add('is-pending');
                 btn.textContent = 'Sending...';
+                let sent = false;
                 try {
                     const segmentType = document.getElementById('segmentType').value;
                     const res = await fetch('/api/submit', {
@@ -274,6 +275,17 @@ document.addEventListener('DOMContentLoaded', () => {
                         })
                     });
                     if (res.ok) {
+                        sent = true;
+                        // Instant feedback (arm134): the button
+                        // itself confirms with the check before
+                        // the dialog closes, alongside the toast
+                        // below. On any refusal the form simply
+                        // stays as typed (nothing below clears a
+                        // field on the failure paths), and the
+                        // error toast carries the news.
+                        btn.classList.remove('is-pending');
+                        btn.classList.add('is-confirmed');
+                        btn.innerHTML = '<svg class="icon" width="15" height="15" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Sent';
                         const data = await res.json().catch(() => ({}));
                         // The player hand-off draft is consumed only
                         // now: an accepted submission. Anything short
@@ -286,7 +298,10 @@ document.addEventListener('DOMContentLoaded', () => {
                             const where = isSeries && season && episode ? ` for S${season} E${episode}` : '';
                             showMessage(`Thanks! Your ${segmentType} timing${where} is in the review queue. It goes live once a moderator checks it.`, 'success');
                         }
-                        closeSubmit();
+                        // A short beat on the confirmed state
+                        // before the dialog closes, so the check
+                        // registers instead of flashing past.
+                        setTimeout(closeSubmit, 500);
                         // Clear form inputs for next submission
                         document.getElementById('skipStart').value = '';
                         document.getElementById('skipEnd').value = '';
@@ -304,9 +319,19 @@ document.addEventListener('DOMContentLoaded', () => {
                     showMessage("Network error. Please try again.");
                 }
                 finally {
-                    btn.disabled = false;
-                    btn.classList.remove('is-pending');
-                    btn.textContent = 'Submit for review';
+                    if (sent) {
+                        // Restore the button once the dialog
+                        // has closed on the confirmed state.
+                        setTimeout(() => {
+                            btn.disabled = false;
+                            btn.classList.remove('is-confirmed');
+                            btn.textContent = 'Submit for review';
+                        }, 650);
+                    } else {
+                        btn.disabled = false;
+                        btn.classList.remove('is-pending');
+                        btn.textContent = 'Submit for review';
+                    }
                 }
             };
             // --- Global Modal Close ---

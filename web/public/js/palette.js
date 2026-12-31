@@ -121,6 +121,16 @@
 
     function activate(it) {
         if (it.recent) saveRecent(it.recent);
+        // Poster morph (arm134): opening a show result names
+        // its thumbnail for the cross-page transition into the
+        // show page, the same arming the catalog and the rails
+        // do (site.js owns the helper). Page entries have no
+        // poster and skip this; anything failing here leaves
+        // an ordinary navigation.
+        var showMatch = /^\/show\/([^/?#]+)/.exec(it.href || '');
+        if (showMatch && typeof window.ihArmPosterMorph === 'function') {
+            window.ihArmPosterMorph(it.el ? it.el.querySelector('.palette-thumb img') : null, decodeURIComponent(showMatch[1]));
+        }
         close();
         window.location.href = it.href;
     }

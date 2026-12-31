@@ -4,7 +4,7 @@
             <div class="text-center mb-16">
                 <p class="text-3xl" style="font-weight: 700; margin: 0 0 8px;">My Profile</p>
                 <p class="page-hero-note">Sign in and your profile is your account, the same one your signed-in skips are credited to.</p>
-                <a href="/login" class="btn btn-primary w-full justify-center mt-10">Continue to sign in</a>
+                <a href="/login" data-astro-prefetch="false" class="btn btn-primary w-full justify-center mt-10">Continue to sign in</a>
                 <p class="page-hero-note mt-10">The next screen offers Google and GitHub. Signed in on another tab? Refresh this page.</p>
             </div>
         </div>
@@ -42,7 +42,7 @@
                             <p class="hint-line">The name on your account. On the leaderboard you appear under your stored display name; until one is stored, a generated pseudonym stands in for you.</p>
                             <p>Rank: <span id="userRank">#-</span><span id="joinDateWrap"> · Member since <span id="joinDate">-</span></span></p>
                         </div>
-                        <a href="/logout" class="btn btn-secondary ml-auto">Sign out</a>
+                        <a href="/logout" data-astro-prefetch="false" class="btn btn-secondary ml-auto">Sign out</a>
                     </div>
 
 

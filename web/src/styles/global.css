@@ -1528,6 +1528,10 @@ body.scroll-locked .page-main { z-index: 60; }
 }
 .rq-btn.is-pending { display: inline-flex; align-items: center; gap: 6px; }
 .rq-btn.is-confirmed { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+/* arm134: the same confirmed fill serves the Contribute submit
+   button, which pairs it with the drawn check while the success
+   toast is up. */
+.btn.is-confirmed { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .rq-cvotes { display: inline-block; }
 .rq-cvotes.tick { animation: ih-tick 0.35s var(--ease) both; }
 @keyframes ih-tick { 0% { transform: scale(1); } 40% { transform: scale(1.18); color: var(--accent-text); } 100% { transform: scale(1); } }
@@ -1754,4 +1758,70 @@ body.scroll-locked .page-main { z-index: 60; }
     .play-tabbar a .icon { width: 20px; height: 20px; }
     .play-tabbar a[aria-current="page"] { color: var(--accent-text); }
     .section-play { padding-bottom: 84px; }
+}
+
+/* Motion pass (arm134). Every animation in this block runs
+   300ms or less, stands down under prefers-reduced-motion, and
+   degrades to the pre-arm134 behavior where the browser cannot
+   do it: the classes below are only ever added by the scripts
+   that drive them, so a browser (or a script failure) that
+   never adds them renders the page exactly as before. */
+
+/* Blur-up posters: a poster image starts transparent over its
+   box's paper placeholder (the #ece5d3 the poster boxes already
+   paint, at the fixed 2:3 shape they already keep, so nothing
+   shifts as art arrives) and fades in when it loads. A poster
+   that is already cached is marked is-cached by the same
+   helper and shows at once, with no fade. */
+.ih-fade-img { opacity: 0; transition: opacity 0.25s ease; }
+.ih-fade-img.is-in { opacity: 1; }
+.ih-fade-img.is-cached { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+    .ih-fade-img { transition: none; }
+}
+
+/* Timeline popovers (show pages): the popover floats under the
+   episode timeline, centered on its segment and clamped by the
+   inline left the island computes, so it stays inside the
+   detail card on a phone instead of running off the edge. The
+   timeline bar itself keeps its overflow hidden; the popover
+   lives in the wrap outside it. */
+.tl-wrap { position: relative; }
+.tl-seg { cursor: pointer; }
+.tl-seg:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.tl-pop {
+    position: absolute; top: calc(100% + 6px); z-index: 30;
+    transform: translateX(-50%);
+    width: max-content; max-width: min(240px, 86vw);
+    background: var(--text); color: var(--bg);
+    border-radius: 8px; padding: 7px 10px;
+    font-size: var(--fs-13); line-height: 1.45;
+    box-shadow: 0 8px 22px rgba(29, 26, 22, 0.28);
+    pointer-events: none;
+    animation: tl-pop-in 0.18s ease both;
+}
+.tl-pop strong { font-weight: 700; }
+.tl-pop .tl-pop-meta { display: block; color: #d8d2c4; font-family: var(--mono); font-size: var(--fs-12); }
+@keyframes tl-pop-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .tl-pop { animation: none; }
+}
+
+/* Poster morph (arm134): native cross-page view transitions,
+   no client router. Navigation is opted in for every page, but
+   the root snapshot pair is set to no animation, so an ordinary
+   navigation renders exactly as it did before. The only named
+   element is the show poster, and only on a click that armed
+   it: the source script names the one clicked poster
+   ih-poster and leaves a note for the show page, whose inline
+   script names its own poster only when that note matches the
+   show it is rendering. Browsers without cross-page
+   transitions ignore all of this and navigate as today. */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-group(ih-poster) { animation-duration: 0.28s; }
+.ih-vt-armed .show-poster img, .ih-vt-armed .show-poster-skl { view-transition-name: ih-poster; }
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(root), ::view-transition-new(root),
+    ::view-transition-group(ih-poster) { animation: none; }
 }

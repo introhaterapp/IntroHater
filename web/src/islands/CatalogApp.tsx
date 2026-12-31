@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { queryFromSearch } from './catalogQuery';
+import { fadeImgRef } from './fadeImg';
 
 // Catalog (arm108 table, arm111 ID chips, arm112 title links,
 // arm117 quick-look and row posters, arm125 poster grid default
@@ -45,7 +46,10 @@ function tileInitials(title: string): string {
 // Metahub poster with the arm112 fallback behavior: art that is
 // missing or fails to load becomes a designed tile with the
 // show's initials, never a broken image. The box has a fixed
-// size in CSS, so rows never shift as posters arrive.
+// size in CSS, so rows never shift as posters arrive. arm134:
+// the image also blur-up fades over the box's paper placeholder
+// (fadeImg.ts), unless it is already cached, in which case it
+// simply shows.
 function Poster({ id, title, sizeClass }: { id: string; title: string; sizeClass: string }) {
     const [failed, setFailed] = useState(false);
     const usable = /^tt\d+$/.test(id) && !failed;
@@ -53,6 +57,8 @@ function Poster({ id, title, sizeClass }: { id: string; title: string; sizeClass
         <span class={`poster-box ${sizeClass}`} aria-hidden="true">
             {usable ? (
                 <img
+                    class="ih-fade-img"
+                    ref={fadeImgRef}
                     src={`https://images.metahub.space/poster/medium/${id}/img`}
                     alt=""
                     loading="lazy"
@@ -87,6 +93,19 @@ function CoverageBar({ coverage }: { coverage: Coverage | null }) {
             </span>
         </span>
     );
+}
+
+// Poster morph arming (arm134): a click on a grid card's
+// poster names that one poster for the cross-page transition
+// and leaves the show's ID for the show page to match against
+// (site.js owns the helper; the CSS and the show page own the
+// rest). Any failure here, or a browser without cross-page
+// transitions, leaves an ordinary navigation.
+function armMorph(e: Event, id: string) {
+    const w = window as unknown as { ihArmPosterMorph?: (img: Element | null, showId: string) => void };
+    if (typeof w.ihArmPosterMorph !== 'function') return;
+    const link = e.currentTarget as HTMLElement | null;
+    w.ihArmPosterMorph(link ? link.querySelector('img') : null, id);
 }
 
 const SORT_OPTIONS: { key: string; label: string }[] = [
@@ -379,7 +398,7 @@ export default function CatalogApp() {
                             )}
                             {rows.map((row) => (
                                 <article class="catalog-card" key={row[4]}>
-                                    <a class="catalog-card-poster" href={`/show/${row[4]}`} aria-label={row[0]}>
+                                    <a class="catalog-card-poster" href={`/show/${row[4]}`} aria-label={row[0]} onClick={(e) => armMorph(e, row[4])}>
                                         <Poster id={row[4]} title={row[0]} sizeClass="poster-card" />
                                     </a>
                                     <div class="catalog-card-body">

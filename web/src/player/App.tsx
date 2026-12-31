@@ -672,7 +672,7 @@ export default function App() {
   const streamCompleteRef = useRef(false);
   const pictureRef = useRef(false);
   // Long-lived media and binge listeners need the current account and view.
-  const handlers = { view, switchToNext, failAndAdvance, onPicture, gatherCandidates, rankFor, resolveCandidate, provider: connect.provider, markingOpen: !!mark, markingLabel: mark ? mark.draft.label : null, showMarkToast };
+  const handlers = { view, switchToNext, failAndAdvance, onPicture, gatherCandidates, rankFor, resolveCandidate, provider: connect.provider, markingOpen: !!mark, markingLabel: mark ? mark.draft.label : null, showMarkToast, skipByKey, openMark };
   const latest = useRef(handlers);
   latest.current = handlers;
   markRef.current = mark;
@@ -2740,6 +2740,106 @@ export default function App() {
     setPromptSeg(null);
   }
 
+  /* ---------------- Keyboard shortcuts (arm134) ----------------
+     S skips the segment under the playhead; M opens Live Mark.
+     The audit against everything that already owns keys:
+     - Live Mark's dock (components/MarkDock) listens for
+       Escape, Ctrl+Enter, I and O (capture), [ and ] (nudge),
+       , and . (frame step), and P (preview). None of those is
+       S or M, and this handler stands down entirely while
+       marking is open, so the two maps never compete.
+     - The seek slider owns its arrows, Home, and End through
+       its own key handler; the video toggles play on click;
+       the controls are buttons. None of them uses letters.
+     - Modifier combos (Ctrl, Cmd, Alt) always pass through,
+       and so does any keystroke aimed at a text field, the
+       same typing guard the dock uses. */
+
+  function skipByKey() {
+    const v = videoRef.current;
+    if (!v || !engineRef.current) return;
+    // A prompt on screen is the current segment asking: S is
+    // its button, with the button's exact behavior.
+    if (promptSeg) {
+      confirmPrompt();
+      return;
+    }
+    const t = v.currentTime;
+    const segs = engineRef.current.getSegments();
+    const seg =
+      segs.find((s) => t >= s.start && t < s.end) ||
+      segs.find((s) => t >= s.promptStart && t < s.promptEnd);
+    if (!seg) return;
+    v.currentTime = engineRef.current.confirmSkip(
+      seg,
+      streamingRef.current && !streamCompleteRef.current ? null : v.duration || null,
+    );
+  }
+
+  const [keyHint, setKeyHint] = useState(false);
+  const keyHintTimer = useRef<number | null>(null);
+
+  function dismissKeyHint() {
+    setKeyHint(false);
+    try {
+      localStorage.setItem('ih-key-hint-v1', '1');
+    } catch {
+      /* private mode: the chip may show again next time */
+    }
+    if (keyHintTimer.current) {
+      clearTimeout(keyHintTimer.current);
+      keyHintTimer.current = null;
+    }
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (latest.current.view.kind !== 'watch') return;
+      if (latest.current.markingOpen) return;
+      const k = e.key;
+      if (k === 's' || k === 'S') {
+        e.preventDefault();
+        latest.current.skipByKey();
+        dismissKeyHint();
+      } else if (k === 'm' || k === 'M') {
+        e.preventDefault();
+        latest.current.openMark();
+        dismissKeyHint();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The hint chip: the first watch visit on a desktop (fine
+  // pointer, room for a keyboard) shows it once, over the
+  // picture's lower left, and it dismisses itself after a few
+  // seconds or on the first use of either key. Touch devices
+  // never see it; the keys are a desktop affordance.
+  useEffect(() => {
+    if (view.kind !== 'watch') return;
+    let seen = true;
+    try {
+      seen = !!localStorage.getItem('ih-key-hint-v1');
+    } catch {
+      seen = true;
+    }
+    if (seen) return;
+    const desktop =
+      window.matchMedia && window.matchMedia('(min-width: 900px) and (pointer: fine)').matches;
+    if (!desktop) return;
+    setKeyHint(true);
+    keyHintTimer.current = window.setTimeout(dismissKeyHint, 6500);
+    return () => {
+      if (keyHintTimer.current) clearTimeout(keyHintTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.kind]);
+
   /* ---------------- Live Mark (arm132) ---------------- */
 
   function showMarkToast(text: string, action?: { label: string; fn: () => void }) {
@@ -3219,6 +3319,17 @@ export default function App() {
                   : skipToastText(previewToast.seg.label)}
               </span>
               <button onClick={undoPreview}>Undo</button>
+            </div>
+          )}
+          {keyHint && !mark && (
+            <div className="keyHint" role="status">
+              <span>
+                <kbd>S</kbd> Skip
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <kbd>M</kbd> Mark
+              </span>
             </div>
           )}
           {mark && watchTarget && (

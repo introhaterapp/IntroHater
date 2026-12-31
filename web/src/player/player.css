@@ -545,6 +545,26 @@
   display: block;
   background: var(--panel2);
 }
+/* Blur-up posters (arm134): the same contract as the site's
+   .ih-fade-img, in the player's own sheet and tokens. The
+   tile's box is already a fixed 2:3 over --panel2, so the
+   fade is the only motion; a cached poster is marked
+   is-cached and shows at once. */
+.ihp .posterTile img.ih-fade-img {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.ihp .posterTile img.ih-fade-img.is-in {
+  opacity: 1;
+}
+.ihp .posterTile img.ih-fade-img.is-cached {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ihp .posterTile img.ih-fade-img {
+    transition: none;
+  }
+}
 .ihp .posterTile .ptBody {
   padding: 8px 10px;
 }
@@ -845,6 +865,47 @@
   padding: 5px 12px;
   font-weight: 700;
   cursor: pointer;
+}
+/* Keyboard hint chip (arm134): shown once, on desktop only,
+   the first time the watch view opens. It sits in the same
+   lower band as the skip prompt, on the left where no other
+   control lives, and it is gone for good after its first
+   showing (App.tsx owns the flag). */
+.ihp .keyHint {
+  position: absolute;
+  left: 16px;
+  bottom: 96px;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #f3eee6;
+  background: rgba(18, 17, 16, 0.94);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  animation: key-hint-in 0.25s ease both;
+}
+.ihp .keyHint kbd {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 5px;
+  padding: 1px 6px;
+  margin-right: 5px;
+}
+@keyframes key-hint-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ihp .keyHint {
+    animation: none;
+  }
 }
 .ihp .panelNote {
   border: 1px solid var(--border);

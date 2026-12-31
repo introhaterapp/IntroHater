@@ -11,6 +11,7 @@ import type { ShowResult } from '../lib/player/types';
 import type { ContinueEntry } from '../lib/player/state';
 import { fmtTime } from '../lib/debrid/parse';
 import type { CloudMatch, PlayerApi } from './shared';
+import { fadeImgRef } from '../../islands/fadeImg';
 
 interface HomeProps {
   api: PlayerApi;
@@ -119,7 +120,7 @@ export default function Home(props: HomeProps) {
       <div className="gridPosters">
         {grid.map((s) => (
           <button className="posterTile" key={s.imdbId} onClick={() => api.openShow(s.imdbId)}>
-            {s.poster ? <img src={s.poster} alt="" loading="lazy" onError={hideBroken} /> : null}
+            {s.poster ? <img className="ih-fade-img" ref={fadeImgRef} src={s.poster} alt="" loading="lazy" onError={hideBroken} /> : null}
             <div className="ptBody">
               <div className="ptTitle" title={s.title}>{s.title}</div>
               <div className="muted" style={{ marginTop: 3 }}>

@@ -40,8 +40,8 @@
     }
 
     function renderSignedOut() {
-        if (slot) slot.innerHTML = '<a href="/login">Sign in</a>';
-        if (drawerSlot) drawerSlot.innerHTML = '<a href="/login">Sign in</a>';
+        if (slot) slot.innerHTML = '<a href="/login" data-astro-prefetch="false">Sign in</a>';
+        if (drawerSlot) drawerSlot.innerHTML = '<a href="/login" data-astro-prefetch="false">Sign in</a>';
     }
 
     function renderSignedIn(user) {
@@ -60,7 +60,7 @@
                 '</span>' +
                 '<a href="/profile.html">Profile</a>' +
                 '<a href="/api-keys.html">API keys</a>' +
-                '<a href="/logout">Sign out</a>' +
+                '<a href="/logout" data-astro-prefetch="false">Sign out</a>' +
                 '</span></span>';
             var chip = document.getElementById('accountChip');
             var menu = document.getElementById('accountMenu');
@@ -106,7 +106,7 @@
                 '<span class="account-name">' + escHtml(name) + '</span></div>' +
                 '<a href="/profile.html">Profile</a>' +
                 '<a href="/api-keys.html">API keys</a>' +
-                '<a href="/logout">Sign out</a>';
+                '<a href="/logout" data-astro-prefetch="false">Sign out</a>';
             // These links land after nav.js bound the drawer's
             // close-on-click handlers, so bind the same behavior
             // here: following one closes the drawer behind it.
