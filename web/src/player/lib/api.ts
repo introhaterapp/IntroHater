@@ -7,6 +7,10 @@
  * cookie (the identity is the session subject, never a debrid key
  * or any credential the player holds). arm137 added the door's
  * absence shape ({ absent: true, label }) beside segment times.
+ * arm138 adds the door's series shape: the same submission with
+ * applyToSeries set, which the server stores as one series
+ * timing (held for review before it serves, like the door has
+ * always treated series submissions).
  *
  * Read paths are KEYLESS against the production API:
  *   GET https://introhater.com/api/stats
@@ -132,6 +136,10 @@ export interface SubmitSegmentPayload {
   label: string;
   /** The playing file's real duration, when finite. */
   sourceDuration?: number | null;
+  /** Series apply (arm138): store this timing as a series
+   * timing for the whole show instead of one episode. Only ever
+   * set from the series-apply confirm, never by default. */
+  applyToSeries?: boolean;
 }
 
 export type SubmitSegmentResult =
@@ -176,6 +184,9 @@ export async function submitSegmentSession(
     payload.sourceDuration > 0
   ) {
     body.sourceDuration = round3(payload.sourceDuration);
+  }
+  if (payload.applyToSeries === true) {
+    body.applyToSeries = true;
   }
   let res: Awaited<ReturnType<FetchFn>> | null = null;
   try {

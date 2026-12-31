@@ -21,6 +21,8 @@ interface SettingsProps {
   onAutoSkip: (on: boolean) => void;
   allow4k: boolean;
   onAllow4k: (on: boolean) => void;
+  haptics: boolean;
+  onHaptics: (on: boolean) => void;
 }
 
 function relTime(at: number): string {
@@ -158,6 +160,10 @@ export default function SettingsPanel(props: SettingsProps) {
         <label className="toggle">
           <input type="checkbox" checked={props.allow4k} onChange={(ev) => props.onAllow4k(ev.currentTarget.checked)} />
           Prefer 4K streams when available (off means 1080p is the top pick)
+        </label>
+        <label className="toggle">
+          <input type="checkbox" checked={props.haptics} onChange={(ev) => props.onHaptics(ev.currentTarget.checked)} />
+          Vibrate when marking a timing (where the device supports it)
         </label>
         <p className="note">
           Manual episode override lives in the source picker on each episode row (the ... button), for the rare file

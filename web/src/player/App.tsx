@@ -61,22 +61,27 @@ import {
 import { classifySegment, SeekEvidence } from './lib/player/confidence';
 import { PlayerEngine, type EngineSegment, type LocalSegmentInput } from './lib/player/engine';
 import {
+  countEpisodeGroups,
   draftComplete,
   draftSummary,
   evaluateDraft,
   fmtTenths,
+  groupEpisodesBySeason,
   listMarkDrafts,
   loadMarkDraft,
+  markBuzz,
   newMarkDraftId,
   removeMarkDraft,
+  setMarkHapticsEnabled,
   setMarkResume,
   takeMarkResumeDraft,
   upsertMarkDraft,
   type MarkDraft,
+  type SeasonEpisodeGroup,
   type SegmentSpan,
   type StoredMarkDraft,
 } from './lib/player/marking';
-import MarkDock, { type MarkFeedback } from './components/MarkDock';
+import MarkDock, { SeriesApplyDock, type MarkFeedback } from './components/MarkDock';
 import { BingeMachine } from './lib/player/binge';
 import { identifyFile } from './lib/player/identify';
 import {
@@ -458,6 +463,7 @@ export default function App() {
   const [addonsVersion, setAddonsVersion] = useState(0);
   const [autoSkip, setAutoSkip] = useState(true);
   const [allow4k, setAllow4k] = useState(false);
+  const [haptics, setHaptics] = useState(true);
   const [cwEntries, setCwEntries] = useState<ContinueEntry[]>([]);
   const [cloudMatches, setCloudMatches] = useState<CloudMatch[]>([]);
   const [unsortedRows, setUnsortedRows] = useState<FileRow[]>([]);
@@ -505,6 +511,19 @@ export default function App() {
   const [markDrafts, setMarkDrafts] = useState<StoredMarkDraft[]>([]);
   const [absenceSending, setAbsenceSending] = useState(false);
   const [myAbsences, setMyAbsences] = useState<{ label: string }[]>([]);
+  // Phase 3 (arm138): series apply. The confirm sheet's state:
+  // the just-submitted timing it would fan out, the episode list
+  // it names (loaded when the sheet opens, so the send stays
+  // behind the list), and the round trip's honest outcome.
+  const [seriesApply, setSeriesApply] = useState<{
+    seg: { label: string; start: number; end: number };
+    refDuration: number | null;
+    status: 'loading' | 'ready' | 'error';
+    groups: SeasonEpisodeGroup[];
+    total: number;
+    sending: boolean;
+    note: string | null;
+  } | null>(null);
   // The Contribute page's hand-off (arm137): /play.html?show=tt…&s=&e=
   // opens the player's show page on that season, episode lit.
   const [deepFocus, setDeepFocus] = useState<{ season: number | null; episode: number | null } | null>(
@@ -521,6 +540,7 @@ export default function App() {
     setMarkFeedback(null);
     setMarkSending(false);
     setAbsenceSending(false);
+    setSeriesApply(null);
     setMyAbsences([]);
     setPreviewToast(null);
     mineRef.current = [];
@@ -820,6 +840,8 @@ export default function App() {
       setAutoSkip(on);
       engineRef.current!.autoSkip = on;
       setAllow4k(settings.allow4k);
+      setHaptics(settings.haptics);
+      setMarkHapticsEnabled(settings.haptics);
       setProbeBadges(badges);
       failuresRef.current = failures;
       setPickerFailures(failures);
@@ -3126,11 +3148,7 @@ export default function App() {
       setMarkDrafts(remaining);
       setRestoredDraft(remaining[remaining.length - 1] ?? null);
       setMark(null);
-      try {
-        navigator.vibrate?.([15, 40, 15]);
-      } catch {
-        /* no vibration API: a safe no-op */
-      }
+      markBuzz([15, 40, 15]);
       const label = draft.label;
       showMarkToast(
         label +
@@ -3211,6 +3229,92 @@ export default function App() {
     } else {
       showMarkToast('Could not send. Your draft is saved here.');
       setMarkFeedback({ kind: 'network', at: Date.now() });
+    }
+  }
+
+  /**
+   * Series apply (Phase 3, spec 8.4): a deliberate action on a
+   * timing this viewer just submitted ("This timing fits the
+   * whole series" on its skip-list row). Opening it only loads
+   * the show's episode list; the confirm sheet names every
+   * episode the series timing would cover, and nothing is sent
+   * until Apply is pressed there. The send rides the door the
+   * server already had: the same POST /api/submit with
+   * applyToSeries set, stored as one series timing and held
+   * for review before it serves. Cancelling sends nothing, and
+   * the action is offered nowhere else: never suggested, never
+   * a default.
+   */
+  function openSeriesApply(seg: EngineSegment) {
+    const target = currentTargetRef.current;
+    if (!target) return;
+    setSeriesApply({
+      seg: { label: seg.label, start: seg.start, end: seg.end },
+      refDuration: seg.referenceDuration ?? null,
+      status: 'loading',
+      groups: [],
+      total: 0,
+      sending: false,
+      note: null,
+    });
+    void (async () => {
+      const show = await fetchShowEpisodes(target.imdbId).catch(() => null);
+      setSeriesApply((cur) => {
+        if (!cur) return cur;
+        if (!show) return { ...cur, status: 'error' };
+        const groups = groupEpisodesBySeason(show.episodes);
+        return { ...cur, status: 'ready', groups, total: countEpisodeGroups(groups) };
+      });
+    })();
+  }
+
+  async function confirmSeriesApply() {
+    const target = currentTargetRef.current;
+    const cur = seriesApply;
+    if (!target || !cur || cur.sending || cur.status !== 'ready' || cur.total <= 1) return;
+    setSeriesApply({ ...cur, sending: true, note: null });
+    const res = await submitSegmentSession({
+      imdbID: target.imdbId,
+      season: target.season,
+      episode: target.episode,
+      start: cur.seg.start,
+      end: cur.seg.end,
+      label: cur.seg.label,
+      sourceDuration: cur.refDuration,
+      applyToSeries: true,
+    });
+    if (res.kind === 'stored') {
+      setSeriesApply(null);
+      showMarkToast(
+        'Series timing sent for ' + target.showTitle + '. It goes to review before it serves.',
+      );
+    } else if (res.kind === 'duplicate') {
+      setSeriesApply(null);
+      showMarkToast(
+        'A series ' +
+          cur.seg.label +
+          ' timing like this is already on file for ' +
+          target.showTitle +
+          '.',
+      );
+    } else if (res.kind === 'invalid') {
+      setSeriesApply((c) => (c ? { ...c, sending: false, note: res.error } : c));
+    } else if (res.kind === 'rate') {
+      setSeriesApply((c) =>
+        c
+          ? {
+              ...c,
+              sending: false,
+              note: 'Easy there, that is a lot of timings at once. Wait a few minutes, then send this one.',
+            }
+          : c,
+      );
+    } else if (res.kind === 'auth') {
+      setSeriesApply((c) => (c ? { ...c, sending: false, note: 'Sign in to send this in.' } : c));
+    } else {
+      setSeriesApply((c) =>
+        c ? { ...c, sending: false, note: 'Could not send. Nothing was applied.' } : c,
+      );
     }
   }
 
@@ -3417,6 +3521,15 @@ export default function App() {
                 await savePlayerSettings(kv, { ...s, allow4k: on });
               })();
             }}
+            haptics={haptics}
+            onHaptics={(on) => {
+              setHaptics(on);
+              setMarkHapticsEnabled(on);
+              void (async () => {
+                const s = await loadPlayerSettings(kv);
+                await savePlayerSettings(kv, { ...s, haptics: on });
+              })();
+            }}
           />
         </div>
       )}
@@ -3558,6 +3671,19 @@ export default function App() {
               onPreviewCancel={() => engineRef.current!.disarmPreview()}
               onUseTheirs={useTheirs}
               notify={(text) => showMarkToast(text)}
+            />
+          )}
+          {seriesApply && watchTarget && (
+            <SeriesApplyDock
+              showTitle={watchTarget.showTitle}
+              seg={seriesApply.seg}
+              status={seriesApply.status}
+              groups={seriesApply.groups}
+              total={seriesApply.total}
+              sending={seriesApply.sending}
+              note={seriesApply.note}
+              onConfirm={() => void confirmSeriesApply()}
+              onCancel={() => setSeriesApply(null)}
             />
           )}
           {needsTap && (
@@ -3967,6 +4093,15 @@ export default function App() {
                           : 'Asks first'
                       : 'Button only'}
                 </span>
+                {s.mine && (
+                  <button
+                    type="button"
+                    className="seriesApplyBtn"
+                    onClick={() => openSeriesApply(s)}
+                  >
+                    This timing fits the whole series
+                  </button>
+                )}
               </div>
             ))}
           </div>

@@ -211,11 +211,16 @@ const SETTINGS_KEY = 'ihPlayer.settings';
 
 export interface PlayerSettings {
   allow4k: boolean;
+  /** Live Mark haptics (arm138): on unless the viewer turned
+   * them off. Settings files saved before the toggle existed
+   * have no field and read as on, matching the behavior those
+   * viewers already had. */
+  haptics: boolean;
 }
 
 export async function loadPlayerSettings(kv: KV): Promise<PlayerSettings> {
   const raw = (await kv.get(SETTINGS_KEY)) as Partial<PlayerSettings> | undefined;
-  return { allow4k: raw?.allow4k === true };
+  return { allow4k: raw?.allow4k === true, haptics: raw?.haptics !== false };
 }
 
 export async function savePlayerSettings(kv: KV, s: PlayerSettings): Promise<void> {

@@ -12,7 +12,11 @@
  * ~/workspace/introhater-live-submit-design.md. Phase 2 adds the
  * absence row under the label chips, the zoomed draggable
  * timeline strip, boundary snapping (fine-tuning only, never a
- * live capture), and the per-episode draft list.
+ * live capture), and the per-episode draft list. Phase 3
+ * (arm138) routes the capture pulse through the marking
+ * module's haptics gate (the settings toggle), adds the
+ * shortcut help overlay (?), and adds the series-apply confirm
+ * sheet at the bottom of this file.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlayTarget } from './shared';
@@ -26,6 +30,7 @@ import {
   fmtTenths,
   frameStepSeconds,
   isAbsenceLabel,
+  markBuzz,
   nudgeBoundary,
   parseMarkTime,
   snapBoundary,
@@ -33,6 +38,7 @@ import {
   timeToStripX,
   zoomWindowFor,
   type MarkDraft,
+  type SeasonEpisodeGroup,
   type SegmentSpan,
   type StoredMarkDraft,
 } from '../lib/player/marking';
@@ -77,14 +83,6 @@ interface MarkDockProps {
   onPreviewCancel: () => void;
   onUseTheirs: (seg: SegmentSpan) => void;
   notify: (text: string) => void;
-}
-
-function buzz(pattern: number | number[]): void {
-  try {
-    navigator.vibrate?.(pattern);
-  } catch {
-    /* no vibration API (iOS Safari): a safe no-op by design */
-  }
 }
 
 function FlagIcon(props: { filled?: boolean }) {
@@ -384,6 +382,7 @@ export default function MarkDock(props: MarkDockProps) {
   const [rateBlocked, setRateBlocked] = useState(false);
   const [endClamped, setEndClamped] = useState(false);
   const [fps, setFps] = useState<number | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const playTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startTimeBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -510,7 +509,7 @@ export default function MarkDock(props: MarkDockProps) {
     }
     setHelpNote(null);
     setSnapNote(null);
-    buzz(10);
+    markBuzz(10);
     props.onDraftChange(res.draft);
     setActiveBoundary(which);
     if (res.event === 'swapped') {
@@ -650,8 +649,17 @@ export default function MarkDock(props: MarkDockProps) {
       const k = e.key;
       if (k === 'Escape') {
         e.preventDefault();
+        if (helpOpen) {
+          setHelpOpen(false);
+          return;
+        }
         if (phase === 'adjust') props.onPhase('capture');
         else props.onClose();
+        return;
+      }
+      if (k === '?') {
+        e.preventDefault();
+        setHelpOpen((o) => !o);
         return;
       }
       if ((e.ctrlKey || e.metaKey) && k === 'Enter') {
@@ -685,7 +693,7 @@ export default function MarkDock(props: MarkDockProps) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, draft, activeBoundary, duration, verdict, guest, props.converting, previewing, fps]);
+  }, [phase, draft, activeBoundary, duration, verdict, guest, props.converting, previewing, fps, helpOpen]);
 
   /* ---------------- capture bar ---------------- */
   if (phase === 'capture' || !complete) {
@@ -864,6 +872,26 @@ export default function MarkDock(props: MarkDockProps) {
             Done
           </button>
         </div>
+
+        {helpOpen && (
+          <div className="markHelp" role="note" aria-label="Keyboard shortcuts">
+            <div className="markHelpHead">
+              <span>Keys while marking</span>
+              <button type="button" className="markTextBtn" onClick={() => setHelpOpen(false)}>
+                Close
+              </button>
+            </div>
+            <ul>
+              <li><b>I</b> set start at the playhead</li>
+              <li><b>O</b> set end at the playhead</li>
+              <li><b>[</b> and <b>]</b> nudge the active edge (Shift for a full second)</li>
+              <li><b>,</b> and <b>.</b> step one frame</li>
+              <li><b>P</b> preview the skip</li>
+              <li><b>Ctrl+Enter</b> submit</li>
+              <li><b>Esc</b> fold the sheet, then close marking</li>
+            </ul>
+          </div>
+        )}
 
         {props.drafts.length > 0 && (
           <div className="markDraftList" aria-label="Your drafts for this episode">
@@ -1107,7 +1135,92 @@ export default function MarkDock(props: MarkDockProps) {
           </>
         )}
 
-        <p className="markKeys">I start · O end · [ ] nudge · P preview · Esc close</p>
+        <p className="markKeys">I start · O end · [ ] nudge · P preview · Esc close · ? keys</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Series apply (Phase 3, spec 8.4): the deliberate, confirmed
+ * action behind "This timing fits the whole series". It opens
+ * only from a timing the viewer just submitted, it is never
+ * suggested anywhere else, and nothing is sent until the
+ * confirm button is pressed with the episode list on screen:
+ * the list is the consequence, named in full. The send itself
+ * is App's (one POST /api/submit with applyToSeries set, the
+ * door the server already had); this sheet owns the naming.
+ */
+export function SeriesApplyDock(props: {
+  showTitle: string;
+  seg: { label: string; start: number; end: number };
+  status: 'loading' | 'ready' | 'error';
+  groups: SeasonEpisodeGroup[];
+  total: number;
+  sending: boolean;
+  note: string | null;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const { seg } = props;
+  const onlyOne = props.status === 'ready' && props.total <= 1;
+  return (
+    <div className="markSheet seriesSheet" role="dialog" aria-label="Apply this timing to the whole series">
+      <div className="markSheetBody">
+        <div className="markSheetHandle" aria-hidden="true" />
+        <div className="markSheetHead">
+          <span className="markSheetSummary">
+            {seg.label.toUpperCase()} · {fmtTenths(seg.start)} to {fmtTenths(seg.end)}
+          </span>
+          <button type="button" className="markTextBtn" onClick={props.onCancel}>
+            Back
+          </button>
+        </div>
+        <p className="seriesTitle">This timing fits the whole series</p>
+        <p className="markSheetNote">
+          Send this same {seg.label} timing as one series timing for {props.showTitle}. A series
+          timing is held for review first. If it is approved, it counts for every episode listed
+          here.
+        </p>
+        {props.status === 'loading' && (
+          <p className="markSheetNote">Loading the episode list.</p>
+        )}
+        {props.status === 'error' && (
+          <p className="markSubmitErr">
+            The episode list could not be loaded, so nothing can be sent yet. Close this and try
+            again from the skip list.
+          </p>
+        )}
+        {props.status === 'ready' && !onlyOne && (
+          <div className="seriesList" aria-label="Episodes this timing would cover">
+            {props.groups.map((g) => (
+              <p key={g.season} className="seriesSeason">
+                <b>Season {g.season}</b>{' '}
+                <span>{g.episodes.map((e) => 'E' + e).join(', ')}</span>
+              </p>
+            ))}
+            <p className="markSheetNote">{props.total} episodes in all.</p>
+          </div>
+        )}
+        {onlyOne && (
+          <p className="markSheetNote">
+            This show has only one episode, so there is nothing more to apply it to.
+          </p>
+        )}
+        {props.note && <p className="markSubmitErr">{props.note}</p>}
+        <div className="seriesRow">
+          <button
+            type="button"
+            className="btn primary"
+            disabled={props.status !== 'ready' || onlyOne || props.sending}
+            onClick={props.onConfirm}
+          >
+            {props.sending ? 'Sending' : 'Apply to the whole series'}
+          </button>
+          <button type="button" className="btn ghost" onClick={props.onCancel}>
+            Back
+          </button>
+        </div>
       </div>
     </div>
   );

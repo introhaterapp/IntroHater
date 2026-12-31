@@ -14,7 +14,9 @@
  * what the server will refuse. Phase 2 (arm137) adds boundary
  * snapping (existing segment edges and chapter edges, never on a
  * live capture), the zoom-strip window math, and multiple drafts
- * per episode in the store.
+ * per episode in the store. Phase 3 (arm138) adds the haptics
+ * gate (one flag every vibration call site honors) and the
+ * episode grouping behind the series-apply confirm.
  */
 import { fmtTime } from '../debrid/parse';
 
@@ -343,6 +345,76 @@ export function stripXToTime(x: number, win: { from: number; to: number }): numb
 
 export function round3(n: number): number {
   return Math.round(n * 1000) / 1000;
+}
+
+/* ---------------- haptics gate (Phase 3) ---------------- */
+
+let markHapticsOn = true;
+
+/**
+ * The settings toggle's write side. The pulses themselves (10ms
+ * on captures, a double pulse on submit success) shipped in
+ * Phase 1 with no setting; Phase 3 puts one flag in front of
+ * every call site, defaulting to on, which is the behavior
+ * before the toggle existed. The player settings load and the
+ * toggle both call this, and the extension's mirrored copy of
+ * this module carries the same gate.
+ */
+export function setMarkHapticsEnabled(on: boolean): void {
+  markHapticsOn = !!on;
+}
+
+export function markHapticsEnabled(): boolean {
+  return markHapticsOn;
+}
+
+/** One vibration call, gated by the toggle and safe where the
+ * device exposes no vibration API (iOS Safari): a no-op there
+ * by design, and a no-op everywhere when the viewer opted out. */
+export function markBuzz(pattern: number | number[]): void {
+  if (!markHapticsOn) return;
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* no vibration API: a safe no-op by design */
+  }
+}
+
+/* ---------------- series apply (Phase 3) ---------------- */
+
+export interface SeasonEpisodeGroup {
+  season: number;
+  episodes: number[];
+}
+
+/**
+ * Group a show's episode list into seasons for the series-apply
+ * confirm. The confirm names exactly what a series timing would
+ * cover before anything is sent, so the list it shows is built
+ * by this one pure helper: seasons ascending, episodes ascending
+ * and de-duplicated, malformed rows dropped.
+ */
+export function groupEpisodesBySeason(
+  episodes: readonly { season: number; episode: number }[],
+): SeasonEpisodeGroup[] {
+  const bySeason = new Map<number, Set<number>>();
+  for (const e of episodes) {
+    if (!e || !Number.isFinite(e.season) || !Number.isFinite(e.episode)) continue;
+    let set = bySeason.get(e.season);
+    if (!set) {
+      set = new Set();
+      bySeason.set(e.season, set);
+    }
+    set.add(e.episode);
+  }
+  return [...bySeason.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([season, set]) => ({ season, episodes: [...set].sort((a, b) => a - b) }));
+}
+
+/** The total episode count across a grouping. */
+export function countEpisodeGroups(groups: readonly SeasonEpisodeGroup[]): number {
+  return groups.reduce((n, g) => n + g.episodes.length, 0);
 }
 
 /* ---------------- draft store ---------------- */

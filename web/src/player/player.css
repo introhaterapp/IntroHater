@@ -1757,6 +1757,41 @@
   background: var(--panel2);
 }
 
+/* Live Mark Phase 3 (arm138): the series-apply confirm sheet
+   (it reuses the .markSheet shell, so the phone bottom-sheet
+   and reduced-motion rules above already cover it), the quiet
+   series action on a yours-pending skip row, and the shortcut
+   help overlay in the adjust sheet. */
+.ihp #skipListCard .srcRow { flex-wrap: wrap; }
+.ihp .seriesApplyBtn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  padding: 2px 0;
+  margin-left: auto;
+}
+.ihp .seriesApplyBtn:hover { color: var(--text); }
+.ihp .seriesTitle { margin: 12px 0 0; font-weight: 700; font-size: 0.95rem; }
+.ihp .seriesList { margin-top: 10px; max-height: 180px; overflow-y: auto; }
+.ihp .seriesSeason { margin: 0 0 6px; font-size: 0.85rem; line-height: 1.5; }
+.ihp .seriesSeason span { color: var(--muted); }
+.ihp .seriesRow { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
+.ihp .markHelp {
+  margin-top: 12px;
+  background: var(--panel2);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.85rem;
+}
+.ihp .markHelpHead { display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
+.ihp .markHelp ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.55; }
+
 /* Portrait phones: the adjust state is a bottom sheet fixed to
    the viewport, the video stays visible and playing above it,
    and the submit row sticks to the sheet's bottom edge. */
