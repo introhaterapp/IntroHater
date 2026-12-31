@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { queryFromSearch } from './catalogQuery';
 
 // Catalog (arm108 table, arm111 ID chips, arm112 title links,
 // arm117 quick-look and row posters).
@@ -58,8 +59,12 @@ function Poster({ id, title, sizeClass }: { id: string; title: string; sizeClass
 }
 
 export default function CatalogApp() {
-    const [query, setQuery] = useState('');
-    const [debounced, setDebounced] = useState('');
+    // The homepage hero search lands here with ?q=<term>
+    // (arm118): open with that search already run. Both states
+    // start from the URL so the first fetch carries the term
+    // instead of flashing the unfiltered catalog first.
+    const [query, setQuery] = useState(() => queryFromSearch(typeof window !== 'undefined' ? window.location.search : ''));
+    const [debounced, setDebounced] = useState(() => queryFromSearch(typeof window !== 'undefined' ? window.location.search : ''));
     const [sort, setSort] = useState('segments');
     const [jump, setJump] = useState('');
     const [page, setPage] = useState(0);

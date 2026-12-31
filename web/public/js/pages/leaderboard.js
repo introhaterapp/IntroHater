@@ -1,4 +1,16 @@
 /* extracted from docs/leaderboard.html script 1 */
+// Skeleton rows shown while the board loads (arm118): the same
+// markup the page ships in leaderboard.html, reused on retry so
+// no state of this page is a bare "Loading data..." line.
+const LEADERBOARD_SKELETON = `
+    <tr><td colspan="4" style="padding: 6px 18px;">
+        <div class="skeleton-rows" role="status" aria-label="Loading the leaderboard">
+            <div class="skeleton-row"><div class="skl" style="width: 44px; height: 14px;"></div><div class="skl" style="width: 34%; height: 14px;"></div><div class="skl" style="width: 52px; height: 14px; margin-left: auto;"></div><div class="skl" style="width: 40px; height: 14px;"></div></div>
+            <div class="skeleton-row"><div class="skl" style="width: 44px; height: 14px;"></div><div class="skl" style="width: 28%; height: 14px;"></div><div class="skl" style="width: 52px; height: 14px; margin-left: auto;"></div><div class="skl" style="width: 40px; height: 14px;"></div></div>
+            <div class="skeleton-row"><div class="skl" style="width: 44px; height: 14px;"></div><div class="skl" style="width: 31%; height: 14px;"></div><div class="skl" style="width: 52px; height: 14px; margin-left: auto;"></div><div class="skl" style="width: 40px; height: 14px;"></div></div>
+        </div>
+    </td></tr>
+`;
 let currentTab = 'segments';
         let leaderboardData = null;
         // The signed-in contributor's userId: the first 32 hex chars of
@@ -47,9 +59,7 @@ let currentTab = 'segments';
                     </td></tr>
                 `;
                 document.getElementById('leaderboardRetryBtn')?.addEventListener('click', () => {
-                    tbody.innerHTML = `
-                        <tr><td colspan="4" style="text-align: center; padding: 40px;">Loading data...</td></tr>
-                    `;
+                    tbody.innerHTML = LEADERBOARD_SKELETON;
                     fetchLeaderboardData();
                 });
             }
@@ -97,12 +107,23 @@ let currentTab = 'segments';
                 const isYou = !!myUserId && !!user.userId && user.userId.substring(0, 8) === myUserId.substring(0, 8);
                 const displayName = user.name ? esc(user.name) : esc(user.userId || 'Unknown');
 
+                // The metric this tab is not ranked by is dimmed:
+                // on Most Segments the Votes column is nearly all
+                // zeros, and at full weight it read as data instead
+                // of context (arm118).
+                const segAttrs = type === 'segments'
+                    ? 'style="text-align: right; font-weight: 600;"'
+                    : 'class="metric-dim" style="text-align: right;"';
+                const voteAttrs = type === 'votes'
+                    ? 'style="text-align: right; font-weight: 600;"'
+                    : 'class="metric-dim" style="text-align: right;"';
+
                 return `
                 <tr>
                     <td style="text-align: center;">${rankDisplay}</td>
                     <td><span class="user-cell" title="${esc(user.userId || '')}">${displayName}</span>${isYou ? '<span class="text-link"> · You</span>' : ''}</td>
-                    <td style="text-align: right; font-weight: 600;" data-count="${Number(user.segments) || 0}" data-count-kind="int">${(Number(user.segments) || 0).toLocaleString()}</td>
-                    <td style="text-align: right; font-weight: 600;" data-count="${Number(user.votes) || 0}" data-count-kind="int">${(Number(user.votes) || 0).toLocaleString()}</td>
+                    <td ${segAttrs} data-count="${Number(user.segments) || 0}" data-count-kind="int">${(Number(user.segments) || 0).toLocaleString()}</td>
+                    <td ${voteAttrs} data-count="${Number(user.votes) || 0}" data-count-kind="int">${(Number(user.votes) || 0).toLocaleString()}</td>
                 </tr>
                 `;
             }).join('');

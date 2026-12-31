@@ -45,7 +45,7 @@ export default function LiveStats() {
             </div>
             <div class="stat-cell">
                 <span class="stat-num">{fmt(stats.shows)}</span>
-                <span class="stat-label">Shows</span>
+                <span class="stat-label">Shows tracked</span>
             </div>
             <div class="stat-cell">
                 <span class="stat-num">{fmt(stats.episodes)}</span>

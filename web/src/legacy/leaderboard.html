@@ -1,7 +1,7 @@
 <main>
         <section class="section">
             <div class="container text-center">
-                <div class="page-hero reveal-on-scroll">
+                <div class="page-hero reveal-on-scroll" style="text-align: left;">
                     <p class="eyebrow">Leaderboard</p>
                     <h1 class="page-hero-title">Top Contributors</h1>
                     <p class="page-hero-subtitle">
@@ -33,7 +33,13 @@
                             </thead>
                             <tbody id="leaderboard-body">
                                 <tr>
-                                    <td colspan="4" style="text-align: center; padding: 40px;">Loading data...</td>
+                                    <td colspan="4" style="padding: 6px 18px;">
+                                        <div class="skeleton-rows" role="status" aria-label="Loading the leaderboard">
+                                            <div class="skeleton-row"><div class="skl" style="width: 44px; height: 14px;"></div><div class="skl" style="width: 34%; height: 14px;"></div><div class="skl" style="width: 52px; height: 14px; margin-left: auto;"></div><div class="skl" style="width: 40px; height: 14px;"></div></div>
+                                            <div class="skeleton-row"><div class="skl" style="width: 44px; height: 14px;"></div><div class="skl" style="width: 28%; height: 14px;"></div><div class="skl" style="width: 52px; height: 14px; margin-left: auto;"></div><div class="skl" style="width: 40px; height: 14px;"></div></div>
+                                            <div class="skeleton-row"><div class="skl" style="width: 44px; height: 14px;"></div><div class="skl" style="width: 31%; height: 14px;"></div><div class="skl" style="width: 52px; height: 14px; margin-left: auto;"></div><div class="skl" style="width: 40px; height: 14px;"></div></div>
+                                        </div>
+                                    </td>
                                 </tr>
                             </tbody>
                         </table>

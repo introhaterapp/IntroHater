@@ -330,7 +330,7 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .legal-content { text-align: left; }
 .legal-content h2 { margin-top: 1.4em; }
 .legal-content ul { padding-left: 1.2em; }
-.faq-page { width: min(100% - 40px, 760px); margin: 40px auto 72px; }
+.faq-page { width: min(100% - 40px, var(--container)); margin: 40px auto 72px; }
 .faq-page h1 { font-size: clamp(2.2rem, 5vw, 3.2rem); }
 .faq-page .sub { color: var(--muted); margin-bottom: 28px; }
 .faq-page section { border-top: 1px solid var(--border); padding: 20px 0; }
@@ -385,7 +385,9 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
     overflow-x: auto; white-space: pre;
 }
 .api-endpoints { list-style: none; padding: 0; display: grid; gap: 12px; }
-.api-endpoints code { font-family: var(--mono); color: var(--accent-text); }
+.api-endpoints li { display: flex; flex-direction: column; gap: 2px; }
+.api-endpoints code { font-family: var(--mono); color: var(--accent-text); overflow-wrap: anywhere; }
+.api-endpoints span { color: var(--muted); }
 .api-table { width: 100%; }
 .status-row { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #b9b2a4; }
@@ -574,7 +576,7 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 .rq-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; }
 .rq-title { font-weight: 800; }
 .rq-note { color: var(--muted); font-size: 0.85rem; }
-.rq-legend { color: var(--muted); font-size: 0.85rem; max-width: 560px; margin: 10px auto 0; }
+.rq-legend { color: var(--muted); font-size: 0.85rem; max-width: 560px; margin: 10px 0 0; }
 .rq-skip { background: none; border: none; padding: 0; font: inherit; color: var(--accent-text); cursor: pointer; text-decoration: underline; }
 .rq-say { color: var(--muted); margin: 4px 0 0; font-size: 0.85rem; }
 .tl-panel { background: #ffffff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px 6px; margin-top: 12px; }
@@ -656,7 +658,7 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 .ep-missing { color: var(--muted); margin: 4px 0 0; font-size: 0.92rem; }
 
 /* Changelog page (arm108). */
-.changelog { max-width: 760px; }
+.changelog { max-width: none; }
 .changelog-entry { border-top: 2px solid var(--text); padding: 18px 2px 6px; margin-bottom: 22px; }
 .changelog-entry h2 { font-size: 1.15rem; margin: 0 0 10px; }
 .changelog-entry ul { margin: 0; padding-left: 20px; }
@@ -757,3 +759,28 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) {
     .cov-cell { transition: none; }
 }
+
+/* Polish pass (arm118). */
+
+/* Homepage hero search: one box wired to the catalog search, so
+   "is my show covered?" is answerable from the front page. */
+.hero-search { display: flex; gap: 8px; margin-top: 20px; max-width: 540px; }
+.hero-search input { flex: 1 1 auto; min-width: 0; }
+
+/* Leaderboard rank badges: the board's script has emitted
+   rank-badge-1/2/3 spans for the top three since the pseudonym
+   release, but no stylesheet styled them, so they rendered as
+   plain text. The metric a tab is not ranked by is dimmed
+   (.metric-dim, set by the board's script) instead of reading
+   as a column of equal-weight zeros. */
+.rank-badge { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-family: var(--mono); font-size: 0.85rem; font-weight: 700; }
+.rank-badge-1 { background: var(--accent); color: var(--accent-ink); }
+.rank-badge-2 { background: #ddd8cc; color: var(--text); }
+.rank-badge-3 { background: #ecc9a3; color: #6e4a12; }
+.leaderboard-table .metric-dim { color: var(--muted); font-weight: 400; }
+
+/* Contribute cards: the search and worklist panels sit in
+   sibling section divs with no gap between them, so they
+   rendered as one merged card with a seam. Every other stacked
+   surface on the site keeps a visible gap. */
+#worklist-section { margin-top: 24px; }

@@ -90,6 +90,21 @@ export function episodeModel(showId: string, ep: any, segByVideo: Map<string, an
     for (const label of ep.unverified || []) {
         if (!servedLabels.has(label)) rows.push({ label, status: 'Unverified' });
     }
+    // Timeline order (arm118): rows with times sort by start, so
+    // an episode reads first skip first. The old build order
+    // (served segments in store order, then worklist labels) put
+    // a late Credits ahead of an early Intro whenever the served
+    // list happened to return it first. Rows without times
+    // (pending labels) keep their relative order after the timed
+    // rows; the sort is stable.
+    rows.sort((a, b) => {
+        const at = typeof a.start === 'number';
+        const bt = typeof b.start === 'number';
+        if (at && bt) return (a.start || 0) - (b.start || 0);
+        if (at) return -1;
+        if (bt) return 1;
+        return 0;
+    });
     const missing = (ep.missing || []).filter((l: string) => !servedLabels.has(l));
     const absentLabels = ep.absent ? Object.keys(ep.absent) : [];
     const timed = rows.filter((r) => typeof r.start === 'number' && typeof r.end === 'number');
@@ -160,7 +175,9 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
     const [openId, setOpenId] = useState<string | null>(null);
     const [expansions, setExpansions] = useState<Record<number, number>>({});
     const episodeIds = new Set(episodes.map((ep) => `${showId}:${ep.season}:${ep.episode}`));
-    const seriesWide = segments.filter((seg) => !episodeIds.has(String(seg.videoId || '')));
+    const seriesWide = segments
+        .filter((seg) => !episodeIds.has(String(seg.videoId || '')))
+        .sort((a, b) => (a.start || 0) - (b.start || 0));
     // arm116: sort numerically by season, then episode, before
     // grouping. The grouping below assumes ascending order; a
     // payload that arrives out of order (the audit caught cells

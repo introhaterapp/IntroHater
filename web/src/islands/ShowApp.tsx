@@ -56,6 +56,7 @@ export default function ShowApp() {
     const [segments, setSegments] = useState<any[]>([]);
     const [episodes, setEpisodes] = useState<any[]>([]);
     const [episodesOk, setEpisodesOk] = useState(false);
+    const [epsSettled, setEpsSettled] = useState(false);
     const [animeIds, setAnimeIds] = useState<AnimeEntry[]>([]);
     const [segLoading, setSegLoading] = useState(false);
     const [posterOk, setPosterOk] = useState(true);
@@ -94,7 +95,8 @@ export default function ShowApp() {
                         setEpisodesOk(true);
                     }
                 })
-                .catch(() => { });
+                .catch(() => { })
+                .then(() => { if (!cancelled) setEpsSettled(true); });
             const idsPromise = fetch(`/api/catalog/${showId}/anime-ids`)
                 .then((r) => (r.ok ? r.json() : null))
                 .then((data) => {
@@ -264,7 +266,27 @@ export default function ShowApp() {
                                 </div>
                             </div>
                         )}
-                        {identity.carried && !(episodesOk && episodes.length > 0) && identity.totalSegments > 0 && (
+                        {identity.carried && !episodesOk && !epsSettled && (
+                            <div class="show-stats" aria-hidden="true">
+                                <div class="show-stat">
+                                    <span class="skl" style={{ width: '46px', height: '24px' }} />
+                                    <span class="show-stat-label">episodes tracked</span>
+                                </div>
+                                <div class="show-stat">
+                                    <span class="skl" style={{ width: '46px', height: '24px' }} />
+                                    <span class="show-stat-label">episodes with timings</span>
+                                </div>
+                                <div class="show-stat">
+                                    <span class="skl" style={{ width: '46px', height: '24px' }} />
+                                    <span class="show-stat-label">skip times</span>
+                                </div>
+                                <div class="show-stat">
+                                    <span class="skl" style={{ width: '46px', height: '24px' }} />
+                                    <span class="show-stat-label">of episodes timed</span>
+                                </div>
+                            </div>
+                        )}
+                        {identity.carried && epsSettled && !(episodesOk && episodes.length > 0) && identity.totalSegments > 0 && (
                             <div class="show-stats">
                                 <div class="show-stat">
                                     <span class="show-stat-num">{identity.totalSegments.toLocaleString('en-US')}</span>
@@ -272,9 +294,11 @@ export default function ShowApp() {
                                 </div>
                             </div>
                         )}
-                        {!identity.carried && (
-                            <p class="show-hero-state">No skip times yet. This {isMovie ? 'movie is' : 'show is'} in the public work queue.</p>
-                        )}
+                        {/* arm118: no hero state line for queue shows.
+                            The eyebrow already says "in the work
+                            queue" and the card below leads with
+                            "No skip times yet"; the old line said
+                            both again between them. */}
                     </div>
                 </div>
             </div>
@@ -302,7 +326,16 @@ export default function ShowApp() {
 
             {identity.carried && (
                 <div>
-                    {segLoading && <p class="text-muted">Loading skip times...</p>}
+                    {segLoading && (
+                        <div class="skeleton-rows" role="status" aria-label="Loading skip times">
+                            {Array.from({ length: 4 }, (_, i) => (
+                                <div class="skeleton-row" key={i}>
+                                    <div class="skl" style={{ width: `${26 + ((i * 13) % 22)}%`, height: '14px' }} />
+                                    <div class="skl" style={{ width: '52px', height: '14px', marginLeft: 'auto' }} />
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     {!segLoading && episodesOk && episodes.length > 0 && identity.imdbId && (
                         <CoverageGrid showId={identity.imdbId} episodes={episodes} segByVideo={segByVideo} segments={segments} />
                     )}

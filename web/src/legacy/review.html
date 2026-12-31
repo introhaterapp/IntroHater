@@ -1,7 +1,7 @@
 <main>
         <section class="section">
             <div class="container text-center">
-                <div class="page-hero reveal-on-scroll">
+                <div class="page-hero reveal-on-scroll" style="text-align: left;">
                     <p class="eyebrow">Community review</p>
                     <h1 class="page-hero-title">Check the candidates</h1>
                     <p class="page-hero-subtitle">
@@ -20,7 +20,12 @@
                     <a href="/review.html" class="cr-tab active">Review submissions</a>
                 </div>
                 <div id="rqList" class="rq-list">
-                    <p class="rq-note">Loading the queue...</p>
+                    <div class="skeleton-rows" role="status" aria-label="Loading the queue">
+                        <div class="skeleton-row"><div class="skl" style="width: 46%; height: 16px;"></div><div class="skl" style="width: 64px; height: 16px; margin-left: auto;"></div></div>
+                        <div class="skeleton-row"><div class="skl" style="width: 100%; height: 44px;"></div></div>
+                        <div class="skeleton-row"><div class="skl" style="width: 38%; height: 16px;"></div><div class="skl" style="width: 64px; height: 16px; margin-left: auto;"></div></div>
+                        <div class="skeleton-row"><div class="skl" style="width: 100%; height: 44px;"></div></div>
+                    </div>
                 </div>
             </div>
         </section>

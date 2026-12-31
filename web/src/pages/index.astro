@@ -16,9 +16,13 @@ import PlayerCta from '../components/PlayerCta.astro';
                 <PlayerCta label="Try the web player" arrow />
                 <a class="btn btn-secondary" href="/configure.html">Install free</a>
             </div>
+            <form class="hero-search" action="/catalog.html" method="get" role="search">
+                <input class="form-input" type="search" name="q" placeholder="Check a show: name, IMDb, TMDB, or TVDB ID" aria-label="Search the catalog for a show" />
+                <button class="btn btn-secondary" type="submit">Search</button>
+            </form>
             <div class="player-row" aria-label="Where IntroHater works">
-                <a class="player-chip prominent" href="https://chromewebstore.google.com/detail/intro-hater/jmcpbmieghlpjknnafoaejjodiefhppf">Chrome</a>
-                <a class="player-chip prominent" href="https://addons.mozilla.org/en-US/firefox/addon/intro-hater/">Firefox</a>
+                <a class="player-chip" href="https://chromewebstore.google.com/detail/intro-hater/jmcpbmieghlpjknnafoaejjodiefhppf">Chrome</a>
+                <a class="player-chip" href="https://addons.mozilla.org/en-US/firefox/addon/intro-hater/">Firefox</a>
                 <a class="player-chip" href="/stremio.html">Stremio</a>
                 <a class="player-chip" href="/configure.html#jellyfin">Jellyfin</a>
                 <a class="player-chip" href="/downloads/introhater_emby_1.0.5.0.zip">Emby</a>

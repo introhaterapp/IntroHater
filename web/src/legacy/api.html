@@ -1,6 +1,6 @@
 <main>
         <section class="section">
-            <div class="container max-w-600">
+            <div class="container">
                 <div class="section-head-left">
                     <p class="eyebrow">Developers</p>
                     <h1 class="page-hero-title">The IntroHater API</h1>
@@ -62,6 +62,14 @@
                         <li>
                             <code>GET /api/stats</code>
                             <span>Live totals for the whole service: segments, episodes, shows, registered users, and skips served. No key needed.</span>
+                        </li>
+                        <li>
+                            <code>GET /api/v1/search?q={query}</code>
+                            <span>Search the catalog by title, or by an IMDb, TMDB, or TVDB ID, as a bare number or in the tmdb:{showId} / tvdb:{showId} form. Each result carries the show's poster and its coverage counts: episodes tracked, episodes with timings, and seasons covered, the same numbers its show page reports. No key needed.</span>
+                        </li>
+                        <li>
+                            <code>GET /api/v1/universe/{id}</code>
+                            <span>Resolve a show by any of its IDs: an IMDb ID, or tmdb:{showId} / tvdb:{showId}. The answer gives the show's canonical IMDb ID, every provider ID it is known by, its title and year, whether the catalog carries it yet, and its segment and episode totals. Every known show has a page built from this identity, carried or not. No key needed.</span>
                         </li>
                     </ul>
                 </div>

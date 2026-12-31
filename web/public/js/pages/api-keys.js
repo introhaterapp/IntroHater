@@ -66,7 +66,12 @@ const UI = {
                     <p class="mt-20">Just want to watch or add skips? You don't need this page — go to <a href="/configure.html">Install</a> or <a href="/contribute.html">Contribute</a> instead.</p>
                 </div>
             `;
-            UI.loginActions.classList.remove('hidden');
+            // The card above carries its own sign-in button; the
+            // header row's separate Sign in used to float alone at
+            // the top right, disconnected from it (arm118). The
+            // header row stays for the signed-in state (name and
+            // Logout) only.
+            UI.loginActions.classList.add('hidden');
         }
 
         function showKeysMessage(msg, isError = false) {
