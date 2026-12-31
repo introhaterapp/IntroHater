@@ -327,6 +327,7 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
         + ' .swagger-ui .ih-back { margin-left: auto; color: #1d1a16; font-weight: 600;'
         + ' text-decoration: none; font-size: 14px; white-space: nowrap; }'
         + ' .swagger-ui .ih-back:hover { text-decoration: underline; }'
+        + ' .swagger-ui .topbar .ih-brand, .swagger-ui .topbar .ih-back { color: #1d1a16; }'
         + ' .swagger-ui .info .title, .swagger-ui .info p, .swagger-ui .info li, .swagger-ui .opblock-tag { color: #1d1a16; }'
         + ' .swagger-ui .info a { color: #b97f14; }'
         + ' .swagger-ui .scheme-container { background: #ffffff; border: 1px solid #e3ded4; border-radius: 12px; box-shadow: none; }'

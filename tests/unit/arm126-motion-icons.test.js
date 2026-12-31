@@ -124,6 +124,7 @@ describe('arm126: branded API docs (audit 1.8)', () => {
         expect(serverJs).toContain('ih-brand');
         expect(serverJs).toContain('bimg.src = "/icon.svg"');
         expect(serverJs).toContain('customfavIcon');
+        expect(serverJs).toContain('.topbar .ih-brand, .swagger-ui .topbar .ih-back { color: #1d1a16; }');
     });
 });
 
