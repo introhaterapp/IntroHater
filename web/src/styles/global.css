@@ -995,3 +995,14 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
    inline top) because iOS Safari does not honor overflow: hidden on
    the body for touch scrolling. */
 body.scroll-locked { position: fixed; left: 0; right: 0; width: 100%; overflow: hidden; }
+/* While a dialog is open, the content layer also lifts above the
+   sticky site header (arm123). The header is a flex item with
+   z-index 50 in the same column as .page-main, so it painted over
+   the top strip of every dialog: harmless when a dialog was short
+   and centered, but on a phone a tall dialog reaches the top of the
+   screen and the header covered its title and close button (the
+   round 4 audit's carried residual, made visible by the dvh fix).
+   The lift exists only under .scroll-locked, which site.js sets
+   exactly while a dialog is open, so the header's own menus and
+   drawer are never affected. */
+body.scroll-locked .page-main { z-index: 60; }

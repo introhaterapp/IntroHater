@@ -95,6 +95,12 @@ describe('arm123: the page behind a dialog cannot scroll', () => {
         expect(rule).toMatch(/position:\s*fixed/);
     });
 
+    test('the content layer lifts above the sticky header while locked', () => {
+        const rule = ruleFor('body.scroll-locked .page-main');
+        expect(rule).not.toBeNull();
+        expect(rule).toMatch(/z-index:\s*60/);
+    });
+
     test('site.js watches dialog open states and toggles the lock', () => {
         expect(siteJs).toMatch(/scroll-locked/);
         expect(siteJs).toMatch(/MutationObserver/);
