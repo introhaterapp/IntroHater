@@ -742,37 +742,15 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
 .step-card p a::after { content: ' \2192'; transition: margin-left var(--dur) var(--ease); }
 .home-section { border-top: 1px solid var(--border); padding: 64px 0 8px; }
 
-.skip-demo {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px;
-}
-.skip-screen {
-    aspect-ratio: 16/9; border-radius: 12px; background:
-        radial-gradient(circle at 30% 20%, #2a261f, #141210 60%);
-    position: relative; overflow: hidden; margin-bottom: 14px;
-}
-.skip-screen .show-label {
-    position: absolute; left: 16px; top: 14px; color: var(--muted); font-size: 0.85rem;
-}
-.skip-badge {
-    position: absolute; right: 14px; top: 14px;
-    background: var(--accent); color: var(--accent-ink);
-    border-radius: var(--radius-pill); padding: 6px 10px; font-weight: 800; font-size: 0.85rem;
-    opacity: 0; transform: translateY(-4px); transition: 0.2s ease;
-}
-.skip-badge.show { opacity: 1; transform: none; }
-.timeline {
-    position: relative; height: 10px; background: #2a261f; border-radius: var(--radius-pill); margin: 8px 0 12px;
-}
-.timeline .intro {
-    position: absolute; top: 0; bottom: 0; background: rgba(227, 169, 60, 0.35); border-radius: var(--radius-pill);
-}
-.timeline .played { position: absolute; top: 0; bottom: 0; left: 0; background: var(--accent); border-radius: var(--radius-pill); }
-.timeline .head {
-    position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%;
-    background: var(--text); transform: translate(-50%, -50%);
-}
-.demo-controls { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.demo-time { font-family: var(--mono); color: var(--muted); font-size: 0.85rem; }
+/* The original static hero mock's styles (skip-screen,
+   skip-badge, timeline, demo-controls, demo-time, and an early
+   .skip-demo card) stood here until arm133. Nothing had used
+   them since the video loop replaced the mock, and the old
+   .skip-demo rule collided with the interactive demo above
+   (same specificity, later in the sheet: it repainted the
+   demo's frame in the surface colour and padded it). Removed
+   with the demo's arrival; the demo's own styles are the ones
+   at the hero. */
 
 /* Catalog island */
 .catalog-toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }

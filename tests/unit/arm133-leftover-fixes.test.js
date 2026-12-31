@@ -55,6 +55,14 @@ describe('arm133: the hero demo demos, interactively', () => {
         expect(css).toMatch(/\.skip-demo \{[^}]*aspect-ratio: 16 \/ 9/);
         expect(css).not.toContain('.hero-demo video');
     });
+
+    test('the original static mock styles are gone, so no stale rule can repaint the demo', () => {
+        expect(css.match(/\.skip-demo \{/g)).toHaveLength(1);
+        expect(css).not.toContain('.skip-screen');
+        expect(css).not.toContain('.skip-badge');
+        expect(css).not.toContain('.demo-controls');
+        expect(css).not.toContain('.demo-time');
+    });
 });
 
 describe('arm133: one Add a timing action on a phone show page', () => {
