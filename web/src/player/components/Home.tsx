@@ -123,7 +123,7 @@ export default function Home(props: HomeProps) {
             <div className="ptBody">
               <div className="ptTitle" title={s.title}>{s.title}</div>
               <div className="muted" style={{ marginTop: 3 }}>
-                {s.year || ''} · {s.totalSegments} skips
+                {s.year || ''} · {(s.totalSegments ?? 0).toLocaleString('en-US')} skips
               </div>
             </div>
           </button>

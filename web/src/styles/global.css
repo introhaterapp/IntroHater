@@ -308,6 +308,11 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
     display: none; position: fixed; inset: 0; background: rgba(0,0,0,.62);
     align-items: center; justify-content: center; padding: 20px; z-index: 80;
 }
+/* The open state (arm120): both dialog scripts (contribute's
+   submit form, the profile refine form) add .active to the
+   overlay, and until this rule existed nothing ever undid the
+   display:none above, so the dialogs could never appear. */
+.modal.active { display: flex; }
 .modal-content, .premium-modal { width: min(640px, 100%); max-height: 90vh; overflow: auto; }
 .modal-close, .modal-close-btn { cursor: pointer; font-size: 1.4rem; color: var(--muted); }
 .spinner {
@@ -602,7 +607,15 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 .rq-btn { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 7px; padding: 5px 11px; font-weight: 650; font-size: 0.8rem; cursor: pointer; }
 .rq-btn.confirm { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .rq-btn.outline { background: transparent; border-color: var(--accent); color: var(--accent-text); font-weight: 700; }
-.rq-btn:disabled { opacity: .45; cursor: default; }
+/* Disabled vote buttons (arm120): the arm114 gate disables them
+   for signed-out visitors, but the confirm button kept its solid
+   amber fill and read as a live call to action. Disabled now
+   means visibly muted and desaturated, with a not-allowed
+   cursor, on both buttons of the pair. */
+.rq-btn:disabled { opacity: .55; cursor: not-allowed; filter: saturate(.25); }
+.rq-btn.confirm:disabled, .rq-btn.outline:disabled {
+    background: #e9e3d3; border-color: var(--border); color: var(--muted);
+}
 .rq-own { margin-top: 10px; font-size: 0.78rem; color: var(--muted); }
 .rq-own a { color: var(--accent-text); }
 .legacy-page .container { padding-top: 12px; }
@@ -786,3 +799,150 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
    rendered as one merged card with a seam. Every other stacked
    surface on the site keeps a visible gap. */
 #worklist-section { margin-top: 24px; }
+
+/* Round 3 audit fixes (arm120). */
+
+/* Session-aware header (M1): the account slot sits at the right
+   end of the desktop nav, after the Install free call to action,
+   and at the top of the phone drawer. Until the session probe
+   resolves, the slot holds a neutral placeholder pill of the
+   same height, so the header never flashes the wrong state and
+   nothing shifts when the real control lands. header.js fills
+   both slots. */
+.header-account { display: inline-flex; align-items: center; margin-left: 8px; min-height: 40px; }
+.header-account-ph { display: block; width: 84px; height: 28px; border-radius: 999px; }
+.account-menu-wrap { position: relative; }
+.account-chip {
+    display: inline-flex; align-items: center; gap: 8px; max-width: 230px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+    padding: 4px 12px 4px 5px; font-weight: 650; color: var(--text);
+    transition: border-color var(--dur) var(--ease);
+}
+.account-chip:hover { border-color: var(--muted); }
+.account-avatar {
+    width: 28px; height: 28px; border-radius: 50%; flex: none;
+    background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center; font-size: 0.72rem; font-weight: 800;
+}
+.account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-menu {
+    display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
+    min-width: 200px; padding: 8px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+}
+.account-menu.open { display: grid; }
+.account-menu::before { content: ''; position: absolute; top: -7px; left: 0; right: 0; height: 7px; }
+.account-menu a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text); font-weight: 600; }
+.account-menu a:hover { background: #fbf9f4; color: var(--text); }
+.account-menu-head { padding: 6px 10px 9px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+.account-menu-head .nm { font-weight: 700; overflow-wrap: anywhere; }
+.account-menu-head .em { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.drawer-account-ph { height: 45px; border-bottom: 1px solid var(--border); }
+.drawer-account-id {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 4px; border-bottom: 1px solid var(--border); font-weight: 700;
+}
+.drawer-account-id .account-name { font-weight: 700; }
+
+/* Profile page (D1): the signed-in markup shipped with no
+   styles at all, so the header, avatar, stat tiles, badges,
+   breakdown, and history rendered as unstyled stacked text.
+   These rules give them the site's card language. */
+.container-profile { max-width: 880px; }
+.profile-top-section { padding-top: 40px; }
+.profile-header {
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow-card);
+    padding: 22px; margin-bottom: 20px;
+}
+.profile-avatar {
+    width: 72px; height: 72px; border-radius: 50%; flex: none;
+    background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center; font-size: 1.5rem; font-weight: 800;
+}
+.profile-info { min-width: 0; }
+.profile-info h2 { margin: 0 0 2px; font-size: 1.5rem; overflow-wrap: anywhere; }
+.profile-info p { margin: 0; color: var(--muted); }
+.ml-auto { margin-left: auto; }
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
+.stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow-card);
+    padding: 18px 12px; text-align: center;
+}
+.stat-card .value { font-family: var(--mono); font-size: 1.6rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.stat-card .label { color: var(--muted); font-size: 0.88rem; margin-top: 2px; }
+@media (max-width: 720px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
+.dashboard-panel { margin-bottom: 20px; }
+.dashboard-panel-last { margin-bottom: 0; }
+.section-title { font-size: 1.15rem; margin: 0 0 14px; }
+.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.badge-card {
+    display: block; background: #fbf9f4; border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px;
+}
+.badge-card.earned { background: rgba(227, 169, 60, 0.12); border-color: var(--accent); }
+.badge-card.locked { opacity: 0.72; }
+.badge-card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.badge-card-icon { font-size: 1.15rem; line-height: 1; }
+.badge-card-name { font-weight: 700; }
+.badge-progress { height: 7px; background: var(--border); border-radius: 99px; overflow: hidden; margin: 10px 0 6px; }
+.badge-progress-bar { height: 100%; background: var(--accent); border-radius: 99px; }
+.contribution-breakdown { display: grid; }
+.breakdown-item { display: grid; grid-template-columns: 74px 1fr 44px; align-items: center; gap: 12px; margin-bottom: 10px; }
+.breakdown-label { font-weight: 650; }
+.breakdown-bar { height: 9px; background: var(--border); border-radius: 99px; overflow: hidden; }
+.breakdown-fill { height: 100%; background: var(--accent); border-radius: 99px; }
+.breakdown-value { font-family: var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.stats-summary { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 6px; }
+.stats-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.stats-row .label { color: var(--muted); }
+.stats-row .value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.history-list { display: grid; gap: 10px; }
+.submission-card {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface);
+}
+.history-item-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.history-poster { width: 40px; height: 60px; object-fit: cover; border-radius: 6px; flex: none; }
+.history-title { font-weight: 700; overflow-wrap: anywhere; }
+.history-meta { color: var(--muted); font-size: 0.85rem; }
+.history-actions { display: flex; gap: 8px; flex: none; }
+.btn-danger-ghost { background: transparent; color: var(--danger) !important; border-color: transparent; }
+.btn-danger-ghost:hover { border-color: #dfa294; }
+.text-sm { font-size: 0.9rem; }
+.text-3xl { font-size: 1.6rem; }
+.text-xs { font-size: 0.78rem; }
+.gap-12 { gap: 12px; }
+.mt-15 { margin-top: 15px; }
+
+/* Dialog internals: the submit and refine dialogs' layout
+   classes shipped unstyled alongside the missing .active rule,
+   so a dialog that finally opened would still have had no
+   layout. Rows, actions, and the show meta card now lay out
+   the way the markup expects. */
+.modal-title-lg { font-size: 1.45rem; margin: 0 36px 14px 0; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+.form-row { display: flex; gap: 14px; flex-wrap: wrap; }
+.form-row .form-group { flex: 1 1 180px; }
+.submit-meta-card {
+    display: flex; gap: 16px; align-items: flex-start;
+    background: #fbf9f4; border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; margin-bottom: 16px;
+}
+.poster-wrapper { position: relative; flex: none; }
+.poster-img, .refine-poster-sm { width: 54px; height: 80px; object-fit: cover; border-radius: 6px; background: #ece5d3; display: block; }
+.poster-placeholder {
+    width: 54px; height: 80px; border-radius: 6px; background: #ece5d3; color: var(--muted);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.7rem; text-align: center; padding: 4px;
+}
+.episode-grid { display: flex; gap: 10px; }
+.episode-grid .form-group { flex: 1; margin-bottom: 0; }
+.form-label-sm { font-size: 0.85rem; }
+.checkbox-row { display: flex; align-items: center; gap: 8px; }
+.checkbox-row input { width: 18px; height: 18px; flex: none; }
+.series-warning { margin-top: 10px; padding: 10px 12px; border: 1px solid #d9b45c; border-radius: 8px; background: #fdf6e0; font-size: 0.9rem; }
+.login-banner-title { font-weight: 700; }
+.login-banner-text { color: var(--muted); font-size: 0.92rem; }

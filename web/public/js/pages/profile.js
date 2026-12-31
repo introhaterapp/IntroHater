@@ -112,8 +112,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     document.getElementById('profile-content').classList.remove('d-none');
 
-                    // Avatar
-                    const initials = (data.userId || 'U').substring(0, 2).toUpperCase();
+                    // Avatar: initials come from the person's
+                    // display name (then their email), never from
+                    // the opaque account ID (arm120).
+                    const nameForInitials = (sessionMode && sessionUser && (sessionUser.name || sessionUser.email))
+                        ? (sessionUser.name || sessionUser.email)
+                        : '';
+                    const initials = (typeof window.ihInitials === 'function')
+                        ? window.ihInitials(sessionUser && sessionUser.name, sessionUser && sessionUser.email)
+                        : (nameForInitials ? nameForInitials.slice(0, 2).toUpperCase() : '?');
                     document.getElementById('avatar').textContent = initials;
 
                     // Profile info

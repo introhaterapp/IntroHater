@@ -61,7 +61,7 @@ const UI = {
             UI.authCheck.innerHTML = `
                 <div class="glass-panel p-40">
                     <h2 class="mb-20">Developer Access Only</h2>
-                    <p class="mb-32">This page is for developers building on the IntroHater API. It uses a separate Google/GitHub login — it is not your debrid key, and it's different from your Profile.</p>
+                    <p class="mb-32">This page is for developers building on the IntroHater API. Sign in with the same IntroHater account you use everywhere else on this site, your Profile included. (It is not your debrid key; debrid keys live in the player, not here.)</p>
                     <a href="/login" class="btn btn-primary">Login with Google / GitHub</a>
                     <p class="mt-20">Just want to watch or add skips? You don't need this page — go to <a href="/configure.html">Install</a> or <a href="/contribute.html">Contribute</a> instead.</p>
                 </div>
@@ -161,11 +161,10 @@ const UI = {
                     el.innerHTML = `
                         <div class="flex justify-between items-center text-sm mb-4">
                             <span>${esc(item.keyName)}</span>
-                            <span class="text-dim">${totalCalls} calls</span>
+                            <span class="text-dim">${totalCalls.toLocaleString('en-US')} calls</span>
                         </div>
                         <div class="usage-bar-container">
                             <div class="usage-bar-fill" style="width: ${Math.min(100, Math.max(5, (totalCalls / maxCalls) * 100))}%"></div>
-                            <span class="usage-label">${totalCalls} calls</span>
                         </div>
                     `;
                     UI.usageContainer.appendChild(el);

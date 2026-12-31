@@ -299,6 +299,19 @@ export default function ShowApp() {
                             queue" and the card below leads with
                             "No skip times yet"; the old line said
                             both again between them. */}
+                        {/* arm120 (round 3 M2): the hero now carries
+                            the two ways off this page that match why
+                            someone is here: add a timing for THIS
+                            show (the contribute flow's ?imdb= deep
+                            link, the same one the panels below use),
+                            and this show's API record for anyone
+                            reading the ID chips above as a developer. */}
+                        <div class="show-cta-row">
+                            <a class="btn btn-primary" href={identity.imdbId ? `/contribute.html?imdb=${identity.imdbId}` : '/contribute.html'}>
+                                {identity.carried ? 'Add a timing for this show' : 'Add the first timing'}
+                            </a>
+                            <a class="btn btn-secondary" href={`/api/v1/universe/${identity.canonicalId}`} target="_blank" rel="noreferrer">View in the API</a>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -376,7 +389,7 @@ export default function ShowApp() {
                     <div class="glass-panel show-cta-panel">
                         <p>Something missing? Timings are added by the people who watch.</p>
                         <div class="show-cta-row">
-                            <a class="btn btn-primary" href="/contribute.html">Add a timing</a>
+                            <a class="btn btn-primary" href={identity.imdbId ? `/contribute.html?imdb=${identity.imdbId}` : '/contribute.html'}>Add a timing</a>
                             <a class="btn btn-secondary" href="/catalog.html">Browse the catalog</a>
                         </div>
                     </div>
@@ -407,7 +420,7 @@ export default function ShowApp() {
                         </ul>
                     </div>
                     <div class="show-cta-row">
-                        <a class="btn btn-primary" href="/contribute.html">Add the first timing</a>
+                        <a class="btn btn-primary" href={identity.imdbId ? `/contribute.html?imdb=${identity.imdbId}` : '/contribute.html'}>Add the first timing</a>
                         <a class="btn btn-secondary" href="/catalog.html">Browse shows with timings</a>
                     </div>
                 </div>
