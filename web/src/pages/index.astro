@@ -12,15 +12,18 @@ import LiveStats from '../islands/LiveStats.tsx';
             <h1>Skip the intro. Get to the show.</h1>
             <p class="lede">IntroHater jumps past intros, recaps, and credits in the player you already use. Free, quiet, and timed by the people who watch.</p>
             <div class="hero-actions">
-                {/* arm127 (design audit section 5): the beta pill
-                    moves out of the primary button into the caption
-                    under it, so the main door reads as a door. The
-                    beta designation itself stays; it is policy, not
-                    styling. The arrow is the same inline SVG the
-                    shared player CTA uses. */}
+                {/* arm129 (owner pick, Dec 30, 2026): the beta
+                    designation rides the primary button's corner as
+                    a small tag, and the caption under the button is
+                    the privacy line alone. This supersedes the
+                    arm127 caption placement (design audit section
+                    5): the beta designation itself stays; it is
+                    policy, not styling. The shared PlayerCta on
+                    other pages is untouched. The arrow is the same
+                    inline SVG the shared player CTA uses. */}
                 <div class="hero-cta-block">
-                    <a class="btn btn-primary" href="/play.html">Try the web player <span class="arr" aria-hidden="true"><svg width="15" height="12" viewBox="0 0 15 12" fill="none" aria-hidden="true" focusable="false"><path d="M1 6h12M9 1.5 13.5 6 9 10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
-                    <p class="hero-cta-note">Web player, in beta. Your files never leave your device.</p>
+                    <a class="btn btn-primary" href="/play.html">Try the web player <span class="arr" aria-hidden="true"><svg width="15" height="12" viewBox="0 0 15 12" fill="none" aria-hidden="true" focusable="false"><path d="M1 6h12M9 1.5 13.5 6 9 10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="beta-corner-tag">Beta</span></a>
+                    <p class="hero-cta-note">Your files never leave your device.</p>
                 </div>
                 <a class="btn btn-secondary" href="/configure.html">Install free</a>
             </div>

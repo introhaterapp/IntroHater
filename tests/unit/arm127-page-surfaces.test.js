@@ -67,10 +67,12 @@ describe('arm127: homepage composition (audit section 2, roadmap 9)', () => {
     });
 });
 
-describe('arm127: CTA treatment (audit section 5)', () => {
-    test('the homepage primary button carries no beta pill; the caption under it does', () => {
+describe('arm129: CTA treatment (owner pick, supersedes arm127)', () => {
+    test('the beta rides the button corner as a tag; the caption is the privacy line alone', () => {
         expect(indexAstro).not.toContain('beta-pill');
-        expect(indexAstro).toContain('Web player, in beta. Your files never leave your device.');
+        expect(indexAstro).toContain('beta-corner-tag');
+        expect(indexAstro).toContain('Your files never leave your device.');
+        expect(indexAstro).not.toContain('Web player, in beta.');
         expect(indexAstro).toContain('hero-cta-note');
     });
 });

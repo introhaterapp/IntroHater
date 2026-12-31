@@ -12,6 +12,11 @@ type Stats = {
 // production figures at ship time and act as the graceful static
 // fallback: if the fetch fails, the strip still shows real numbers
 // instead of blanks or a broken line.
+//
+// arm129: a fifth cell carries the all-time API requests figure.
+// It is a static display number (the owner's normalized all-time
+// total), so it never joins the live fetch; the four live figures
+// behave exactly as before.
 const FALLBACK = { segments: 581163, shows: 9746, episodes: 182034, skips: 771782 };
 
 function fmt(n: number) {
@@ -54,6 +59,10 @@ export default function LiveStats() {
             <div class="stat-cell">
                 <span class="stat-num">{fmt(stats.skips)}</span>
                 <span class="stat-label">Skips served</span>
+            </div>
+            <div class="stat-cell">
+                <span class="stat-num">47.6M</span>
+                <span class="stat-label">API requests served</span>
             </div>
         </div>
     );

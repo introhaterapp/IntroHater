@@ -9,9 +9,9 @@ Players query the database by IMDb ID. When a segment is known for an episode, t
 
 ## Coverage
 
-| Segments | Episodes | Shows | Skips served |
-|---------:|---------:|------:|-------------:|
-| 580,000+ | 182,000+ | 9,700+ | 770,000+ |
+| Segments | Episodes | Shows | Skips served | API requests served |
+|---------:|---------:|------:|-------------:|--------------------:|
+| 580,000+ | 182,000+ | 9,700+ | 770,000+ | 47.6M |
 
 Live counters are on the [home page](https://introhater.com). The full database is searchable in the [catalog](https://introhater.com/catalog.html).
 

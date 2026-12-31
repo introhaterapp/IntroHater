@@ -591,6 +591,20 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: 
    door. */
 .hero-cta-block { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .hero-cta-note { margin: 0; color: var(--muted); font-size: var(--fs-13); }
+/* The beta corner tag (arm129, owner pick): a small dark tag
+   riding the hero primary button's top corner, ringed in the
+   page colour so it reads as pinned on. The button is the
+   positioning context. Scoped to the hero block; the shared
+   player CTA keeps its own in-button pill. */
+.hero-cta-block .btn-primary { position: relative; }
+.beta-corner-tag {
+    position: absolute; top: -9px; right: -9px;
+    font-family: var(--mono); font-size: 0.6rem; font-weight: 700; letter-spacing: 0.1em;
+    text-transform: uppercase; line-height: 1;
+    color: var(--bg); background: var(--text);
+    border: 2px solid var(--bg); border-radius: var(--radius-pill);
+    padding: 3px 7px; pointer-events: none;
+}
 /* Homepage poster rails (arm127, design audit section 2 and
    4.3): one horizontally scrolling band of poster tiles. The
    most-covered rail runs large; the recently timed rail runs
@@ -947,9 +961,10 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 .home-hero.solo { grid-template-columns: 1fr; max-width: 860px; }
 .home-hero.solo .lede { max-width: 62ch; }
 
-/* Homepage stats strip (arm108): four live figures under the hero. */
+/* Homepage stats strip (arm108): live figures under the hero.
+   arm129 adds a fifth cell, the static all-time requests figure. */
 .stats-strip-section { padding-top: 8px; padding-bottom: 8px; }
-.stats-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 20px 4px; }
+.stats-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 20px 4px; }
 .stat-cell { display: flex; flex-direction: column; gap: 2px; }
 /* Display numerals (arm124, design audit 1.4): set in the sans
    with no letter-spacing. In the mono face the comma and the
