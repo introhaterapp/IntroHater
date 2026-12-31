@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 316 64">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#e3a93c"/>
+  <g stroke="#121110" stroke-width="6" stroke-linecap="round">
+    <line x1="19" y1="21" x2="19" y2="43"/>
+    <line x1="33" y1="21" x2="33" y2="43"/>
+    <line x1="46" y1="21" x2="46" y2="43"/>
+    <line x1="33" y1="32" x2="46" y2="32"/>
+  </g>
+  <text x="76" y="42" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="29" font-weight="700" letter-spacing="-0.5" fill="#1d1a16">IntroHater</text>
+</svg>
