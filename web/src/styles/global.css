@@ -990,9 +990,13 @@ table.an-table { width: 100%; border-collapse: collapse; background: var(--surfa
 
 /* Universal show pages (arm110). */
 .show-app { animation: show-rise 0.45s var(--ease) both; }
+/* Opacity only (arm127 fix): a transform anywhere in these
+   keyframes makes .show-app the containing block for fixed
+   descendants, which stranded the phone contribute bar at the
+   end of the content instead of the viewport's bottom edge. */
 @keyframes show-rise {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: none; }
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
     .show-app { animation: none; }
@@ -1074,17 +1078,14 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
        (arm127): no more one, one, then two across. */
     .show-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
     .show-stat-num { font-size: 1.2rem; }
-    .show-app.has-mobile-cta { padding-bottom: 20px; }
-    /* Sticky, not fixed: the show island's ancestors carry
-       transforms from the motion kit, which makes a fixed bar
-       anchor to the end of the content instead of the viewport
-       (caught in the arm127 after-renders: the bar sat in flow
-       after the missing-timings card). A sticky bottom bar rides
-       the viewport's bottom edge for the whole height of the
-       show content and settles in flow at the end. */
+    .show-app.has-mobile-cta { padding-bottom: 76px; }
+    /* Fixed to the viewport's bottom edge. This only works
+       because no ancestor of the bar carries a transform: the
+       show-rise keyframes above are opacity-only for exactly
+       this reason (arm127 fix, caught in the after-renders). */
     .show-mobile-cta {
         display: flex; align-items: stretch; gap: 8px;
-        position: sticky; margin: 16px 12px 0;
+        position: fixed; left: 12px; right: 12px;
         bottom: calc(10px + env(safe-area-inset-bottom, 0px));
         z-index: 60;
     }
