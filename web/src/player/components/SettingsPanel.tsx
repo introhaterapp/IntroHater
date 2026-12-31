@@ -102,7 +102,7 @@ export default function SettingsPanel(props: SettingsProps) {
   return (
     <div>
       <section>
-        <h2>Debrid connection</h2>
+        <h2>Debrid source</h2>
         {props.connectPanel}
       </section>
 
@@ -143,7 +143,7 @@ export default function SettingsPanel(props: SettingsProps) {
             </button>
           </div>
         ))}
-        {!props.addons.length && <p className="muted">No addons connected. The player still works against your cloud, pasted links, and local files.</p>}
+        {!props.addons.length && <p className="muted">No addons added. The player still works against your cloud, pasted links, and local files.</p>}
         <div style={{ marginTop: 12 }}>
           <AddonForm onAdd={props.onAddAddon} />
         </div>

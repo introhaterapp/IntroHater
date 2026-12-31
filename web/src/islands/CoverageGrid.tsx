@@ -18,6 +18,14 @@ import { fmtTime } from './EpisodeBreakdown';
 // episode surface: the catalog modal is a quick-look summary and
 // renders no episode list, so every episode the payload carries
 // must be reachable here (see the season windowing below).
+//
+// Long-show collapsing (arm121): on shows over the collapse
+// threshold the season blocks start collapsed except the first,
+// so a page like One Piece opens as a compact season list
+// instead of a very long scroll. The season title is the
+// toggle, the jump chips expand the season they name, and
+// selecting an episode expands its season first, so the
+// collapse never puts anything behind a dead end.
 
 type SegRow = {
     label: string;
@@ -67,6 +75,27 @@ export function groupIntoSeasons(models: EpModel[]): { season: number; eps: EpMo
 
 export function seasonVisibleCount(total: number, expansions: number): number {
     return Math.min(total, SEASON_WINDOW * (expansions + 1));
+}
+
+// Collapse threshold (arm121): more than this many seasons, or
+// more than this many tracked episodes, and the grid starts
+// with every season but the first collapsed. At or under
+// either figure the page renders exactly as it did before.
+export const COLLAPSE_SEASON_THRESHOLD = 8;
+export const COLLAPSE_EPISODE_THRESHOLD = 1000;
+
+export function collapsesByDefault(seasonCount: number, episodeCount: number): boolean {
+    return seasonCount > COLLAPSE_SEASON_THRESHOLD || episodeCount > COLLAPSE_EPISODE_THRESHOLD;
+}
+
+export function defaultCollapsedSeasons(
+    seasons: { season: number }[],
+    episodeCount: number,
+): Record<number, boolean> {
+    const collapsed: Record<number, boolean> = {};
+    if (!collapsesByDefault(seasons.length, episodeCount)) return collapsed;
+    for (const s of seasons.slice(1)) collapsed[s.season] = true;
+    return collapsed;
 }
 
 export function episodeModel(showId: string, ep: any, segByVideo: Map<string, any[]>): EpModel {
@@ -174,6 +203,7 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
 }) {
     const [openId, setOpenId] = useState<string | null>(null);
     const [expansions, setExpansions] = useState<Record<number, number>>({});
+    const [collapseOverrides, setCollapseOverrides] = useState<Record<number, boolean>>({});
     const episodeIds = new Set(episodes.map((ep) => `${showId}:${ep.season}:${ep.episode}`));
     const seriesWide = segments
         .filter((seg) => !episodeIds.has(String(seg.videoId || '')))
@@ -194,13 +224,21 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
             .map((ep) => episodeModel(showId, ep, segByVideo));
         return groupIntoSeasons(models);
     }, [episodes, segByVideo, showId]);
+    const defaultCollapsed = useMemo(
+        () => defaultCollapsedSeasons(seasons, episodes.length),
+        [seasons, episodes],
+    );
+    const isCollapsed = (season: number): boolean =>
+        collapseOverrides[season] !== undefined ? collapseOverrides[season] : !!defaultCollapsed[season];
+    const setCollapsed = (season: number, collapsed: boolean) =>
+        setCollapseOverrides((prev) => ({ ...prev, [season]: collapsed }));
     return (
         <div>
             {seasons.length > 1 && (
                 <nav class="ep-season-nav" aria-label="Jump to a season">
                     <span class="ep-season-nav-label">Seasons</span>
                     {seasons.map((s) => (
-                        <a key={s.season} href={`#season-${s.season}`}>S{s.season}</a>
+                        <a key={s.season} href={`#season-${s.season}`} onClick={() => setCollapsed(s.season, false)}>S{s.season}</a>
                     ))}
                 </nav>
             )}
@@ -228,12 +266,23 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
                 const open = s.eps.find((m) => m.fullId === openId) || null;
                 const visible = seasonVisibleCount(s.eps.length, expansions[s.season] || 0);
                 const visibleEps = s.eps.slice(0, visible);
+                const collapsed = isCollapsed(s.season);
                 return (
                     <section key={s.season} class="cov-season" id={`season-${s.season}`}>
                         <h4 class="ep-season cov-season-title">
-                            Season {s.season}
+                            <button
+                                type="button"
+                                class="cov-season-toggle"
+                                aria-expanded={!collapsed}
+                                onClick={() => setCollapsed(s.season, !collapsed)}
+                            >
+                                Season {s.season}
+                                <span class={`cov-season-caret${collapsed ? ' is-collapsed' : ''}`} aria-hidden="true" />
+                            </button>
                             <span class="cov-season-count">{s.eps.length} episodes · {timedCount} with timings</span>
                         </h4>
+                        {!collapsed && (
+                        <>
                         <div class="cov-grid">
                             {visibleEps.map((m) => (
                                 <button
@@ -242,7 +291,10 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
                                     class={`cov-cell cov-${m.state}${openId === m.fullId ? ' is-open' : ''}`}
                                     aria-expanded={openId === m.fullId}
                                     aria-label={`Season ${m.season} episode ${m.episode}: ${STATE_TEXT[m.state]}`}
-                                    onClick={() => setOpenId(openId === m.fullId ? null : m.fullId)}
+                                    onClick={() => {
+                                        setCollapsed(m.season, false);
+                                        setOpenId(openId === m.fullId ? null : m.fullId);
+                                    }}
                                 >
                                     {m.episode}
                                 </button>
@@ -258,6 +310,8 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
                             </button>
                         )}
                         {open && <EpisodeDetail model={open} />}
+                        </>
+                        )}
                     </section>
                 );
             })}

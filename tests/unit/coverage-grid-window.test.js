@@ -14,7 +14,15 @@ require('esbuild').buildSync({
     entryPoints: [path.resolve(__dirname, '../../web/src/islands/CoverageGrid.tsx')],
     platform: 'node', bundle: true, outfile,
 });
-const { SEASON_WINDOW, groupIntoSeasons, seasonVisibleCount } = require(outfile);
+const {
+    SEASON_WINDOW,
+    groupIntoSeasons,
+    seasonVisibleCount,
+    COLLAPSE_SEASON_THRESHOLD,
+    COLLAPSE_EPISODE_THRESHOLD,
+    collapsesByDefault,
+    defaultCollapsedSeasons,
+} = require(outfile);
 
 function modelsFor(sizes) {
     const models = [];
@@ -63,5 +71,45 @@ describe('season windowing', () => {
             reachable += seasonVisibleCount(s.eps.length, expansionsNeeded);
         }
         expect(reachable).toBe(4006);
+    });
+});
+
+describe('long-show collapsing (arm121)', () => {
+    test('the thresholds are strict: more than 8 seasons or more than 1,000 episodes', () => {
+        expect(COLLAPSE_SEASON_THRESHOLD).toBe(8);
+        expect(COLLAPSE_EPISODE_THRESHOLD).toBe(1000);
+        expect(collapsesByDefault(8, 1000)).toBe(false);
+        expect(collapsesByDefault(1, 12)).toBe(false);
+        expect(collapsesByDefault(9, 90)).toBe(true);
+        expect(collapsesByDefault(2, 1001)).toBe(true);
+        expect(collapsesByDefault(8, 1001)).toBe(true);
+    });
+
+    test('just under the threshold, nothing starts collapsed', () => {
+        const seasons = groupIntoSeasons(modelsFor([125, 125, 125, 125, 125, 125, 125, 125]));
+        expect(seasons).toHaveLength(8);
+        expect(defaultCollapsedSeasons(seasons, 1000)).toEqual({});
+    });
+
+    test('just over by seasons: first season expanded, the rest collapsed', () => {
+        const seasons = groupIntoSeasons(modelsFor([10, 10, 10, 10, 10, 10, 10, 10, 10]));
+        const collapsed = defaultCollapsedSeasons(seasons, 90);
+        expect(collapsed[1]).toBeUndefined();
+        expect(Object.keys(collapsed).map(Number).sort((a, b) => a - b)).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+        expect(Object.values(collapsed).every((v) => v === true)).toBe(true);
+    });
+
+    test('just over by episodes: the second season collapses, the first does not', () => {
+        const seasons = groupIntoSeasons(modelsFor([600, 600]));
+        expect(defaultCollapsedSeasons(seasons, 1200)).toEqual({ 2: true });
+    });
+
+    test('chip-jump target: at One Piece scale every season but the first starts collapsed', () => {
+        const sizes = [1100, ...Array.from({ length: 22 }, () => 126), 134];
+        const seasons = groupIntoSeasons(modelsFor(sizes));
+        const collapsed = defaultCollapsedSeasons(seasons, 4006);
+        expect(Object.keys(collapsed)).toHaveLength(23);
+        expect(collapsed[1]).toBeUndefined();
+        expect(collapsed[24]).toBe(true);
     });
 });

@@ -114,7 +114,7 @@ export function AddonModal({
 }) {
   return (
     <Back onClose={onClose}>
-      <h3>No stream addon connected</h3>
+      <h3>No stream addon added</h3>
       <p style={{ lineHeight: 1.55 }}>{COPY_A_NO_ADDON}</p>
       <AddonForm onAdd={onAdd} />
       <div className="row" style={{ marginTop: 14 }}>
@@ -197,7 +197,7 @@ export function SourcePickerModal(props: PickerProps) {
         </p>
       )}
       {!props.loading && !shown.length && (
-        <p className="muted">No sources yet. Connect a debrid account or an addon, or open a local file below.</p>
+        <p className="muted">No sources yet. Link a debrid account or an addon, or open a local file below.</p>
       )}
       <div>
         {shown.map((r) => {

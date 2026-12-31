@@ -646,8 +646,8 @@ export async function tbDownloadLinkForHash(
       // issued fresh by TorBox's own sign-in flow.
       say(
         target.credFromAddon
-          ? 'The TorBox key carried by this addon link was refused by TorBox. Connect TorBox from the player menu once, and the player will use your current key instead.'
-          : 'Your connected TorBox key was refused by TorBox. Reconnect TorBox from the player menu.',
+          ? 'The TorBox key carried by this addon link was refused by TorBox. Link TorBox from the player menu once, and the player will use your current key instead.'
+          : 'Your TorBox key was refused by TorBox. Link TorBox again from the player menu.',
       );
     } else {
       say('TorBox connection failed');

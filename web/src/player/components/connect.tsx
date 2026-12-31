@@ -74,7 +74,7 @@ function RealDebridGate() {
     <div className="devicePanel">
       <div>
         Real-Debrid does not let web pages call its API; it answers only its own site. Real-Debrid therefore cannot
-        be connected from this page, and there is no key form here, because it could never succeed.
+        be linked from this page, and there is no key form here, because it could never succeed.
       </div>
       <p className="note">Real-Debrid works today in the IntroHater browser extension.</p>
       <ExtensionLinks />
@@ -137,12 +137,12 @@ export function useDebridConnect(): DebridConnect {
       // Back from TorBox: finish the OAuth exchange, then clean the URL.
       const clientId = oauth().getClientId();
       try {
-        if (!clientId) throw new Error('The sign-in could not be completed in this browser. Connect again.');
+        if (!clientId) throw new Error('Linking TorBox could not be completed in this browser. Try linking again.');
         const token = await oauth().handleCallback(window.location.href, clientId);
         if (await verify(token)) {
-          setStatus({ msg: 'TorBox connected.', kind: 'ok' });
+          setStatus({ msg: 'TorBox linked.', kind: 'ok' });
         } else {
-          throw new Error('TorBox signed you in, but the account check failed. Try connecting again.');
+          throw new Error('TorBox linked, but the account check failed. Try linking again.');
         }
       } catch (e) {
         setStatus({ msg: errText(e), kind: 'err' });
@@ -202,15 +202,15 @@ export function useDebridConnect(): DebridConnect {
     setKey('');
     setConnected(false);
     setAccountLabel('');
-    setStatus({ msg: 'TorBox disconnected on this device.', kind: 'ok' });
+    setStatus({ msg: 'TorBox unlinked on this device.', kind: 'ok' });
   }
 
   const torboxBody = connected ? (
     <div className="devicePanel">
-      <div>Signed in as {accountLabel}.</div>
+      <div>Linked as {accountLabel}.</div>
       <div className="row" style={{ marginTop: 12 }}>
         <button type="button" className="btn ghost" onClick={() => void disconnect()}>
-          Disconnect TorBox
+          Unlink TorBox
         </button>
       </div>
       <StatusLine status={status} />
@@ -218,11 +218,11 @@ export function useDebridConnect(): DebridConnect {
   ) : (
     <div className="devicePanel">
       <div>
-        TorBox connects directly from your browser. Your key stays on this device and never touches our servers.
+        TorBox links directly from your browser. Your key stays on this device and never touches our servers.
       </div>
       <div className="row" style={{ marginTop: 12 }}>
         <button type="button" className="btn" disabled={busy} onClick={() => void connect()}>
-          {busy ? 'Opening TorBox ...' : 'Connect TorBox'}
+          {busy ? 'Opening TorBox ...' : 'Link TorBox'}
         </button>
       </div>
       <StatusLine status={status} />
@@ -247,7 +247,7 @@ export function useDebridConnect(): DebridConnect {
       </div>
       <div style={{ marginTop: 12 }}>{provider === 'torbox' ? torboxBody : <RealDebridGate />}</div>
       <p className="note">
-        Browsing the catalog, your own stream addons, and local files all work here without a debrid connection.
+        Browsing the catalog, your own stream addons, and local files all work here without a linked debrid service.
       </p>
     </div>
   );

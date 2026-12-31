@@ -1156,7 +1156,7 @@ export default function App() {
         pendingCandidateRef.current = { target, entry, ranked };
         setBlockedPlay(target);
         setConnectOpen(true);
-        setWatchStatus({ msg: 'That stream needs a connected account to resolve. Pick a source below.' });
+        setWatchStatus({ msg: 'That stream needs a linked debrid account to resolve. Pick a source below.' });
         return;
       }
       await failAndAdvance(msg === 'resolve-timeout' ? 'resolve-timeout' : 'unknown');
@@ -1577,7 +1577,7 @@ export default function App() {
             (m) => {
               notes.push(m);
               if (m.indexOf('key carried by this addon link was refused') >= 0) authKind = 'addon';
-              else if (m.indexOf('connected TorBox key was refused') >= 0) authKind = 'connected';
+              else if (m.indexOf('TorBox key was refused') >= 0) authKind = 'connected';
             },
           )).catch(() => null);
         }
@@ -2289,7 +2289,7 @@ export default function App() {
   }
 
   async function onPasteAdd(value: string): Promise<string> {
-    if (!connect.key) return 'Connect your account first. Settings has the connect panel.';
+    if (!connect.key) return 'Link a debrid account first. Settings has the debrid panel.';
     const magnet = value.startsWith('magnet:');
     try {
       if (connect.provider === 'realdebrid') {
@@ -2711,14 +2711,14 @@ export default function App() {
             }}
           />
         </label>
-        <button className="pill" onClick={() => setView({ kind: 'settings' })} title="Connection and settings">
+        <button className="pill" onClick={() => setView({ kind: 'settings' })} title="Source and settings">
           <span
             className={
               'dot ' +
               (connect.connected || (addonRecords.length > 0 && !pillWarn) ? 'ok' : 'warn')
             }
           />
-          {connect.connected ? providerName(connect.provider) : 'Not connected'}
+          {connect.connected ? providerName(connect.provider) : 'No media source'}
           {' · '}
           {addonRecords.length
             ? addonRecords.length + (addonRecords.length === 1 ? ' addon' : ' addons')
@@ -3008,12 +3008,12 @@ export default function App() {
                 <p>
                   <strong>What is needed:</strong>{' '}
                   {panelC.needsAuth === 'addon'
-                    ? 'TorBox refused the key inside your addon link, so the player could not fetch a readable copy of any stream. Connect TorBox once and the player will use your current key instead.'
-                    : 'TorBox refused your connected key, so the player could not fetch a readable copy of any stream. Reconnect TorBox and try again.'}
+                    ? 'TorBox refused the key inside your addon link, so the player could not fetch a readable copy of any stream. Link TorBox once and the player will use your current key instead.'
+                    : 'TorBox refused your linked key, so the player could not fetch a readable copy of any stream. Re-link TorBox and try again.'}
                 </p>
                 <div className="row">
                   <button className="btn" onClick={() => setConnectOpen(true)}>
-                    Connect TorBox
+                    Link TorBox
                   </button>
                 </div>
               </div>
@@ -3111,7 +3111,7 @@ export default function App() {
                   setConnectOpen(true);
                 }}
               >
-                Connect a cloud account
+                Link a cloud source
               </button>
             </div>
           </div>

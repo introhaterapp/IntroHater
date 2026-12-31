@@ -337,10 +337,10 @@ export default function ShowPage(props: ShowPageProps) {
         })}
         {!visible.length && filter === 'cloud' && !props.cloudConnected && (
           <div className="panelNote">
-            <p>No cloud is connected, so nothing can match this filter yet.</p>
+            <p>No cloud source is linked, so nothing can match this filter yet.</p>
             <div className="row">
               <button className="btn" onClick={props.onConnectRequest}>
-                Connect a cloud account
+                Link a cloud source
               </button>
               <button className="btn ghost" onClick={() => setFilter('all')}>
                 Show all episodes

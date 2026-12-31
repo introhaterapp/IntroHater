@@ -7,7 +7,7 @@
 import { fmtTime } from '../debrid/parse.ts';
 
 export const COPY_A_NO_ADDON =
-  "No stream addon connected. IntroHater only tracks skip timestamps: it doesn't host or index video. To find streams here, connect a debrid account or paste any Stremio-compatible stream addon URL. Anything already in your debrid cloud plays without either.";
+  "No stream addon added. IntroHater only tracks skip timestamps: it doesn't host or index video. To find streams here, link a debrid account or paste any Stremio-compatible stream addon URL. Anything already in your debrid cloud plays without either.";
 export const COPY_A_ACTIONS = ['Paste addon URL', 'Check my cloud instead'] as const;
 
 /**
@@ -50,10 +50,10 @@ export function copyCUnplayable(count: number, kinds: string[]): string {
     return `Streams found, but none matched this episode's expected length, so all ${count} were set aside as likely wrong cuts. Show them anyway to pick one yourself.`;
   }
   if (format && access) {
-    return `Streams found, but none would play. Some use formats browsers can't decode (MKV/HEVC, surround audio); others would not start at all, which usually means an expired link or a provider refusing the connection. Copy a direct link to play it in VLC, mpv, or IINA (without auto-skip), or show the streams and pick one yourself.`;
+    return `Streams found, but none would play. Some use formats browsers can't decode (MKV/HEVC, surround audio); others would not start at all, which usually means an expired link or a provider refusing the stream. Copy a direct link to play it in VLC, mpv, or IINA (without auto-skip), or show the streams and pick one yourself.`;
   }
   if (access) {
-    return `Streams found, but none of them would start. The links may have expired, or the provider may be refusing the connection. Trying again in a bit, or reconnecting your addon or cloud account, usually fixes this.`;
+    return `Streams found, but none of them would start. The links may have expired, or the provider may be refusing the stream. Trying again in a bit, or re-linking your addon or cloud account, usually fixes this.`;
   }
   return `Streams found, but your browser can't play them. All ${count} results use MKV/HEVC or surround audio that browsers drop or fail to decode. Copy the direct stream link to play it in VLC, mpv, or IINA (without auto-skip).`;
 }

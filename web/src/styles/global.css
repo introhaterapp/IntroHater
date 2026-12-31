@@ -755,6 +755,9 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
 .cov-season { scroll-margin-top: calc(var(--header-h) + 14px); }
 .cov-season-title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .cov-season-count { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+.cov-season-toggle { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.cov-season-caret { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid currentColor; transition: transform 0.15s ease; }
+.cov-season-caret.is-collapsed { transform: rotate(-90deg); }
 .cov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin: 4px 0 14px; }
 .cov-more { margin: 0 0 14px; }
 .cov-cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 0.85rem; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
