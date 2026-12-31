@@ -946,3 +946,11 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
 .series-warning { margin-top: 10px; padding: 10px 12px; border: 1px solid #d9b45c; border-radius: 8px; background: #fdf6e0; font-size: 0.9rem; }
 .login-banner-title { font-weight: 700; }
 .login-banner-text { color: var(--muted); font-size: 0.92rem; }
+.modal .glass-panel { position: relative; }
+.modal-close-btn {
+    position: absolute; top: 10px; right: 12px;
+    width: 34px; height: 34px; display: grid; place-items: center;
+    background: transparent; border: 1px solid transparent; border-radius: 8px;
+    font-size: 1.25rem; line-height: 1; color: var(--muted); cursor: pointer;
+}
+.modal-close-btn:hover { color: var(--text); border-color: var(--border); background: #fbf9f4; }
