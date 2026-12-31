@@ -13,6 +13,7 @@
   "scripts": {
     "start": "node server.js",
     "build": "node scripts/build-web.mjs",
+    "check:budgets": "node scripts/check-page-budgets.js",
     "dev:web": "astro dev --root web",
     "test": "npm run test:api",
     "test:api": "node tests/api.test.js",

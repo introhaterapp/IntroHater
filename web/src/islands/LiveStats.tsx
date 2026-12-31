@@ -40,26 +40,62 @@ function fmt(n: number) {
 
 export default function LiveStats() {
     const [stats, setStats] = useState(FALLBACK);
+    const [pulse, setPulse] = useState(false);
     const stripRef = useRef<HTMLDivElement>(null);
     const numRefs = useRef<(HTMLSpanElement | null)[]>([]);
     const statsRef = useRef(stats);
     statsRef.current = stats;
     const rolledRef = useRef(false);
+    const loadedRef = useRef(false);
 
     useEffect(() => {
-        fetch('/api/stats')
-            .then((r) => (r.ok ? r.json() : null))
-            .then((s: Stats | null) => {
-                if (!s) return;
-                const next = {
-                    segments: Number(s.segments),
-                    shows: Number(s.showCount),
-                    episodes: Number(s.episodeCount),
-                    skips: Number(s.skips)
-                };
-                if (Object.values(next).every((n) => Number.isFinite(n) && n > 0)) setStats(next);
-            })
-            .catch(() => {});
+        let cancelled = false;
+        let pulseTimer = 0;
+        const load = () => {
+            fetch('/api/stats')
+                .then((r) => (r.ok ? r.json() : null))
+                .then((s: Stats | null) => {
+                    if (cancelled || !s) return;
+                    const next = {
+                        segments: Number(s.segments),
+                        shows: Number(s.showCount),
+                        episodes: Number(s.episodeCount),
+                        skips: Number(s.skips)
+                    };
+                    if (!Object.values(next).every((n) => Number.isFinite(n) && n > 0)) return;
+                    const prev = statsRef.current;
+                    const changed = prev.segments !== next.segments || prev.shows !== next.shows
+                        || prev.episodes !== next.episodes || prev.skips !== next.skips;
+                    setStats(next);
+                    // Live updates (arm136): a later read that
+                    // brings new numbers swaps them in plainly
+                    // under a short fade, never a second roll.
+                    // The first read is not an update, and an
+                    // update that lands before the roll simply
+                    // becomes what the roll lands on.
+                    if (loadedRef.current && changed && rolledRef.current) {
+                        setPulse(true);
+                        pulseTimer = window.setTimeout(() => { if (!cancelled) setPulse(false); }, 340);
+                    }
+                    loadedRef.current = true;
+                })
+                .catch(() => {});
+        };
+        load();
+        // Poll on a modest interval, only while the tab is
+        // visible; a hidden tab fetches nothing, and returning
+        // to the tab refreshes at once.
+        const timer = window.setInterval(() => {
+            if (document.visibilityState === 'visible') load();
+        }, 60000);
+        const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            cancelled = true;
+            window.clearInterval(timer);
+            if (pulseTimer) window.clearTimeout(pulseTimer);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
     }, []);
 
     useEffect(() => {
@@ -105,7 +141,7 @@ export default function LiveStats() {
     ];
 
     return (
-        <div class="stats-strip" ref={stripRef}>
+        <div class={pulse ? 'stats-strip is-updated' : 'stats-strip'} ref={stripRef}>
             {cells.map((cell, i) => (
                 <div class="stat-cell" key={cell.label}>
                     <span

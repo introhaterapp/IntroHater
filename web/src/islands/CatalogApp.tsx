@@ -108,6 +108,22 @@ function armMorph(e: Event, id: string) {
     w.ihArmPosterMorph(link ? link.querySelector('img') : null, id);
 }
 
+// Recent searches (arm136): the visitor's last few catalog
+// searches, kept in their browser only (site.js owns the
+// store, window.ihRecentSearches), offered back as chips while
+// the search box is empty. Nothing is sent anywhere; the chips
+// only ever set the search box. Guarded the same way as the
+// morph helper above: no store, no chips, no error.
+type RecentSearchStore = {
+    list: () => string[];
+    add: (q: string) => void;
+    remove: (q: string) => void;
+};
+function recentSearchStore(): RecentSearchStore | null {
+    const w = window as unknown as { ihRecentSearches?: RecentSearchStore };
+    return typeof window !== 'undefined' && w.ihRecentSearches ? w.ihRecentSearches : null;
+}
+
 const SORT_OPTIONS: { key: string; label: string }[] = [
     { key: 'title', label: 'Title A to Z' },
     { key: 'segments', label: 'Most segments' },
@@ -140,6 +156,9 @@ export default function CatalogApp() {
     });
     const [sortOpen, setSortOpen] = useState(false);
     const sortWrapRef = useRef<HTMLDivElement>(null);
+    const [recents, setRecents] = useState<string[]>(() => {
+        try { return recentSearchStore()?.list() || []; } catch { return []; }
+    });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [modal, setModal] = useState<{ title: string; id: string; year: string | number; segments: number } | null>(null);
@@ -156,6 +175,35 @@ export default function CatalogApp() {
         }, 250);
         return () => clearTimeout(t);
     }, [query]);
+
+    // A search that stayed put for a beat counts as a search
+    // the visitor actually made (arm136): record it locally so
+    // the chips and the palette can offer it back. Keystroke
+    // debris never settles long enough to be recorded, and a
+    // query the hero search already recorded dedupes in the
+    // store.
+    useEffect(() => {
+        const q = debounced.trim();
+        if (q.length < 3) return;
+        const t = setTimeout(() => {
+            const store = recentSearchStore();
+            if (store) {
+                store.add(q);
+                setRecents(store.list());
+            }
+        }, 1200);
+        return () => clearTimeout(t);
+    }, [debounced]);
+
+    // The chips show while the box is empty; refresh them when
+    // the visitor clears back to empty, in case another surface
+    // (the palette) changed the list meanwhile.
+    useEffect(() => {
+        if (!debounced.trim()) {
+            const store = recentSearchStore();
+            if (store) setRecents(store.list());
+        }
+    }, [debounced]);
 
     const SORT_PARAMS: Record<string, [string, string]> = {
         title: ['0', 'asc'],
@@ -337,6 +385,30 @@ export default function CatalogApp() {
                     </button>
                 </div>
             </div>
+            {!debounced.trim() && recents.length > 0 && (
+                <div class="catalog-recents" aria-label="Your recent searches">
+                    <span class="catalog-recents-label">Recent</span>
+                    {recents.map((q) => (
+                        <span class="recent-chip" key={q}>
+                            <button type="button" class="recent-chip-main" onClick={() => setQuery(q)}>{q}</button>
+                            <button
+                                type="button"
+                                class="recent-chip-remove"
+                                aria-label={`Remove ${q} from recent searches`}
+                                onClick={() => {
+                                    const store = recentSearchStore();
+                                    if (store) {
+                                        store.remove(q);
+                                        setRecents(store.list());
+                                    }
+                                }}
+                            >
+                                <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-close"></use></svg>
+                            </button>
+                        </span>
+                    ))}
+                </div>
+            )}
             {!loading && !error && total > 0 && (
                 <p class="catalog-count">
                     {/* The count caption (arm131, closing the

@@ -236,6 +236,19 @@ class CatalogRepository extends BaseRepository {
         }).sort({ title: 1 }).limit(limit).toArray();
     }
 
+    // The fuzzy fallback's candidate pool (arm136): every
+    // catalog title with its IMDb ID, projected down to the two
+    // fields the scoring needs. The service caches the list; a
+    // typo search is the only caller, and it only runs when the
+    // exact search found nothing.
+    async listTitleIndex() {
+        await this.ensureInit();
+        return await this.collection.find(
+            { title: { $nin: [null, 'null', 'undefined', 'Unknown Title', ''] } },
+            { projection: { imdbId: 1, title: 1 } }
+        ).toArray();
+    }
+
     async upsertCatalogEntry(imdbId, entry) {
         this.cache.delete(imdbId);
         return await this.replaceOne({ imdbId }, { imdbId, ...entry }, { upsert: true });

@@ -239,33 +239,67 @@ import LiveStats from '../islands/LiveStats.tsx';
                 }
                 var recent = document.getElementById('rail-recent');
                 if (recent) {
-                    fetch('/api/activity')
-                        .then(function (r) { return r.json(); })
-                        .then(function (items) {
-                            // arm133: one tile per show. A bulk
-                            // run timing a whole series in one
-                            // sitting used to fill this rail with
-                            // the same poster a dozen times (the
-                            // Grok second pass caught it live:
-                            // eleven of twelve tiles were one
-                            // show). The feed is newest first, so
-                            // a show's first item here is its
-                            // newest timing; the rail stops at
-                            // twelve shows.
-                            var seenShows = {};
-                            var tiles = 0;
-                            (items || []).forEach(function (item) {
-                                if (tiles >= 12) return;
-                                var imdbId = String(item.videoId || '').split(':')[0];
-                                if (!/^tt\d+$/.test(imdbId)) return;
-                                if (seenShows[imdbId]) return;
-                                seenShows[imdbId] = true;
-                                tiles += 1;
-                                var caption = (item.label || 'Intro') + (item.episode ? ' · ' + item.episode : '') + ' · ' + ago(item.timestamp);
-                                recent.appendChild(tile('/show/' + imdbId, imdbId, item.title || imdbId, caption));
-                            });
-                        })
-                        .catch(function () { /* same: an empty rail, never a broken page */ });
+                    // Live updates (arm136): the rail re-reads
+                    // the activity feed on a modest interval
+                    // while the tab is visible, and when the
+                    // grouped shows actually change, the new
+                    // tiles swap in under a short fade. The
+                    // signature is the grouped shows with their
+                    // timing stamps, so a caption aging from
+                    // "2m ago" to "3m ago" is not a change and
+                    // never triggers a swap on its own.
+                    var recentSig = null;
+                    var loadRecent = function () {
+                        fetch('/api/activity')
+                            .then(function (r) { return r.json(); })
+                            .then(function (items) {
+                                // arm133: one tile per show. A bulk
+                                // run timing a whole series in one
+                                // sitting used to fill this rail with
+                                // the same poster a dozen times (the
+                                // Grok second pass caught it live:
+                                // eleven of twelve tiles were one
+                                // show). The feed is newest first, so
+                                // a show's first item here is its
+                                // newest timing; the rail stops at
+                                // twelve shows.
+                                var seenShows = {};
+                                var grouped = [];
+                                (items || []).forEach(function (item) {
+                                    if (grouped.length >= 12) return;
+                                    var imdbId = String(item.videoId || '').split(':')[0];
+                                    if (!/^tt\d+$/.test(imdbId)) return;
+                                    if (seenShows[imdbId]) return;
+                                    seenShows[imdbId] = true;
+                                    grouped.push({
+                                        imdbId: imdbId,
+                                        title: item.title || imdbId,
+                                        caption: (item.label || 'Intro') + (item.episode ? ' · ' + item.episode : '') + ' · ' + ago(item.timestamp),
+                                        stamp: String(item.timestamp || '')
+                                    });
+                                });
+                                var sig = grouped.map(function (g) { return g.imdbId + '@' + g.stamp; }).join(',');
+                                if (sig === recentSig) return;
+                                var first = recentSig === null;
+                                recentSig = sig;
+                                recent.innerHTML = '';
+                                grouped.forEach(function (g) {
+                                    recent.appendChild(tile('/show/' + g.imdbId, g.imdbId, g.title, g.caption));
+                                });
+                                if (!first) {
+                                    recent.classList.add('rail-refresh');
+                                    setTimeout(function () { recent.classList.remove('rail-refresh'); }, 340);
+                                }
+                            })
+                            .catch(function () { /* same: an empty rail, never a broken page */ });
+                    };
+                    loadRecent();
+                    setInterval(function () {
+                        if (document.visibilityState === 'visible') loadRecent();
+                    }, 90000);
+                    document.addEventListener('visibilitychange', function () {
+                        if (document.visibilityState === 'visible') loadRecent();
+                    });
                 }
             })();
         </script>

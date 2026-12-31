@@ -48,7 +48,7 @@ const canonicalUrl = canonical || `https://introhater.com${Astro.url.pathname ==
     <a class="skip-link" href="#main">Skip to content</a>
     <div class="page-shell">
         <SiteHeader />
-        <div class="page-main" id="main">
+        <div class="page-main" id="main" tabindex="-1">
             <slot />
         </div>
         <SiteFooter />

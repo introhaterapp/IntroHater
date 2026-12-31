@@ -116,7 +116,12 @@ describe('arm133: the catalog grid card is the link', () => {
 describe('arm133: the Recently timed rail groups by show', () => {
     test('the rail script dedupes by show before it caps at twelve', () => {
         expect(indexAstro).toContain('seenShows[imdbId]');
-        expect(indexAstro).toContain('if (tiles >= 12) return;');
+        // arm136 supersession: the live refresh (item 3) rebuilt
+        // the rail loader around a grouped array, so the cap is
+        // now counted on grouped.length instead of a tiles
+        // counter. The rule is unchanged: a show is deduped
+        // before it can count toward the twelve.
+        expect(indexAstro).toContain('if (grouped.length >= 12) return;');
         expect(indexAstro).not.toContain('.slice(0, 12)');
     });
 

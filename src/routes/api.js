@@ -519,6 +519,21 @@ router.get('/search', searchLimiter, async (req, res) => {
         merged.push(...ranked);
     }
 
+    // Typo fallback (arm136): every leg above came back empty
+    // and the query is not an ID in any form, so a misspelled
+    // title still finds the catalog's closest matches. It runs
+    // after the ranking on purpose: the fuzzy order is its own,
+    // and the exact paths above keep their results and order
+    // whenever they find anything at all.
+    if (!merged.length && !isImdbId && !isProviderForm && !(providerIds && providerIds.length)) {
+        try {
+            const fuzzyDocs = await catalogService.fuzzySearchCatalogTitles(query, 10);
+            addItems(fuzzyDocs.map(catalogEntryToSearchItem));
+        } catch (error) {
+            log.error({ err: error, q: query }, "Fuzzy catalog search failed");
+        }
+    }
+
     eventsService.recordFromRequest({
         type: 'search',
         query,

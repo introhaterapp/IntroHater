@@ -122,6 +122,29 @@ export default function ShowApp() {
 
     const segByVideo = useMemo(() => groupSegmentsByVideo(segments), [segments]);
 
+    // Episode deep link (arm136): /show/<id>?s=2&e=5 names one
+    // episode. The grid owns the expansion and scrolling; this
+    // only parses. Both parameters must be present and in
+    // range-shaped (season 0 or up, episode 1 or up); anything
+    // else, and any link without parameters, leaves the page
+    // exactly as it was. Whether the episode exists is the
+    // grid's call: an out-of-range target degrades to the
+    // plain show page there.
+    const deepLink = useMemo(() => {
+        if (typeof window === 'undefined') return null;
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const sRaw = params.get('s');
+            const eRaw = params.get('e');
+            if (sRaw === null || eRaw === null) return null;
+            const season = parseInt(sRaw, 10);
+            const episode = parseInt(eRaw, 10);
+            if (!Number.isFinite(season) || !Number.isFinite(episode)) return null;
+            if (season < 0 || episode < 1) return null;
+            return { season, episode };
+        } catch { return null; }
+    }, []);
+
     const sortedSegments = useMemo(() => {
         return [...segments].sort((a, b) => {
             const parse = (vid: string) => {
@@ -313,6 +336,26 @@ export default function ShowApp() {
                                 {identity.carried ? 'Add a timing for this show' : 'Add the first timing'}
                             </a>
                             <a class="btn btn-secondary" href={`/api/v1/universe/${identity.canonicalId}`} target="_blank" rel="noreferrer" data-astro-prefetch="false">View in the API</a>
+                            {/* Native sharing (arm136): the
+                                device's share sheet where the
+                                browser offers one, a copied link
+                                with a toast where it does not
+                                (site.js owns ihShare). */}
+                            <button
+                                class="btn btn-secondary"
+                                type="button"
+                                onClick={() => {
+                                    const w = window as unknown as { ihShare?: (d: { title: string; url: string }) => void };
+                                    if (typeof w.ihShare === 'function') {
+                                        w.ihShare({
+                                            title: `${title} · IntroHater`,
+                                            url: `https://introhater.com/show/${identity.canonicalId}`,
+                                        });
+                                    }
+                                }}
+                            >
+                                Share
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -354,7 +397,7 @@ export default function ShowApp() {
                         </div>
                     )}
                     {!segLoading && episodesOk && episodes.length > 0 && identity.imdbId && (
-                        <CoverageGrid showId={identity.imdbId} episodes={episodes} segByVideo={segByVideo} segments={segments} />
+                        <CoverageGrid showId={identity.imdbId} episodes={episodes} segByVideo={segByVideo} segments={segments} deepLink={deepLink} />
                     )}
                     {!segLoading && !(episodesOk && episodes.length > 0) && sortedSegments.length === 0 && (
                         <p class="text-muted">No segments found.</p>

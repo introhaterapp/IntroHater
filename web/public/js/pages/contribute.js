@@ -35,6 +35,11 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('searchBtn').onclick = performSearch;
             async function performSearch() {
                 const q = document.getElementById('searchInput').value.trim();
+                // Recent searches (arm136): a settled search is
+                // recorded locally (site.js owns the store) so
+                // the palette and the catalog can offer it back.
+                // Browser-local only; never sent anywhere.
+                if (q.length >= 3 && window.ihRecentSearches) window.ihRecentSearches.add(q);
                 if (!q) {
                     document.getElementById('search-results').innerHTML = '<p class="text-center text-muted">Type a show name first — for example, Breaking Bad.</p>';
                     return;

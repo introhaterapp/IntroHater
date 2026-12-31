@@ -128,6 +128,104 @@
     else init();
 })();
 
+/* Recent searches (arm136): the last few show searches a
+   visitor actually made, kept in this browser only
+   (localStorage), shown back in the command palette and under
+   the catalog search box so a returning visitor can re-run one
+   with a tap. Entries are removable one by one. Nothing here
+   is ever sent anywhere: the list is read and written locally
+   and no fetch ever carries it. The hero search form records
+   its query on submit (below); the palette and the catalog
+   record through the same helper. */
+(function () {
+    'use strict';
+    var KEY = 'ih-recent-searches-v1';
+    var MAX = 6;
+
+    function list() {
+        try {
+            var raw = JSON.parse(localStorage.getItem(KEY) || '[]');
+            if (!Array.isArray(raw)) return [];
+            return raw.filter(function (q) { return typeof q === 'string' && q.trim().length >= 2; }).slice(0, MAX);
+        } catch (e) { return []; }
+    }
+
+    function save(entries) {
+        try { localStorage.setItem(KEY, JSON.stringify(entries.slice(0, MAX))); } catch (e) { /* private mode: recents are a nicety */ }
+    }
+
+    function add(query) {
+        var q = String(query || '').trim();
+        if (q.length < 2) return;
+        var entries = list().filter(function (entry) { return entry.toLowerCase() !== q.toLowerCase(); });
+        entries.unshift(q);
+        save(entries);
+    }
+
+    function remove(query) {
+        var q = String(query || '').trim().toLowerCase();
+        save(list().filter(function (entry) { return entry.toLowerCase() !== q; }));
+    }
+
+    function clear() {
+        try { localStorage.removeItem(KEY); } catch (e) { /* same */ }
+    }
+
+    window.ihRecentSearches = { list: list, add: add, remove: remove, clear: clear };
+
+    function init() {
+        var form = document.querySelector('form.hero-search');
+        if (!form) return;
+        form.addEventListener('submit', function () {
+            var input = form.querySelector('input[name="q"]');
+            if (input) add(input.value);
+        });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+})();
+
+/* Native sharing (arm136): share buttons hand the page to the
+   device's own share sheet where the browser offers one
+   (navigator.share, mostly phones), and fall back to copying
+   the link with a toast where it does not. A dismissed share
+   sheet is a choice, not an error, and stays silent. No
+   tracking and no network call either way. */
+(function () {
+    'use strict';
+    window.ihShare = function (data) {
+        var payload = {
+            title: String((data && data.title) || document.title || 'IntroHater'),
+            url: String((data && data.url) || window.location.href)
+        };
+        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+            return navigator.share(payload).catch(function () { /* dismissed sheet: nothing to do */ });
+        }
+        function copied() {
+            if (window.Toast && typeof window.Toast.success === 'function') window.Toast.success('Link copied.');
+        }
+        function failed() {
+            if (window.Toast && typeof window.Toast.error === 'function') window.Toast.error('Copying did not work. The address bar has the link.');
+        }
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            return navigator.clipboard.writeText(payload.url).then(copied, failed);
+        }
+        try {
+            var ta = document.createElement('textarea');
+            ta.value = payload.url;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            var ok = document.execCommand('copy');
+            ta.remove();
+            if (ok) copied(); else failed();
+        } catch (e) { failed(); }
+        return Promise.resolve();
+    };
+})();
+
 /* Motion pass helpers (arm134), shared by the plain-script
    surfaces (the homepage rails, the palette). The Preact
    islands carry the same logic in web/src/islands/fadeImg.ts;

@@ -45,6 +45,7 @@
     var items = []; // flat list of {el, href} in render order
     var activeIdx = -1;
     var seq = 0;
+    var lastQuery = '';
     var debounce = null;
     var lastFocus = null;
     var built = false;
@@ -120,7 +121,21 @@
     }
 
     function activate(it) {
+        // Recent searches (arm136): choosing a past search
+        // re-runs it in place instead of navigating.
+        if (it.search != null) {
+            input.value = it.search;
+            input.focus();
+            runSearch(it.search);
+            return;
+        }
         if (it.recent) saveRecent(it.recent);
+        // Recent searches (arm136): a search that ended in a
+        // pick was a search worth keeping. Recorded locally
+        // only (site.js owns the store); never sent anywhere.
+        if (it.recent && lastQuery && typeof window.ihRecentSearches === 'object' && window.ihRecentSearches) {
+            window.ihRecentSearches.add(lastQuery);
+        }
         // Poster morph (arm134): opening a show result names
         // its thumbnail for the cross-page transition into the
         // show page, the same arming the catalog and the rails
@@ -143,6 +158,15 @@
         return '<div class="palette-item palette-item-page" role="option" data-href="' + escHtml(page.h) + '">' +
             '<span class="palette-page-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-arrow"></use></svg></span>' +
             '<a class="palette-main" href="' + escHtml(page.h) + '" tabindex="-1"><span class="palette-title">' + escHtml(page.t) + '</span></a>' +
+            '</div>';
+    }
+
+    function recentSearchItem(q) {
+        return '<div class="palette-item palette-item-search" role="option" data-search="' + escHtml(q) + '">' +
+            '<span class="palette-thumb palette-thumb-initials" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-search"></use></svg></span>' +
+            '<a class="palette-main" href="#" tabindex="-1"><span class="palette-title">' + escHtml(q) + '</span>' +
+            '<span class="palette-meta">Recent search</span></a>' +
+            '<button type="button" class="palette-recent-remove" data-remove-search="' + escHtml(q) + '" aria-label="Remove “' + escHtml(q) + '” from recent searches" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-close"></use></svg></button>' +
             '</div>';
     }
 
@@ -195,12 +219,30 @@
             if (el.getAttribute('data-title')) {
                 entry.recent = { t: el.getAttribute('data-title'), h: entry.href };
             }
+            if (el.getAttribute('data-search') != null) {
+                entry.search = el.getAttribute('data-search');
+            }
             items.push(entry);
             el.addEventListener('mousemove', function () { if (activeIdx !== i) setActive(i); });
             el.addEventListener('click', function (e) {
                 if (e.target.closest('.palette-action')) return; // the mini action navigates itself
+                if (e.target.closest('.palette-recent-remove')) return; // the remove button handles itself
                 e.preventDefault();
                 activate(entry);
+            });
+        });
+        // Recent-search removal (arm136): one tap drops the
+        // entry from the local list and the home view re-renders
+        // without it. The store lives in site.js; this only
+        // calls it.
+        resultsEl.querySelectorAll('.palette-recent-remove').forEach(function (btn) {
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (typeof window.ihRecentSearches === 'object' && window.ihRecentSearches) {
+                    window.ihRecentSearches.remove(btn.getAttribute('data-remove-search'));
+                }
+                renderHome();
             });
         });
         setActive(items.length ? 0 : -1);
@@ -208,7 +250,16 @@
 
     function renderHome() {
         seq++;
+        lastQuery = '';
         var html = '';
+        // Recent searches (arm136) sit above the recent picks:
+        // re-running a search is the more common errand.
+        var searches = (typeof window.ihRecentSearches === 'object' && window.ihRecentSearches)
+            ? window.ihRecentSearches.list() : [];
+        if (searches.length) {
+            html += groupHtml('Recent searches');
+            html += searches.map(recentSearchItem).join('');
+        }
         var recents = readRecents();
         if (recents.length) {
             html += groupHtml('Recent');
@@ -244,6 +295,7 @@
     }
 
     function runSearch(q) {
+        lastQuery = q;
         var mySeq = ++seq;
         fetch('/api/v1/search?q=' + encodeURIComponent(q) + '&limit=8')
             .then(function (r) { if (!r.ok) throw new Error('search ' + r.status); return r.json(); })

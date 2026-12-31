@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fmtTime } from './EpisodeBreakdown';
 
 // Coverage grid (arm112): the show page's primary episode view.
@@ -155,7 +155,7 @@ function segStatusText(r: SegRow): string {
     return 'Not verified yet';
 }
 
-function EpisodeDetail({ model }: { model: EpModel }) {
+function EpisodeDetail({ model, highlight }: { model: EpModel; highlight?: boolean }) {
     const timed = model.rows.filter((r) => typeof r.start === 'number' && typeof r.end === 'number');
     // Timeline popovers (arm134): hovering, focusing, or
     // tapping a segment opens a small card with the facts the
@@ -185,7 +185,7 @@ function EpisodeDetail({ model }: { model: EpModel }) {
         return () => document.removeEventListener('keydown', onKey);
     }, [openSeg]);
     return (
-        <div class="cov-detail">
+        <div class={highlight ? 'cov-detail is-deeplink' : 'cov-detail'}>
             <div class="cov-detail-head">
                 <span class="badge">S{model.season}E{model.episode}</span>
                 <span class="cov-detail-state">{STATE_TEXT[model.state]}</span>
@@ -257,13 +257,16 @@ function EpisodeDetail({ model }: { model: EpModel }) {
     );
 }
 
-export default function CoverageGrid({ showId, episodes, segByVideo, segments }: {
+export default function CoverageGrid({ showId, episodes, segByVideo, segments, deepLink }: {
     showId: string;
     episodes: any[];
     segByVideo: Map<string, any[]>;
     segments: any[];
+    deepLink?: { season: number; episode: number } | null;
 }) {
     const [openId, setOpenId] = useState<string | null>(null);
+    const deepAppliedRef = useRef(false);
+    const [highlightId, setHighlightId] = useState<string | null>(null);
     const [expansions, setExpansions] = useState<Record<number, number>>({});
     const [collapseOverrides, setCollapseOverrides] = useState<Record<number, boolean>>({});
     const episodeIds = new Set(episodes.map((ep) => `${showId}:${ep.season}:${ep.episode}`));
@@ -294,6 +297,43 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
         collapseOverrides[season] !== undefined ? collapseOverrides[season] : !!defaultCollapsed[season];
     const setCollapsed = (season: number, collapsed: boolean) =>
         setCollapseOverrides((prev) => ({ ...prev, [season]: collapsed }));
+    // Episode deep link (arm136): a ?s=&e= target is applied
+    // once, when the season models exist. Applying it means
+    // the season uncollapses (the arm121 collapse never hides
+    // the target), the season window grows until the episode's
+    // cell is rendered, and the episode opens with a brief
+    // highlight while the page scrolls it into view. A target
+    // the show does not have applies nothing: the page is the
+    // plain show page. No deep link, no state changes at all.
+    useEffect(() => {
+        if (!deepLink || deepAppliedRef.current || !seasons.length) return;
+        deepAppliedRef.current = true;
+        const group = seasons.find((s) => s.season === deepLink.season);
+        if (!group) return;
+        const idx = group.eps.findIndex((m) => m.episode === deepLink.episode);
+        if (idx < 0) return;
+        const model = group.eps[idx];
+        setCollapseOverrides((prev) => ({ ...prev, [model.season]: false }));
+        setExpansions((prev) => ({
+            ...prev,
+            [model.season]: Math.max(prev[model.season] || 0, Math.floor(idx / SEASON_WINDOW)),
+        }));
+        setOpenId(model.fullId);
+        setHighlightId(model.fullId);
+    }, [deepLink, seasons]);
+    useEffect(() => {
+        if (!highlightId) return;
+        const scrollTimer = setTimeout(() => {
+            const el = document.querySelector('.cov-detail.is-deeplink');
+            if (el) {
+                const reduced = typeof window !== 'undefined' && window.matchMedia
+                    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+            }
+        }, 80);
+        const clearTimer = setTimeout(() => setHighlightId(null), 2400);
+        return () => { clearTimeout(scrollTimer); clearTimeout(clearTimer); };
+    }, [highlightId]);
     // Arrow-key navigation through a season's episode cells
     // (arm128, design audit 4.7): the cells are buttons in a
     // wrapping grid, so Left and Right walk the row in DOM order
@@ -396,7 +436,7 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
                                 <button
                                     key={m.fullId}
                                     type="button"
-                                    class={`cov-cell cov-${m.state}${openId === m.fullId ? ' is-open' : ''}`}
+                                    class={`cov-cell cov-${m.state}${openId === m.fullId ? ' is-open' : ''}${highlightId === m.fullId ? ' is-deeplink' : ''}`}
                                     aria-expanded={openId === m.fullId}
                                     aria-label={`Season ${m.season} episode ${m.episode}: ${STATE_TEXT[m.state]}`}
                                     onClick={() => {
@@ -417,7 +457,7 @@ export default function CoverageGrid({ showId, episodes, segByVideo, segments }:
                                 Show more episodes ({(s.eps.length - visible).toLocaleString('en-US')} more in this season)
                             </button>
                         )}
-                        {open && <EpisodeDetail model={open} />}
+                        {open && <EpisodeDetail model={open} highlight={highlightId === open.fullId} />}
                         </>
                         )}
                     </section>

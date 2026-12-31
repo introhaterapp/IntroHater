@@ -8,6 +8,7 @@ const { isPlausibleEpisode, parseEpisodeKey, catalogSegmentTotal } = require('..
 const externalIdMap = require('./external-id-map');
 const showUniverse = require('./show-universe');
 const { rankByTitleQuery } = require('../utils/title-rank');
+const { rankFuzzyTitles } = require('../utils/title-fuzzy');
 
 async function ensureInit() {
     await catalogRepository.ensureInit();
@@ -413,6 +414,58 @@ async function getShowByTitle(title) {
     return await catalogRepository.findByTitle(title);
 }
 
+// Typo-tolerant fallback (arm136): when every exact path in a
+// title search has found nothing, score the query against the
+// whole catalog's titles with the fuzzy matcher (utils/title-
+// fuzzy) and answer with the closest shows. The candidate pool
+// is the catalog's title index, cached for ten minutes: a typo
+// search is rare (it only happens after an exact search came
+// back empty), and titles change slowly. The fallback never
+// runs for an ID-shaped query: resolveProviderQueryToImdbIds
+// returns null only for queries that are not IDs at all, and
+// the callers gate on exactly that, so ID lookups and the
+// universe fallback keep their behavior byte for byte. It also
+// never runs when the exact search found anything, so an exact
+// title or a working substring query returns precisely what it
+// returned before.
+const TITLE_INDEX_TTL_MS = 10 * 60 * 1000;
+let titleIndexCache = { at: 0, rows: null };
+
+async function getTitleIndex() {
+    const now = Date.now();
+    if (titleIndexCache.rows && now - titleIndexCache.at < TITLE_INDEX_TTL_MS) {
+        return titleIndexCache.rows;
+    }
+    const rows = await catalogRepository.listTitleIndex();
+    titleIndexCache = { at: now, rows };
+    return rows;
+}
+
+// Ranked fuzzy matches over the catalog's titles:
+// [{ imdbId, title, score }], best first, capped. Exported for
+// the /api/search route's local leg as well as the two catalog
+// paths below.
+async function fuzzyTitleMatches(query, limit = 20) {
+    const q = String(query || '').trim();
+    if (q.length < 3) return [];
+    const pool = await getTitleIndex();
+    return rankFuzzyTitles(pool, q, (row) => row.title, { limit })
+        .map(({ item, score }) => ({ imdbId: item.imdbId, title: item.title, score }));
+}
+
+// The fallback as full catalog docs, in fuzzy rank order, for
+// the search serializers that shape docs themselves.
+async function fuzzySearchCatalogTitles(query, limit = 20) {
+    const matches = await fuzzyTitleMatches(query, limit);
+    const docs = [];
+    for (const match of matches) {
+        if (!match.imdbId) continue;
+        const doc = await catalogRepository.findByImdbId(match.imdbId);
+        if (doc) docs.push(doc);
+    }
+    return docs;
+}
+
 // Player v2 catalog search (SPEC section 6 addition 1): OUR catalog
 // only, no external provider merge. A bare IMDb ID matches exactly;
 // anything else is a title search ranked prefix-first, then
@@ -472,6 +525,20 @@ async function searchCatalogTitles(query, limit = 20) {
         const doc = universeShowToCatalogDoc(await resolveUniverseShowByProviderQuery(q));
         if (doc) out = [doc];
     }
+    // Typo fallback (arm136): nothing above found anything and
+    // the query is not ID-shaped in any form (providerIds is
+    // null only then), so a misspelled title gets its closest
+    // catalog matches instead of an empty result. The fallback
+    // is a courtesy on top of an already-empty answer, so its
+    // own failure can never break the search: the empty result
+    // stands.
+    if (!out.length && providerIds === null) {
+        try {
+            out = await fuzzySearchCatalogTitles(q, cap);
+        } catch {
+            out = [];
+        }
+    }
     return out;
 }
 
@@ -526,6 +593,35 @@ async function getCatalogData(page = 1, limit = 1000, search = '', sort = { titl
         items = ordered.slice(skip, skip + limit);
     } else {
         ({ items, total, filteredTotal } = await catalogRepository.getCatalogData(query, skip, limit, effectiveSearch, sort));
+    }
+
+    // Typo fallback (arm136): the search matched nothing and is
+    // not ID-shaped (searchProviderIds is null only then), so
+    // answer with the closest title matches instead of the
+    // empty state. The matches pass through the same listing
+    // query (a show still needs indexed episodes to list), the
+    // fuzzy order replaces the listing order, and the filtered
+    // count describes the match set; the unfiltered total is
+    // untouched.
+    if (search && filteredTotal === 0 && searchProviderIds === null) {
+        // Same courtesy rule as the title search: a failure
+        // inside the fallback leaves the empty page exactly as
+        // it was.
+        try {
+            const matches = await fuzzyTitleMatches(search, 200);
+            if (matches.length) {
+                const ids = matches.map((m) => m.imdbId).filter(Boolean);
+                const pool = await catalogRepository.getCatalogData(
+                    { ...query, imdbId: { $in: ids } }, 0, Math.max(1, ids.length), '', { title: 1 }
+                );
+                const byId = new Map(pool.items.map((item) => [item.imdbId, item]));
+                const ordered = ids.map((id) => byId.get(id)).filter(Boolean);
+                filteredTotal = ordered.length;
+                items = ordered.slice(skip, skip + limit);
+            }
+        } catch {
+            // The empty page stands.
+        }
     }
 
     // Universe fallback (arm122, audit round 4 M1): a provider ID
@@ -677,6 +773,8 @@ module.exports = {
     getShowSeasonByImdbId,
     getShowByTitle,
     searchCatalogTitles,
+    fuzzySearchCatalogTitles,
+    fuzzyTitleMatches,
     fetchMetadata,
     resolveProviderQueryToImdbIds,
     resolveUniverseShowByProviderQuery,

@@ -98,7 +98,15 @@ h1, h2, h3, h4 { line-height: 1.2; font-weight: 650; margin: 0 0 0.5em; }
    -0.01em; the tighter sans tracking does not suit the serif. */
 h1 { font-family: var(--font-display); font-weight: 900; letter-spacing: -0.01em; }
 p { margin: 0 0 1em; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* The focus ring (arm136, accessibility pass): the ring color
+   is the text amber, not the brand amber. Measured: #e3a93c on
+   the paper background is 1.91:1, too faint for a focus
+   indicator to read at a glance; --accent-text (#b97f14) is
+   3.13:1 on paper and 3.44:1 on white. The brand values are
+   untouched; only the usage changed. The demo screen's own
+   focus rules (.sd-*) keep the brand amber: that surface is
+   near-black, where it measures 8.99:1. */
+:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
 
 .skip-link {
     position: absolute; left: 12px; top: 0;
@@ -1222,7 +1230,7 @@ a.badge:hover { background: var(--accent); color: var(--accent-ink); }
 .cov-more { margin: 0 0 14px; }
 .cov-cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: var(--fs-14); border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
 .cov-cell:hover { border-color: var(--accent); }
-.cov-cell.is-open { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cov-cell.is-open { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .cov-complete { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 700; }
 .cov-partial { background: #f9e7bd; border-color: var(--accent); }
 .cov-missing { background: var(--surface); border: 1px dashed var(--border-bright); color: var(--muted); }
@@ -1642,7 +1650,7 @@ body.scroll-locked .page-main { z-index: 60; }
     display: flex; align-items: center; gap: 10px;
     padding: 4px 14px; border-bottom: 1px solid var(--border);
 }
-.palette-input-row:focus-within { border-bottom-color: var(--accent); }
+.palette-input-row:focus-within { border-bottom-color: var(--accent-text); }
 .palette-input-row .icon { width: 18px; height: 18px; color: var(--muted); flex: none; }
 .palette-panel .palette-input {
     flex: 1; min-width: 0; min-height: var(--btn-h-lg);
@@ -1825,3 +1833,42 @@ body.scroll-locked .page-main { z-index: 60; }
     ::view-transition-old(root), ::view-transition-new(root),
     ::view-transition-group(ih-poster) { animation: none; }
 }
+
+/* The reach pass (arm136). */
+
+/* Live updates: when a poll brings new numbers or new rail
+   tiles, the swap fades in over the motion pass's 300ms
+   ceiling. The global reduced-motion block stills both. */
+@keyframes ih-fade-swap { from { opacity: 0.3; } to { opacity: 1; } }
+.stats-strip.is-updated .stat-num { animation: ih-fade-swap 0.3s ease; }
+.poster-rail.rail-refresh { animation: ih-fade-swap 0.3s ease; }
+
+/* Episode deep links: the linked episode's cell carries the
+   text-amber ring while its detail is highlighted, and the
+   detail itself gets a soft ring that fades out. The ring is
+   a shadow, not a background, so the detail's own surface
+   never flashes. */
+.cov-cell.is-deeplink { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.cov-detail.is-deeplink { animation: ih-deep-flash 1.8s ease; }
+@keyframes ih-deep-flash {
+    0% { box-shadow: 0 0 0 3px rgba(227, 169, 60, 0.55); }
+    100% { box-shadow: 0 0 0 3px rgba(227, 169, 60, 0); }
+}
+
+/* Recent searches: the catalog chips. One chip per remembered
+   search; the main half re-runs it, the small round half
+   removes it. */
+.catalog-recents { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 2px; }
+.catalog-recents-label { font-size: var(--fs-12); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent-text); }
+.recent-chip { display: inline-flex; align-items: center; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 2px 3px 2px 6px; }
+.recent-chip-main { font: inherit; font-size: var(--fs-13); color: var(--text); background: none; border: none; padding: 4px 4px; cursor: pointer; }
+.recent-chip-remove { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: none; border: none; padding: 0; cursor: pointer; color: var(--muted); }
+.recent-chip-remove:hover { color: var(--text); background: var(--bg); }
+.recent-chip-remove .icon { width: 12px; height: 12px; }
+
+/* Recent searches in the palette: the remove control on a
+   remembered search row. */
+.palette-recent-remove { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; flex: 0 0 auto; border-radius: 50%; background: none; border: none; padding: 0; cursor: pointer; color: var(--muted); }
+.palette-recent-remove:hover { color: var(--text); background: var(--bg); }
+.palette-recent-remove .icon { width: 13px; height: 13px; }
+.palette-item-search .palette-thumb .icon { width: 15px; height: 15px; }
