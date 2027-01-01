@@ -56,39 +56,22 @@ describe('arm141 fix 5: CTA hierarchy', () => {
     });
 });
 
-describe('arm141 fix 3: hero loop retime', () => {
-    test('the split hold is 1.3 to 1.6 seconds of the 8.4s cycle', () => {
-        const stops = keyframeStops('ha-wipe');
-        // The wipe rests at its split position between the two
-        // stops that share translateX(600px).
-        const wipe = css.match(/@keyframes ha-wipe \{([\s\S]*?)\n\}/)[1];
-        const holds = [...wipe.matchAll(/(\d+(?:\.\d+)?)% \{ transform: translateX\(600px\)/g)].map((x) => parseFloat(x[1]));
-        expect(holds.length).toBe(2);
-        const seconds = ((holds[1] - holds[0]) / 100) * 8.4;
-        expect(seconds).toBeGreaterThanOrEqual(1.3);
-        expect(seconds).toBeLessThanOrEqual(1.6);
-        expect(stops[stops.length - 1]).toBe(100);
-    });
-    test('the Intro skipped badge dwell is at least 2 seconds', () => {
-        // ha-done flips visible at 29.88%; the badge (ha-notice)
-        // holds scale 1 until its final scale(1) stop, then goes.
-        const notice = css.match(/@keyframes ha-notice \{([\s\S]*?)\n\}/)[1];
-        const ones = [...notice.matchAll(/(\d+(?:\.\d+)?)% \{[^}]*scale\(1\)[^}]*opacity: 1/g)].map((x) => parseFloat(x[1]));
-        const dwell = ((Math.max(...ones) - 29.88) / 100) * 8.4;
-        // The badge starts shrinking at the 58% stop; dwell to
-        // the last full-size stop understates it, so also check
-        // the shrink stop itself.
-        const shrink = [...notice.matchAll(/(\d+(?:\.\d+)?)% \{[^}]*scale\(0\); opacity: 0/g)].map((x) => parseFloat(x[1])).filter((v) => v > 30);
-        const dwellToShrink = ((Math.min(...shrink) - 29.88) / 100) * 8.4;
-        expect(dwellToShrink).toBeGreaterThanOrEqual(2);
-        expect(dwell).toBeGreaterThan(1.6);
-    });
-    test('every ha keyframe still ends at 100 percent and stays sorted', () => {
-        const names = [...css.matchAll(/@keyframes (ha-[A-Za-z]+) \{/g)].map((m) => m[1]);
-        for (const name of names) {
-            const stops = keyframeStops(name);
-            expect(stops).toEqual([...stops].sort((a, b) => a - b));
-        }
+describe('arm141 fix 3: hero loop retime (superseded by arm142)', () => {
+    // Superseded by arm142 (Dec 31, 2026): the arm141 retime
+    // applied to the Nine Lives artwork (ha-wipe split hold,
+    // ha-notice badge dwell). arm142 replaces that artwork whole
+    // with The Stylus Vault at the owner's pick after hero
+    // concept round 2, so the ha- pins no longer describe the
+    // shipped hero. The equivalent guarantee carries over as the
+    // Stylus Vault stamp dwell: the sv-pill-hold keyframes hold
+    // the Intro skipped stamp at full opacity from 42 percent to
+    // 84 percent of the 8 second loop, about 3.4 seconds, pinned
+    // in tests/unit/hero-anim.test.js. Every other arm141 pin in
+    // this file stands unchanged.
+    test('the ha- retime pins are retired with the Nine Lives artwork', () => {
+        expect(css).not.toContain('@keyframes ha-wipe');
+        expect(css).not.toContain('@keyframes ha-notice');
+        expect(css).toContain('@keyframes sv-pill-hold');
     });
 });
 

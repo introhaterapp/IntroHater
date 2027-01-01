@@ -41,230 +41,268 @@ import LiveStats from '../islands/LiveStats.tsx';
                 <a class="player-chip" href="/downloads/mpv/1.0.1/introhater.lua" data-astro-prefetch="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mpv"></use></svg>mpv</a>
             </div>
         </div>
-        {/* arm140 (the owner's call, Dec 31, 2026, superseding
-            arm139): the hero film is gone, and in its place a
-            drawn animation, "Nine Lives", the Astra lane's
-            concept from the three-lane hero round the owner
-            commissioned the same day, picked after Claude web
-            re-judged the round on the rendered frames. A viewer
-            watches the opening titles of a cat detective show;
-            the playhead leaps the striped intro segment on the
-            timeline, the badge flips from Skip intro to Intro
-            skipped, and the wipe reveals the episode, the
-            detective mid-investigation of a butterfly. The
-            choreography is the concept's own 8.4 second cycle,
-            ported beat for beat from its script driver to CSS
-            keyframes: no JavaScript moves this hero, and no
-            video file ships. Under prefers-reduced-motion the
-            animation stands down and the frame rests on the
-            concept's designed still, the split moment with the
-            titles on one side and the episode on the other.
-            Two judging notes ride along: the oversized skip
-            arrows at the cut are drawn smaller, since the badge
-            already says it, and the palette is pulled back to
-            the paper, amber, and ink system, with rust kept
-            only on the cat. Everything else in the hero is as
-            it was. */}
+        {/* arm142 (the owner's pick, Dec 31, 2026, superseding
+            arm140): the hero artwork is "The Stylus Vault", the
+            Gemini lane's entry from hero concept round 2, picked
+            by the owner the same day. Nine Lives is replaced
+            whole: markup, keyframes, and still. A brass record
+            needle playhead rides three noisy repeating intro
+            film frames, lifts off, and arcs into the calm
+            widescreen show, where the Intro skipped stamp lands
+            and holds for about 3.4 seconds of the 8 second loop.
+            The motion is pure CSS: the concept's own keyframes,
+            renamed sv- and scoped under the hero frame, with no
+            JavaScript animating it and no video file. The frame
+            itself is unchanged: same box, radius, border, and
+            shadow, and everything else in the hero is as arm141
+            left it. Under prefers-reduced-motion every animation
+            stands down and the frame rests on the concept's
+            designed still: the needle landed in the show, the
+            intro veiled, the stamp showing. */}
         <div class="hero-demo">
             <div class="hero-anim">
-                <svg class="hero-anim-svg" viewBox="0 0 972 548" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="haName haDesc" focusable="false">
-                <title id="haName">IntroHater skips the opening titles of Nine Lives</title>
-                <desc id="haDesc">A viewer watches a TV show. The amber playhead jumps over the striped intro and straight to a cat detective investigating a butterfly.</desc>
+                <svg class="hero-anim-svg" viewBox="0 0 486 274" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="svName svDesc" focusable="false">
+                <title id="svName">Intro skipped on introhater.com</title>
+                <desc id="svDesc">A playhead needle lifts cleanly over three noisy, repeating opening-intro film frames and lands inside a warm, calm widescreen show scene as an Intro skipped badge settles above.</desc>
+
                 <defs>
-                  <clipPath id="ha-picture"><path d="M82 416V52 Q82 22 112 22H918Q948 22 948 52V416Z"/></clipPath>
-                  <pattern id="ha-stripe" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
-                    <rect width="9" height="23" class="ha-gold"/>
-                  </pattern>
-                  <path id="ha-spark" d="M0-21Q2-3 16 0Q2 2 0 21Q-3 2-16 0Q-2-2 0-21Z"/>
-                  <path id="ha-skip" d="M0 0 33 21 0 42ZM33 0 66 21 33 42ZM67 0H76V42H67Z"/>
-                  <g id="ha-tower">
-                    <path d="M-38 2 0-25 38 2ZM-31 7H31V68H-31Z"/>
-                    <path d="M-24 64-32 135M24 64 32 135M-24 75 30 122M24 75-30 122M-37 68H37" fill="none" stroke="currentColor" stroke-width="7"/>
-                  </g>
-                  <g id="ha-roofs">
-                    <path d="M0 342H77V286H134V260H151V286H211V337H240V314H273V329H321V365H370V296H410V274H429V296H461V363H528V330H571V311H616V257H674V336H720V314H748V284H834V244H881V223H902V245H965V264H1024V470H0Z"/>
-                    <use href="#ha-tower" transform="translate(792 191) scale(.86)"/>
-                    <path d="M160 290V225M136 253 185 236M145 235 172 226M895 234V166M870 190 924 205M879 177 912 187" stroke="currentColor" stroke-width="6" fill="none"/>
-                  </g>
-                  <g id="ha-wing">
-                    <path d="M0 0C-14-35-50-39-44-12Q-41-1-25 3C-45 15-23 37-9 19Z" class="ha-rust" stroke="var(--text)" stroke-width="5"/>
-                    <path d="M-41-12Q-23-10-6 2L-28-26Q-48-31-41-12"/>
-                    <circle cx="-33" cy="-18" r="4" class="ha-paper"/>
-                  </g>
-                  <mask id="ha-wipe" maskUnits="userSpaceOnUse" x="-200" y="-60" width="1500" height="660">
-                    <rect x="-200" y="-60" width="1500" height="660" fill="#000"/>
-                    <g class="ha-wipe ha-m">
-                      <path d="M0 0H1010V430H-107Z" fill="#fff"/>
-                    </g>
-                  </mask>
-                  <mask id="ha-iris" maskUnits="userSpaceOnUse" x="-260" y="-560" width="1560" height="1680">
-                    <rect x="-260" y="-560" width="1560" height="1680" fill="#000"/>
-                    <g class="ha-iris ha-m">
-                      <circle cx="544" cy="210" r="700" fill="#fff"/>
-                    </g>
-                  </mask>
+                <!-- Diagonal amber warning hatch for annoying intro frames -->
+                <pattern id="sv-intro-hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(42)">
+                <rect width="10" height="10" fill="#f3e2bc"/>
+                <line x1="0" y1="0" x2="0" y2="10" stroke="#e0be72" stroke-width="4.2"/>
+                </pattern>
+
+                <!-- Diagonal subtle hatch for muted intro timeline bar -->
+                <pattern id="sv-bar-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="7" height="7" fill="#e6cf9d"/>
+                <line x1="0" y1="0" x2="0" y2="7" stroke="#d4b165" stroke-width="2.5"/>
+                </pattern>
+
+                <!-- Warm cinema twilight sky -->
+                <linearGradient id="sv-show-sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1f1a16"/>
+                <stop offset="58%" stop-color="#362c22"/>
+                <stop offset="100%" stop-color="#604423"/>
+                </linearGradient>
+
+                <!-- Warm moon radial glow -->
+                <radialGradient id="sv-moon-glow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#f3c96e" stop-opacity="0.85"/>
+                <stop offset="55%" stop-color="#e3a93c" stop-opacity="0.28"/>
+                <stop offset="100%" stop-color="#e3a93c" stop-opacity="0"/>
+                </radialGradient>
+
+                <!-- Soft window light spill -->
+                <linearGradient id="sv-window-spill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#f3c96e" stop-opacity="0.34"/>
+                <stop offset="100%" stop-color="#f3c96e" stop-opacity="0"/>
+                </linearGradient>
+
+                <!-- Film frame clips -->
+                <clipPath id="sv-clip-f1"><rect x="32" y="124" width="60" height="90" rx="5"/></clipPath>
+                <clipPath id="sv-clip-f2"><rect x="98" y="124" width="60" height="90" rx="5"/></clipPath>
+                <clipPath id="sv-clip-f3"><rect x="164" y="124" width="60" height="90" rx="5"/></clipPath>
+                <clipPath id="sv-clip-show"><rect x="236" y="124" width="218" height="90" rx="5"/></clipPath>
+
+                <!-- Progressive reveal mask for the dashed parabolic jump arc -->
+                <mask id="sv-arc-reveal" maskUnits="userSpaceOnUse" x="80" y="0" width="190" height="120">
+                <path class="sv-arc-mask-path" d="M 104 104 Q 173 0 242 104" pathLength="100" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" stroke-dasharray="100 100" stroke-dashoffset="100"/>
+                </mask>
                 </defs>
 
-                <!-- The screen and its title sequence -->
-                <rect x="69" y="9" width="892" height="508" rx="43"/>
-                <g clip-path="url(#ha-picture)">
-                  <g id="ha-titles" class="ha-titles">
-                    <g class="ha-paper">
-                      <use href="#ha-spark" x="128" y="87"/>
-                      <use href="#ha-spark" x="829" y="64"/>
-                      <use href="#ha-spark" x="635" y="284"/>
-                      <use href="#ha-spark" transform="translate(298 54) scale(.56)"/>
-                      <use href="#ha-spark" transform="translate(208 206) scale(.55)"/>
-                      <use href="#ha-spark" transform="translate(883 143) scale(.56)"/>
-                      <circle cx="237" cy="55" r="4"/><circle cx="695" cy="55" r="5"/>
-                      <circle cx="377" cy="281" r="4"/><circle cx="897" cy="86" r="4"/>
-                    </g>
-                    <g id="ha-skyline" class="ha-skyline ha-m ha-mid" color="#a79c85">
-                      <use href="#ha-roofs" y="78"/>
-                    </g>
-                    <path d="M32 368 162 327 230 364H318V419H640V400H698L810 360 936 387H1000V450H32Z"/>
-                    <path d="M852 341h14v18h-14ZM879 341h14v18h-14Z"/>
-                    <g id="ha-credits" class="ha-credits ha-m" transform="translate(274 131) scale(.49) translate(-526 -170)">
-                      <g id="ha-eyes" class="ha-eyes ha-m" transform="rotate(-4 526 80)">
-                        <path class="ha-paper" d="M411 57Q474 51 507 96Q437 114 411 57M641 57Q578 51 545 96Q615 114 641 57"/>
-                        <g id="ha-look" class="ha-look ha-m">
-                          <path d="M458 49Q444 82 459 107Q477 79 458 49M596 49Q580 82 596 107Q613 79 596 49"/>
-                        </g>
-                        <path class="ha-rust" d="M512 102Q526 98 540 102L526 116Z"/>
-                        <path class="ha-chalk" d="M414 93 380 82M416 104 378 106M638 93 672 82M636 104 674 106" stroke-width="5"/>
-                      </g>
-                      <!-- Hand-lettered opening card -->
-                      <g class="ha-paper" transform="rotate(-4 526 188) translate(227 129) skewX(-4)">
-                        <path id="ha-letterN" d="M0 126 3 4 29 2 54 67 51 1 77 0 76 123 51 125 25 61 28 126Z"/>
-                        <path d="M88 2 117 0 116 125 86 126Z"/>
-                        <use href="#ha-letterN" x="127"/>
-                        <path d="M215 2 276 0 275 25 243 25 243 49 269 48 269 72 242 73 242 100 278 99 277 124 213 125Z"/>
-                        <path d="M310 0 340 1 338 100 367 99 367 124 308 126Z"/>
-                        <path d="M375 3 403 0 403 125 374 125Z"/>
-                        <path d="M410 2 441 0 451 84 465 1 493 0 467 125 431 127Z"/>
-                        <path d="M500 2 557 0 556 25 526 26 526 50 552 49 552 72 525 74 525 100 559 98 559 124 497 125Z"/>
-                        <path d="M630 10 616 32Q598 17 593 29C586 45 637 59 632 94C629 127 595 137 562 114L574 90Q600 111 603 96C608 78 562 65 565 30C568 0 600-11 630 10Z"/>
-                      </g>
-                    </g>
-                  </g>
+                <!-- ═══ 35mm FILMSTRIP BODY ═══ -->
+                <rect x="22" y="104" width="442" height="130" rx="10" fill="#1d1a16"/>
 
-                  <!-- The episode, revealed by the wipe and the iris. -->
-                  <g mask="url(#ha-wipe)">
-                    <g mask="url(#ha-iris)">
-                      <rect x="50" width="940" height="430" class="ha-sky"/>
-                      <g id="ha-town" class="ha-town ha-m">
-                        <circle class="ha-paper" cx="342" cy="148" r="116"/>
-                        <path d="M35 126H233Q209 111 182 113Q160 66 112 92Q68 78 35 105M734 121H986V79Q925 59 893 95Q855 66 822 103Q769 102 734 121" class="ha-paper"/>
-                        <path d="M204 210H334Q328 196 286 195Q245 162 204 196Z" class="ha-mid"/>
-                        <use href="#ha-spark" transform="translate(220 55) scale(.7)" class="ha-paper"/>
-                        <use href="#ha-spark" transform="translate(864 55) scale(.85)" class="ha-paper"/>
-                        <use href="#ha-roofs" transform="translate(1045 27) scale(-1 1)" color="#1d1a16"/>
-                        <path d="M352 333h15v23h-15ZM381 333h15v23h-15ZM355 379h12v18h-12ZM916 342h16v37h-16Z" class="ha-paper"/>
-                      </g>
-
-                      <!-- The detective's coat, ears, tilted felt hat and whiskers -->
-                      <g id="ha-cat" class="ha-cat ha-m" transform="translate(782 221) scale(.84) translate(-628 -216)">
-                        <path d="M389 470Q395 355 526 329L717 312Q865 306 937 460Z" class="ha-rust ha-outline"/>
-                        <path d="M515 287 435 260 459 349 431 377 530 443H711L828 371 793 355 832 231 694 279Z" class="ha-rust ha-outline"/>
-                        <path d="M539 307 625 431 746 298Z" class="ha-paper ha-outline"/>
-                        <path d="M592 346 626 380 649 347 630 326ZM614 370 594 426H652L633 370Z"/>
-                        <path d="M476 321 552 383M719 369 783 322M808 386 823 409" class="ha-line"/>
-                        <g id="ha-head" class="ha-head ha-m">
-                          <path d="M470 212Q467 154 477 46Q480 20 501 35L582 92Q646 76 680 96L770 49Q795 39 789 72L779 210Q812 305 649 341Q513 347 474 262Z"/>
-                          <path d="M492 65 540 104 489 136ZM767 74 754 142 718 104Z" class="ha-rust"/>
-                          <path class="ha-rust ha-outline" d="M533 83 569 14Q581-3 607 6L644 17Q696 1 701 29L719 109Z"/>
-                          <path d="M548 54Q631 49 708 79L717 109 531 82Z"/>
-                          <path class="ha-rust ha-outline" d="M498 86Q511 55 612 72Q772 98 763 133Q760 144 735 137Q636 100 517 103Q492 101 498 86Z"/>
-                          <path class="ha-chalk" d="M576 42 587 24 610 31" style="stroke-width:5"/>
-                          <g id="ha-smallEye" class="ha-smallEye ha-m">
-                            <path d="M651 202Q668 145 731 183Q721 246 651 225Z" class="ha-paper"/>
-                            <ellipse id="ha-pupil" class="ha-pupil ha-m" cx="683" cy="203" rx="15" ry="26"/>
-                            <circle id="ha-glint" class="ha-glint ha-m ha-paper" cx="689" cy="193" r="5"/>
-                          </g>
-                          <path class="ha-chalk" d="M666 148Q695 141 727 158"/>
-                          <path class="ha-rust" d="M604 244Q612 238 643 243Q647 246 625 263Z"/>
-                          <path class="ha-chalk" d="M625 263Q621 288 598 280M625 263Q639 289 668 272"/>
-                          <path d="M710 258 829 229M716 275 834 280M710 290 811 325M494 238 410 210M496 250 398 248" class="ha-line"/>
-                          <path d="M705 259 776 242M708 274 779 277M704 289 757 307" class="ha-chalk" style="stroke-width:5"/>
-                        </g>
-                        <!-- Magnifying glass -->
-                        <g id="ha-glass" class="ha-glass ha-m">
-                          <path class="ha-paper ha-outline" d="M468 261 504 287 401 423 360 394Z"/>
-                          <path d="M425 298 476 335 407 437 349 397Z" stroke="var(--text)" stroke-width="9"/><path class="ha-chalk" d="M433 318 391 375" style="stroke-width:8"/>
-                          <circle cx="534" cy="207" r="106" class="ha-paper ha-outline"/>
-                          <circle cx="534" cy="207" r="91"/>
-                          <path d="M461 211Q484 137 573 158Q603 168 605 185Q595 248 540 262Q473 270 461 211" class="ha-paper"/>
-                          <g id="ha-largeEye" class="ha-largeEye ha-m">
-                            <ellipse cx="523" cy="208" rx="35" ry="49"/>
-                            <circle cx="538" cy="185" r="10" class="ha-paper"/>
-                            <circle cx="515" cy="199" r="5" class="ha-paper"/>
-                          </g>
-                          <path class="ha-chalk" d="M462 178Q477 145 512 134M591 263 600 251" style="stroke-width:8"/>
-                        </g>
-                        <g transform="translate(-42 29)"><path class="ha-rust ha-outline" d="M309 449Q300 375 345 349L403 392 390 451Z"/>
-                        <path d="M338 355Q338 316 371 310Q385 285 406 302Q431 300 445 321L461 347Q472 371 451 380Q443 402 411 399Q382 403 338 355Z" stroke="var(--bg)" stroke-width="6"/>
-                        <path class="ha-chalk" d="M371 311Q385 310 398 332M405 302Q418 308 427 321" style="stroke-width:5"/></g>
-                      </g>
-                      <g id="ha-moth" class="ha-moth ha-m" opacity="0">
-                        <use href="#ha-wing" id="ha-farWing" class="ha-farWing"/>
-                        <use href="#ha-wing" id="ha-nearWing" class="ha-nearWing" transform="scale(-1 1)"/>
-                        <path class="ha-line" d="M0 15V-8M0-8-8-21M0-8 10-21" style="stroke-width:5"/>
-                      </g>
-                      <path id="ha-surprise" class="ha-surprise ha-line" d="M398 89 377 64M422 80 418 47M375 81 353 69" opacity="0"/>
-                    </g>
-                  </g>
-                  <path id="ha-seam" class="ha-seam ha-m ha-gold" d="M1081 0h18l-107 430h-18Z"/>
+                <!-- Top & bottom sprocket holes (14 evenly spaced, mathematically centered) -->
+                <g fill="#f7f4ee">
+                <rect x="40" y="109" width="16" height="10" rx="2.5"/><rect x="40" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="70" y="109" width="16" height="10" rx="2.5"/><rect x="70" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="100" y="109" width="16" height="10" rx="2.5"/><rect x="100" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="130" y="109" width="16" height="10" rx="2.5"/><rect x="130" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="160" y="109" width="16" height="10" rx="2.5"/><rect x="160" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="190" y="109" width="16" height="10" rx="2.5"/><rect x="190" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="220" y="109" width="16" height="10" rx="2.5"/><rect x="220" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="250" y="109" width="16" height="10" rx="2.5"/><rect x="250" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="280" y="109" width="16" height="10" rx="2.5"/><rect x="280" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="310" y="109" width="16" height="10" rx="2.5"/><rect x="310" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="340" y="109" width="16" height="10" rx="2.5"/><rect x="340" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="370" y="109" width="16" height="10" rx="2.5"/><rect x="370" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="400" y="109" width="16" height="10" rx="2.5"/><rect x="400" y="219" width="16" height="10" rx="2.5"/>
+                <rect x="430" y="109" width="16" height="10" rx="2.5"/><rect x="430" y="219" width="16" height="10" rx="2.5"/>
                 </g>
 
-                <!-- Transport controls. The striped section is the intro. -->
-                <path class="ha-paper" d="M316 442H330V484H316ZM340 442H354V484H340Z"/>
-                <path d="M390 463H448M694 463H905" stroke="var(--bg)" stroke-width="10" opacity=".56"/>
-
-                <rect id="ha-progress" class="ha-progress ha-m" x="390" y="458" width="58" height="10" rx="5"/>
-                <rect x="448" y="449" width="246" height="28" fill="url(#ha-stripe)" stroke="var(--accent)" stroke-width="5" rx="6"/>
-                <path id="ha-flight" class="ha-flight" d="M448 463C485 391 655 391 694 463" pathLength="1" stroke-dasharray="1 1" fill="none" stroke="var(--accent)" stroke-width="9"/>
-                <rect id="ha-after" class="ha-after ha-m" x="694" y="458" width="182" height="10" rx="5"/>
-                <circle id="ha-playhead" class="ha-playhead ha-gold ha-outline" cx="392" cy="463" r="19"/>
-
-                <!-- The skip, at the cut between the two frames -->
-                <g id="ha-jump" class="ha-jump ha-m" transform="translate(541 200) scale(.85)">
-                  <path d="M-106-28H-66M-130 0H-78M-106 28H-70" class="ha-line" style="stroke-width:22"/>
-                  <path d="M-106-28H-66M-130 0H-78M-106 28H-70" class="ha-line" style="stroke:var(--accent);stroke-width:10"/>
-                  <use href="#ha-skip" transform="translate(-61 -41) scale(2)" stroke="var(--text)" stroke-width="9"/>
-                  <use href="#ha-skip" transform="translate(-61 -41) scale(2)" class="ha-gold" stroke="var(--accent)" stroke-width="2"/>
+                <!-- ═══ NOISY REPEATING INTRO FRAMES (LEFT) ═══ -->
+                <!-- Frame 1: loud starburst + thick faux credits bars -->
+                <g clip-path="url(#sv-clip-f1)">
+                <rect x="32" y="124" width="60" height="90" fill="url(#sv-intro-hatch)"/>
+                <g class="sv-buzz-1">
+                <polygon points="62,135 66,146 77,142 71,152 81,158 69,160 72,171 62,163 52,171 55,160 43,158 53,152 47,142 58,146" fill="#e3a93c" stroke="#1d1a16" stroke-width="2" stroke-linejoin="round"/>
+                <circle cx="62" cy="154" r="4" fill="#1d1a16"/>
+                <rect x="42" y="182" width="40" height="6.5" rx="2.5" fill="#1d1a16"/>
+                <rect x="48" y="193" width="28" height="5" rx="2" fill="#1d1a16" opacity="0.65"/>
                 </g>
-                <g id="ha-notice" class="ha-notice ha-m">
-                  <rect x="-193" y="-46" width="386" height="99" rx="49"/>
-                  <rect x="-193" y="-48" width="386" height="93" rx="46" class="ha-gold ha-outline"/>
-                  <g id="ha-before" class="ha-before" opacity="0">
-                    <use href="#ha-skip" transform="translate(-149 -22)"/>
-                    <text x="46" y="13" text-anchor="middle">Skip intro</text>
-                  </g>
-                  <g id="ha-done" class="ha-done">
-                    <path d="M-162-3-148 11-120-18" class="ha-line" style="stroke-width:10"/>
-                    <text x="30" y="13" text-anchor="middle">Intro skipped</text>
-                  </g>
                 </g>
 
-                <!-- Over the viewer's shoulder -->
-                <g id="ha-viewer" transform="translate(2 59) scale(.89)">
-                  <path d="M5 540Q7 463 78 443L77 412Q7 390 20 324Q-3 286 32 248Q29 193 83 195Q104 178 136 200Q182 189 196 227Q239 246 217 293Q258 255 251 328L233 354Q256 383 226 389Q225 422 185 428L173 447Q236 453 267 540Z" class="ha-paper" stroke="var(--bg)" stroke-width="16"/>
-                  <path class="ha-paper ha-outline" d="M78 450 91 357 154 251Q211 264 222 326L225 352 241 374Q245 385 224 387Q223 427 180 425L170 463Z"/>
-                  <path class="ha-line" d="M191 310C229 286 249 287 244 318Q240 355 218 350Q203 349 201 311M148 352 202 315"/>
-                  <ellipse cx="216" cy="331" rx="5" ry="9"/>
-                  <path d="M73 449Q80 429 72 410Q18 407 23 337C-11 319 4 259 33 251Q29 200 83 195Q106 174 135 198Q180 188 197 226C232 232 238 288 199 303Q180 306 166 304Q183 329 159 357L156 388Q133 405 129 427L117 449Z"/>
-                  <path d="M160 350C132 318 103 361 135 385Q150 394 163 378" class="ha-paper ha-outline"/>
-                  <path class="ha-line" d="M139 357Q150 354 150 368M199 401Q210 408 219 404" style="stroke-width:5"/>
-                  <path class="ha-chalk" d="M46 273Q50 234 89 234M113 220Q139 209 154 226M31 330Q45 345 60 343" style="stroke-width:5"/>
-                  <path d="M7 537Q15 476 62 455L65 433Q131 420 183 443L184 460Q241 466 269 537Z" class="ha-sweater ha-outline"/>
-                  <path d="M61 455Q119 444 184 460M167 532Q170 507 197 491" class="ha-line"/>
-                  <g id="ha-popcorn" transform="translate(7 0) rotate(8 270 477)">
-                    <path class="ha-paper ha-outline" d="M226 448Q207 430 227 418Q221 397 247 400Q258 375 277 397Q308 390 309 415Q334 417 322 446Z"/>
-                    <path class="ha-paper ha-outline" d="M217 435H328L314 529 236 540Z"/>
-                    <path class="ha-pop" d="M239 438 249 535 264 533 256 438ZM284 438 280 531 296 528 302 438Z"/>
-                    <path class="ha-paper ha-outline" d="M243 481Q261 464 272 482Q283 489 271 504Q281 514 270 526L260 536H217L208 504Q209 477 224 472Q237 465 243 481Z"/>
-                    <path class="ha-line" d="M243 481 250 495M270 505 260 507" style="stroke-width:5"/>
-                  </g>
+                <!-- Frame 2: chunky loud music notes + thick faux credits bars -->
+                <g clip-path="url(#sv-clip-f2)">
+                <rect x="98" y="124" width="60" height="90" fill="url(#sv-intro-hatch)"/>
+                <g class="sv-buzz-2">
+                <rect x="122" y="138" width="22" height="6" rx="1.5" transform="rotate(-11 133 141)" fill="#1d1a16"/>
+                <line x1="124" y1="142" x2="124" y2="165" stroke="#1d1a16" stroke-width="3.5" stroke-linecap="round"/>
+                <line x1="142" y1="139" x2="142" y2="161" stroke="#1d1a16" stroke-width="3.5" stroke-linecap="round"/>
+                <ellipse cx="118.5" cy="165" rx="7" ry="5" transform="rotate(-18 118.5 165)" fill="#e3a93c" stroke="#1d1a16" stroke-width="2"/>
+                <ellipse cx="136.5" cy="161" rx="7" ry="5" transform="rotate(-18 136.5 161)" fill="#e3a93c" stroke="#1d1a16" stroke-width="2"/>
+                <rect x="108" y="182" width="40" height="6.5" rx="2.5" fill="#1d1a16"/>
+                <rect x="114" y="193" width="28" height="5" rx="2" fill="#1d1a16" opacity="0.65"/>
+                </g>
+                </g>
+
+                <!-- Frame 3: blaring sound-blast arcs + thick faux credits bars -->
+                <g clip-path="url(#sv-clip-f3)">
+                <rect x="164" y="124" width="60" height="90" fill="url(#sv-intro-hatch)"/>
+                <g class="sv-buzz-3">
+                <circle cx="194" cy="154" r="6" fill="#e3a93c" stroke="#1d1a16" stroke-width="2.2"/>
+                <path d="M 183 144 A 14 14 0 0 0 183 164" fill="none" stroke="#1d1a16" stroke-width="3" stroke-linecap="round"/>
+                <path d="M 205 144 A 14 14 0 0 1 205 164" fill="none" stroke="#1d1a16" stroke-width="3" stroke-linecap="round"/>
+                <path d="M 176 138 A 22 22 0 0 0 176 170" fill="none" stroke="#1d1a16" stroke-width="2.6" stroke-linecap="round"/>
+                <path d="M 212 138 A 22 22 0 0 1 212 170" fill="none" stroke="#1d1a16" stroke-width="2.6" stroke-linecap="round"/>
+                <rect x="174" y="182" width="40" height="6.5" rx="2.5" fill="#1d1a16"/>
+                <rect x="180" y="193" width="28" height="5" rx="2" fill="#1d1a16" opacity="0.65"/>
+                </g>
+                </g>
+
+                <!-- Calm muted paper veil settling over skipped intro -->
+                <g class="sv-intro-veil">
+                <rect x="31" y="123" width="62" height="92" rx="5" fill="#f0ebe1"/>
+                <rect x="97" y="123" width="62" height="92" rx="5" fill="#f0ebe1"/>
+                <rect x="163" y="123" width="62" height="92" rx="5" fill="#f0ebe1"/>
+                </g>
+
+                <!-- Amber splice seam separating intro from the show -->
+                <rect x="228.75" y="124" width="2.5" height="90" rx="1.25" fill="#e3a93c"/>
+
+                <!-- ═══ WIDESCREEN SHOW FRAME (RIGHT — "THE GOOD PART") ═══ -->
+                <g clip-path="url(#sv-clip-show)">
+                <rect x="236" y="124" width="218" height="90" fill="url(#sv-show-sky)"/>
+
+                <!-- Calm twinkling stars -->
+                <circle class="sv-star-a" cx="264" cy="141" r="1.5" fill="#f7f4ee"/>
+                <circle class="sv-star-b" cx="288" cy="134" r="1.2" fill="#f3c96e"/>
+                <circle class="sv-star-a" cx="329" cy="142" r="1.3" fill="#f7f4ee"/>
+                <circle class="sv-star-b" cx="352" cy="132" r="1.5" fill="#f7f4ee"/>
+                <circle class="sv-star-a" cx="436" cy="138" r="1.4" fill="#f3c96e"/>
+                <circle class="sv-star-b" cx="424" cy="166" r="1.1" fill="#f7f4ee"/>
+
+                <!-- Big warm glowing moon + breathing halo -->
+                <circle class="sv-moon-halo" cx="398" cy="156" r="38" fill="url(#sv-moon-glow)"/>
+                <circle cx="398" cy="156" r="19" fill="#e3a93c"/>
+                <circle cx="395" cy="153" r="16" fill="#f0c264" opacity="0.45"/>
+
+                <!-- Softly drifting twilight cloud -->
+                <g class="sv-show-cloud" fill="#4f3f30" opacity="0.72">
+                <rect x="348" y="160" width="38" height="8" rx="4"/>
+                <circle cx="362" cy="159" r="6"/>
+                <circle cx="372" cy="158" r="5"/>
+                </g>
+
+                <!-- Back rolling hills -->
+                <path d="M 236 188 Q 282 174 334 185 T 454 181 L 454 214 L 236 214 Z" fill="#2d251e"/>
+
+                <!-- Foreground silhouette hill -->
+                <path d="M 236 198 Q 292 180 356 196 Q 410 208 454 192 L 454 214 L 236 214 Z" fill="#1d1a16"/>
+
+                <!-- Cozy lit hillside cabin -->
+                <g>
+                <!-- Soft smoke curl from chimney -->
+                <circle class="sv-cabin-smoke" cx="314" cy="161" r="4" fill="#f7f4ee"/>
+                <!-- Chimney -->
+                <rect x="311" y="163" width="6" height="12" rx="1" fill="#1d1a16"/>
+                <!-- Light spill down the hill -->
+                <polygon points="286,186 297,186 306,204 277,204" fill="url(#sv-window-spill)"/>
+                <!-- Cabin body + pitched roof -->
+                <rect x="280" y="173" width="39" height="22" rx="1" fill="#1d1a16"/>
+                <polygon points="274,175 299.5,157 325,175" fill="#1d1a16"/>
+                <!-- Two warm glowing windows -->
+                <rect x="287" y="179" width="8" height="8" rx="1" fill="#f3c96e"/>
+                <rect x="304" y="179" width="8" height="8" rx="1" fill="#f3c96e"/>
+                <!-- Crisp window mullions -->
+                <line x1="291" y1="179" x2="291" y2="187" stroke="#1d1a16" stroke-width="1"/>
+                <line x1="308" y1="179" x2="308" y2="187" stroke="#1d1a16" stroke-width="1"/>
+                </g>
+
+                <!-- Dusk waiting veil (lifts right as playhead lands) -->
+                <rect class="sv-show-veil" x="236" y="124" width="218" height="90" fill="#1d1a16"/>
+                </g>
+
+                <!-- Crisp subtle inner rim on all four film frames -->
+                <rect x="32" y="124" width="60" height="90" rx="5" fill="none" stroke="#1d1a16" stroke-width="1.2" opacity="0.25"/>
+                <rect x="98" y="124" width="60" height="90" rx="5" fill="none" stroke="#1d1a16" stroke-width="1.2" opacity="0.25"/>
+                <rect x="164" y="124" width="60" height="90" rx="5" fill="none" stroke="#1d1a16" stroke-width="1.2" opacity="0.25"/>
+
+                <!-- ═══ THE HERO SKIP ARC (clears smoothly as pill stamps in) ═══ -->
+                <g class="sv-arc-group">
+                <circle cx="104" cy="104" r="3.5" fill="#e3a93c"/>
+                <path d="M 104 104 Q 173 0 242 104" mask="url(#sv-arc-reveal)" fill="none" stroke="#e3a93c" stroke-width="3.5" stroke-dasharray="6 6" stroke-linecap="round"/>
+                </g>
+
+                <!-- Crisp double-chevron apex beat mark -->
+                <g class="sv-apex-mark">
+                <polygon points="166,27 173,34 166,41" fill="#e3a93c"/>
+                <polygon points="175,27 182,34 175,41" fill="#1d1a16"/>
+                </g>
+
+                <!-- Crisp touchdown amber ripple -->
+                <circle class="sv-land-ripple" cx="242" cy="104" r="10" fill="none" stroke="#e3a93c"/>
+
+                <!-- ═══ PAYOFF CONFIRMATION PILL (holds calm 3.36s!) ═══ -->
+                <g class="sv-payoff-pill">
+                <!-- Warm editorial offset drop-shadow -->
+                <rect x="142" y="21" width="208" height="38" rx="19" fill="#e3a93c"/>
+                <!-- Crisp paper pill body -->
+                <rect x="139" y="18" width="208" height="38" rx="19" fill="#fbf9f4" stroke="#1d1a16" stroke-width="2"/>
+                <!-- Amber checkmark medallion -->
+                <circle cx="161" cy="37" r="11.5" fill="#e3a93c"/>
+                <path d="M 155.5 37.2 L 159.5 41.2 L 166.8 33.4" fill="none" stroke="#1d1a16" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                <!-- Bold legible Fraunces-matched serif confirmation -->
+                <text x="183" y="43.5" font-size="18.5" font-weight="700" letter-spacing="0.01em" fill="#1d1a16">Intro skipped</text>
+                </g>
+
+                <!-- ═══ TACTILE PLAYHEAD STYLUS NEEDLE ═══ -->
+                <g class="sv-ph-vis">
+                <g class="sv-ph-x">
+                <!-- Vertical play-line inside active frame -->
+                <line class="sv-ph-bar" x1="0" y1="124" x2="0" y2="214" stroke="#e3a93c" stroke-width="2.5" stroke-linecap="round"/>
+                <!-- Parabolic jumping needle -->
+                <g class="sv-ph-y">
+                <g class="sv-ph-tilt">
+                <polygon points="-7,92 7,92 0,104" fill="#e3a93c" stroke="#1d1a16" stroke-width="1.8" stroke-linejoin="round"/>
+                <rect x="-1.6" y="81" width="3.2" height="12" fill="#1d1a16"/>
+                <circle cx="0" cy="78" r="6.8" fill="#e3a93c" stroke="#1d1a16" stroke-width="2"/>
+                <circle cx="-2.1" cy="75.9" r="1.7" fill="#fbf9f4"/>
+                </g>
+                </g>
+                </g>
+                </g>
+
+                <!-- ═══ MINIMAL BOTTOM TIMELINE BAR (mirrors strip directly) ═══ -->
+                <polygon points="24,246 34,251 24,256" fill="#1d1a16"/>
+
+                <!-- Intro track segment -->
+                <rect x="42" y="248" width="186" height="6" rx="3" fill="url(#sv-bar-hatch)"/>
+                <rect class="sv-bar-intro-fill" x="42" y="248" width="6" height="6" rx="3" fill="#e3a93c"/>
+
+                <!-- Show track segment -->
+                <rect x="236" y="248" width="218" height="6" rx="3" fill="#d8d0c1"/>
+                <rect class="sv-bar-show-fill" x="236" y="248" width="0" height="6" rx="3" fill="#e3a93c"/>
+
+                <!-- Splice separator dot/tick -->
+                <line x1="232" y1="246" x2="232" y2="256" stroke="#1d1a16" stroke-width="1.5" stroke-linecap="round" opacity="0.35"/>
+
+                <!-- Synced playhead knob on timeline -->
+                <g class="sv-bar-dot-vis">
+                <g class="sv-bar-dot-x">
+                <circle cx="0" cy="251" r="5.5" fill="#e3a93c" stroke="#1d1a16" stroke-width="2"/>
+                </g>
                 </g>
                 </svg>
             </div>
