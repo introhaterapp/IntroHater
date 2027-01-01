@@ -614,6 +614,40 @@ function findMalMatch(jikanData, name) {
     return entries.find(e => e && e.mal_id && malEntryMatchesName(e, normalizedName)) || null;
 }
 
+// arm143 (audit C1): the year half of the MAL mapping guard. The
+// title-exact and Animation-genre checks cannot separate a work
+// from a same-titled adaptation in another medium: the 2023
+// live-action One Piece carries the anime's exact title, and in
+// January 2026 this mapping attached MAL 21 (the 1999 anime) to it,
+// after which the fallback chain and a bulk import wrote the
+// anime's whole episode grid under the live-action show's IMDb ID.
+// A candidate whose premiere year sits in a different era than the
+// show's own year is a different work that shares a name, not this
+// show's anime entry: the mapping is refused, and the refusal is
+// logged rather than written silently. Unknown years on either
+// side never refuse (the mapping predates this guard for shows
+// whose records carry no year).
+const MAL_MATCH_MAX_YEAR_GAP = 3;
+
+function premiereYearOf(value) {
+    if (value === null || value === undefined) return null;
+    const m = String(value).match(/(?:19|20)\d{2}/);
+    return m ? parseInt(m[0], 10) : null;
+}
+
+function malEntryYear(entry) {
+    if (!entry) return null;
+    if (Number.isFinite(entry.year)) return entry.year;
+    return premiereYearOf(entry.aired && entry.aired.from) || premiereYearOf(entry.year);
+}
+
+function malMatchYearConsistent(showYearValue, entry) {
+    const showYear = premiereYearOf(showYearValue);
+    const entryYear = malEntryYear(entry);
+    if (showYear === null || entryYear === null) return true;
+    return Math.abs(showYear - entryYear) <= MAL_MATCH_MAX_YEAR_GAP;
+}
+
 async function getMalId(imdbId) {
     const cleanId = String(imdbId).trim();
 
@@ -658,6 +692,13 @@ async function getMalId(imdbId) {
         const jikanRes = await axios.get(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(name)}&type=tv&limit=10`, { timeout: 5000 });
 
         const match = findMalMatch(jikanRes.data, name);
+        if (match && !malMatchYearConsistent(meta.year, match)) {
+            // Refused, not silent: a same-titled work from another
+            // era is not this show's anime entry (arm143, audit C1).
+            log.warn({ imdbId, name, malId: match.mal_id, showYear: meta.year, entryYear: malEntryYear(match) }, 'MAL mapping refused: candidate premiered in a different era than the show');
+            await cacheRepository.setCache(`mal:${cleanId}`, null, NEGATIVE_CACHE_TTL_MS);
+            return null;
+        }
         if (match) {
             const malId = match.mal_id;
             log.debug({ imdbId, name, malId }, 'Mapped to MAL ID');
@@ -1821,6 +1862,9 @@ module.exports = {
     refreshCatalogEpisode,
     serveSegments,
     visibleSegments,
+    // arm143: exported for the MAL mapping guard tests.
+    findMalMatch,
+    malMatchYearConsistent,
     mergeSegments,
     attachServeInfoFromDocs
 };

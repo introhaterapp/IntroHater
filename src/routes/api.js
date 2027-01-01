@@ -340,6 +340,26 @@ function catalogEntryToSearchItem(entry) {
     };
 }
 
+// arm143 (audit C15): provider-leg hits used to merge verbatim, so
+// a show the catalog carries in full could arrive with no inCatalog
+// flag at all while a sibling hit carried inCatalog: true (the
+// live-action One Piece read as not carried on this one surface).
+// Stamp every provider hit with the catalog's own answer so this
+// surface agrees with the rest: true when the catalog carries the
+// show, false when it does not. A failed lookup leaves the hit
+// unstamped, exactly as before.
+async function stampCatalogMembership(items) {
+    for (const item of items || []) {
+        if (!item || typeof item.inCatalog === 'boolean') continue;
+        const id = typeof item.imdbID === 'string' ? item.imdbID.toLowerCase() : '';
+        if (!/^tt\d+$/.test(id)) continue;
+        try {
+            item.inCatalog = !!(await catalogService.getShowByImdbId(id));
+        } catch { /* unstamped, as before */ }
+    }
+    return items;
+}
+
 function universeShowToSearchItem(identity) {
     if (!identity) return null;
     // A show the universe knows but the catalog does not carry yet
@@ -484,11 +504,11 @@ router.get('/search', searchLimiter, async (req, res) => {
         if (isImdbId) {
             const meta = await fetchMetadataFromProvider(query.toLowerCase());
             if (meta) {
-                addItems([{ ...meta, Type: meta.Type || 'series', imdbID: query.toLowerCase() }]);
+                addItems(await stampCatalogMembership([{ ...meta, Type: meta.Type || 'series', imdbID: query.toLowerCase() }]));
             }
         } else if (!isProviderForm) {
             const results = await searchWithProvider(query);
-            addItems(results.Search || []);
+            addItems(await stampCatalogMembership(results.Search || []));
         }
     } catch (error) {
         providerError = error.code || 'SEARCH_PROVIDER_ERROR';
